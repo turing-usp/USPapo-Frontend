@@ -38,7 +38,8 @@ export class ApiError extends Error {
   }
 }
 
-async function erroDaResposta(res: Response): Promise<ApiError> {
+/** A failed response as an ApiError with the backend's own message (`erro`). */
+export async function erroDaResposta(res: Response): Promise<ApiError> {
   const corpo = (await res.json().catch(() => null)) as { erro?: unknown; retry_after?: unknown } | null;
   const header = Number(res.headers.get('retry-after'));
   const espera = typeof corpo?.retry_after === 'number' ? corpo.retry_after : Number.isFinite(header) && header > 0 ? header : null;

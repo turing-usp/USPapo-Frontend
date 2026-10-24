@@ -1,11 +1,13 @@
 /**
  * Per-user memory across conversations (`memorias`, RLS: owner only).
  *
- *   memorias  user_id (pk), ativa, fatos (jsonb object, <= 2 KB), atualizada_em
+ *   memorias  user_id (pk), ativa, fatos (jsonb object, <= 8 KB), atualizada_em
  *
- * The backend writes `fatos` when the model calls `atualizar_memoria`; the app only
- * reads, toggles `ativa` and removes facts. A missing row means "on, empty". Until the
- * migration is applied the read answers null (unavailable) and the card stays hidden.
+ * The backend writes `fatos` ({observacoes: [facts in natural language]}) when the model, on its
+ * own, keeps something the student told; rows written before 2026-10-24 also have profile fields
+ * (curso, unidade...), which the backend rewrites as facts on its next save. The app only reads,
+ * toggles `ativa` and removes facts. A missing row means "on, empty". Until the migration is
+ * applied the read answers null (unavailable) and the card stays hidden.
  */
 import { supabase } from './supabase';
 
@@ -13,7 +15,7 @@ export type ChaveFato = 'curso' | 'unidade' | 'campus' | 'ingresso' | 'vinculo' 
 /** The stored object as is: unknown keys survive a write-back. */
 export type Fatos = Record<string, unknown>;
 export type Memoria = { ativa: boolean; fatos: Fatos };
-/** One displayed fact; `indice` is the note's position in `observacoes`. */
+/** One displayed fact; `indice` is the fact's position in `observacoes`. */
 export type ItemMemoria = { chave: ChaveFato; rotulo: string; valor: string; indice?: number };
 
 const TABELA = 'memorias';

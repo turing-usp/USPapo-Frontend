@@ -6,18 +6,17 @@
  */
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ALTURA_CHROME } from '../../components/Chrome';
 import Composer from '../../components/Composer';
 import Glass from '../../components/Glass';
-import { Icone } from '../../components/icons';
 import { useSurgimento } from '../../components/Movimento';
 import { Assinatura, Coluna, Marca, Texto } from '../../components/ui';
-import { guardarPendente, novoId } from '../../lib/chat';
-import { haptics, useAlturaDoTeclado } from '../../lib/device';
-import { alfa, useTheme } from '../../theme';
+import { definirTemporario, guardarPendente, novoId, useTemporario } from '../../lib/chat';
+import { useAlturaDoTeclado } from '../../lib/device';
+import { useTheme } from '../../theme';
 
 const PERGUNTAS: [string, string][] = [
   ['Cardápio de hoje?', 'Qual é o cardápio de hoje nos bandejões do Butantã, no almoço e no jantar?'],
@@ -56,7 +55,7 @@ function Pergunta({ trecho, ordem, compacto, largo, aoTocar }: {
 }
 
 export default function Inicio() {
-  const { colors, radius, spacing, typography } = useTheme();
+  const { colors, spacing, typography } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -66,7 +65,8 @@ export default function Inicio() {
   // The visible height, which the keyboard does not change (it is drawn over the window).
   const [visivel, setVisivel] = useState(height);
   const [pergunta, setPergunta] = useState('');
-  const [temporario, setTemporario] = useState(false);
+  // Switched in the chrome's right slot (components/Chrome).
+  const temporario = useTemporario();
   const [perguntas] = useState(sortear);
 
   function iniciar(texto: string) {
@@ -75,24 +75,14 @@ export default function Inicio() {
     const id = `${temporario ? 'temporario-' : ''}${novoId()}`;
     guardarPendente(id, limpo);
     setPergunta('');
-    setTemporario(false);
+    definirTemporario(false);
     router.push(`/chat/${id}`);
   }
 
   const lema = largo ? typography.xl : typography.base;
   return (
-    <>
-    {/* The chrome's right slot, as its menu button on the left: same pane, icon and haptic; on, the
-        accent tint of every active icon button (BotaoDeIcone). */}
-    <View style={{ position: 'absolute', top: insets.top + spacing.md, right: spacing.lg, zIndex: 31 }}>
-      <Glass desfoque radius={radius.md} aperto={0.9} onPress={() => { void haptics.selection(); setTemporario((v) => !v); }}
-        accessibilityLabel={temporario ? 'Desativar chat temporário' : 'Ativar chat temporário'}
-        style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-        {temporario ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.md, backgroundColor: alfa(colors.accent, 0.14) }]} /> : null}
-        <Icone nome="temporario" cor={temporario ? colors.accent : colors.mutedForeground} tamanho={24} traco={2} />
-      </Glass>
-    </View>
-    {/* The page keeps its visible height when the keyboard opens. */}
+    // The page is exactly the visible height (it scrolls only with the keyboard up, or in a window
+    // smaller than any phone), so opening the keyboard moves nothing.
     <ScrollView keyboardShouldPersistTaps="handled" onLayout={(e) => setVisivel(e.nativeEvent.layout.height)}
       contentContainerStyle={{ paddingBottom: teclado }}>
       <View style={{ minHeight: visivel, paddingTop: insets.top + ALTURA_CHROME, paddingBottom: insets.bottom }}>
@@ -125,6 +115,5 @@ export default function Inicio() {
         <View style={{ paddingTop: spacing.sm, paddingBottom: compacto ? spacing.md : spacing.xl }}><Assinatura /></View>
       </View>
     </ScrollView>
-    </>
   );
 }

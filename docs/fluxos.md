@@ -162,6 +162,22 @@ confirmação (`--sim` pula a pergunta).
 Imagens de fora do Supabase não carregam no site (a CSP só libera o
 projeto): use o bucket.
 
+## Publicar calendários de uma entidade (patrocínio)
+
+A entidade e quem publica por ela são cadastrados no backend
+(`USPapo-Backend/docs/fluxos.md`, "Cadastrar uma entidade"). Depois, quem é
+membro:
+
+1. Entra no site (no computador), Configurações > **Patrocínio** > Gerenciar arquivos.
+2. Dá um nome e escolhe o `.ics` em **Enviar calendário**. O USPapo lê o
+   arquivo na hora: se algo estiver errado, diz o motivo e nada muda; se
+   estiver certo, mostra quantos eventos publicou.
+3. Para atualizar, **Enviar nova versão** no mesmo arquivo (as três últimas
+   ficam guardadas). **Publicado no USPapo** tira do ar sem apagar.
+
+No app, a mesma tela renomeia, publica ou tira do ar e apaga; enviar e baixar
+pedem o seletor de arquivos, hoje só no site.
+
 ## Publicar uma atualização OTA
 
 ```bash

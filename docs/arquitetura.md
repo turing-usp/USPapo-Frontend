@@ -4,7 +4,7 @@ Regra geral: `app/` só monta telas, `components/` só desenha e `lib/` guarda
 dados e regras (é o que os testes cobrem). Nomes de interface e domínio
 estão em português (`Botao`, `Conversa`); termos técnicos, em inglês.
 
-O botão de chat temporário no canto superior direito do início cria uma rota
+O botão de chat temporário no canto superior direito do início (no chrome, para o vidro desfocar como o do menu) cria uma rota
 `/chat/temporario-<uuid>`. Ela usa a mesma tela e os mesmos componentes na web,
 Android e iOS, mas mantém pergunta inicial e contexto somente em RAM. Ao sair
 da tela ou recarregar, o conteúdo é descartado; voltar à rota mostra que o chat
@@ -56,6 +56,11 @@ responder; temporário não significa anonimato ou garantia sobre retenção ext
   uma subida curtos (`Tela`, em `components/Cena.tsx`); no app, a primeira
   entrada espera o primeiro layout da tela, senão a animação terminaria
   antes do primeiro quadro.
+- `patrocinio`: os arquivos das entidades que a conta gerencia (patrocinadores; admins veem
+  todas), aberta pelo cartão **Patrocínio** de Configurações, que só aparece para quem gerencia
+  alguma. Calendários `.ics`: enviar, nova versão e baixar usam o seletor de arquivos do navegador
+  (web); no app, renomear, publicar ou tirar do ar e apagar. O backend confere cada ação; a tela só
+  mostra o que ele permite.
 - `(admin)`: painel de métricas, **só na web**. A tela não decide quem é
   admin: o backend autoriza cada pedido pelo papel da conta.
 
@@ -173,19 +178,30 @@ relida ao abrir o app e ao voltar para ele depois de 5 minutos.
   opacidade, o trajeto em `accent` (azul no claro, laranja no escuro) com um
   halo da cor do fundo, caminhadas pontilhadas em linha reta (são
   estimativas), legenda e crédito "© OpenStreetMap" em Roboto Mono.
-- **Grade horária** (`Grade.tsx`, `lib/grade.ts`, tipo `grade`): a semana das
-  turmas escolhidas. O app pede `GET /api/grade` com a referência
-  (`turmas=SIGLA:código,...`) e recebe horários, nomes e professores.
-  `montarQuadro` (testado em `tests/grade.test.ts`) põe os dias úteis em
-  colunas (sábado só se usado), o tempo em proporção (0,7 px/min), dobra em
-  uma faixa fina os vãos de 90 min ou mais, escreve no eixo os horários
-  exatos de início e fim (sem sobrepor rótulos), junta numa caixa duas turmas
-  da mesma disciplina no mesmo horário ("T2 e T3", como o JupiterWeb) e
-  divide a coluna quando há choque. Cada disciplina tem uma cor da paleta com
-  opacidade (bordas no tom cheio; texto na cor do texto, ≥ 7:1 na sigla e
-  ≥ 4,5:1 na turma em todos os temas, conferido por script); choque leva
-  contorno tracejado e uma linha com o alerta (sem vermelho). A legenda dá
-  nome e professores; o dia de hoje fica no `accent`.
+- **Calendário** (`Calendario.tsx`, `lib/calendario.ts`, tipo `calendario`, e os blocos antigos
+  `grade`): itens de qualquer fonte num calendário só, cada um com grupo (uma disciplina, o
+  calendário de uma entidade), horário e, quando tem, data. A referência traz a visão e os ids
+  (`visao=semana de=2026-10-26 itens=a:MAC0110:2026247,e:9dcf…`); `GET /api/calendario` devolve
+  os itens (o backend expande as aulas semanais nos dias e lê os eventos). Três visões:
+  **semana** (`montarSemana`, testada em `tests/calendario.test.ts`): dias nas colunas (com a data
+  quando há; sábado e domingo só se usados), o tempo em proporção (0,7 px/min), vãos de 90 min ou
+  mais dobrados numa faixa fina, horários exatos no eixo sem sobrepor rótulos, duas turmas da
+  mesma disciplina no mesmo horário numa caixa ("T2 e T3"), itens de dia inteiro numa faixa em
+  cima, e a coluna dividida quando há choque, entre aulas ou entre aula e evento (contorno
+  tracejado e uma linha com o alerta, sem vermelho). Sem `de`, é a grade horária de um conjunto de
+  turmas (é como desenham os blocos `grade` antigos). **mês**: a grade dos dias com os primeiros
+  itens de cada um e "+n". **agenda**: lista por dia, com horário, local, entidade e link; um evento
+  de vários dias é uma linha só ("até 07/12"). Cada grupo tem uma cor da paleta com opacidade
+  (bordas no tom cheio; texto na cor do texto, ≥ 7:1 na sigla e ≥ 4,5:1 na turma); códigos em
+  Roboto Mono, títulos de eventos em M PLUS 1p. A legenda dá nome, professores ou entidade, e diz
+  quando é patrocinado; o dia de hoje fica no `accent`. Uma fonte fora do ar vira um aviso e o
+  resto aparece.
+- **Lugar** (`Lugar.tsx`, `lib/lugar.ts`, tipo `lugar`): lugares de qualquer fonte no mapa do
+  campus: lugares do catálogo (`l:`), o local de um evento (`e:`, quando o texto do `.ics` nomeia
+  um lugar do campus) e os prédios das salas de uma turma (`a:`, USPolis). `GET /api/lugar` devolve
+  um ponto por item; o mapa é a base embutida do widget de mapa, com um alfinete no `accent` por
+  lugar (numerados quando há vários; dois eventos no mesmo prédio dividem o alfinete) e a lista
+  embaixo dizendo o que é cada número.
 - **Próximos ônibus** (`Onibus.tsx`, `lib/onibus.ts`, `lib/useOnibus.ts`, tipo `onibus`): as
   próximas passagens numa parada, contando os minutos. O app pede
   `GET /api/onibus` com as linhas e as paradas do GTFS e recebe, por linha e
@@ -361,7 +377,11 @@ final e volta (`MOLA`, ~0,35 s):
 | `markdown.ts` | blocos e selagem do streaming, `<br>`, larguras das colunas das tabelas, HTML e CSS do KaTeX |
 | `widgets.ts` | leitura dos blocos ```` ```uspapo-<tipo> ````, remoção deles do texto copiado e o GET de cada widget (em cache por referência) |
 | `mapa.ts` | geometria do mapa (`GET /api/mapa`, uma vez por referência), polyline, projeção e enquadramento sobre a base embutida |
-| `grade.ts` | horários da grade (`GET /api/grade`) e o layout da semana (`montarQuadro`), rótulos T3, descrição para leitor de tela |
+| `calendario.ts` | itens do calendário (`GET /api/calendario`), layouts da semana (`montarSemana`), do mês e da agenda, títulos e descrição para leitor de tela |
+| `lugar.ts` | pontos do widget de lugar (`GET /api/lugar`), alfinetes e enquadramento |
+| `grade.ts` | dias da semana, horas e rótulos de turma (T3) usados pelo calendário e pela sala |
+| `patrocinio.ts` | tela de patrocínio: painel, envio, nova versão, edição, exclusão e download dos arquivos das entidades (`/api/patrocinio`) |
+| `memoria.ts` | memória do aluno (`memorias`): fatos guardados pelo modelo, ligar/desligar, esquecer um fato ou tudo |
 | `imagem.ts` / `.web.ts` | widget como PNG: galeria e folha de compartilhar (app), download e `navigator.share` (web) |
 | `notificacoes.ts` / `.web.ts` | push (app) ou notificação local (web) quando a resposta termina |
 | `comunicados.ts` | leitura dos comunicados em vigor, escolha do que mostrar, ids vistos no aparelho |

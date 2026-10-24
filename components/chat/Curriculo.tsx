@@ -16,7 +16,7 @@ import { Pressable, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { Carregando, Moldura, useDadosDoWidget } from './Moldura';
-import { BotaoDeIcone, Texto } from '../ui';
+import { BotaoDeIcone, Texto, type EstadoDoToque } from '../ui';
 import {
   ROTULO, ROTULO_DO_TIPO, buscarCurriculo, buscarRequisitos, creditosDe, curva, montarCurriculo, ponta, relacoes,
   type Cartao, type DadosDoCurriculo, type Requisito,
@@ -82,11 +82,11 @@ function Grade({ dados, arestas, largura, selecionada, aoSelecionar }: {
             accessibilityLabel={`${c.sigla}, ${c.nome}, ${creditosDe(c)}, ${c.semestre}º semestre`}
             accessibilityHint={comRelacao.has(c.sigla) ? 'Mostra os requisitos' : undefined}
             disabled={!aoSelecionar} onPress={() => aoSelecionar?.(escolhida ? null : c.sigla)}
-            style={({ pressed }) => ({
+            style={({ pressed, hovered }: EstadoDoToque) => ({
               position: 'absolute', left: c.x, top: c.y, width: c.largura, height: c.altura, paddingHorizontal: 6, paddingVertical: 4,
               borderRadius: radius.sm, borderWidth: escolhida ? 1.5 : 1, borderStyle: liberadas.has(c.sigla) ? 'dashed' : 'solid',
               borderColor: escolhida || ligada ? colors.accent : alfa(colors.foreground, 0.14),
-              backgroundColor: escolhida ? alfa(colors.accent, 0.16) : pressed ? alfa(colors.foreground, 0.1) : alfa(colors.foreground, 0.045),
+              backgroundColor: escolhida ? alfa(colors.accent, 0.16) : alfa(colors.foreground, pressed ? 0.1 : hovered ? 0.075 : 0.045),
               opacity: apagada ? 0.35 : 1, overflow: 'hidden',
             })}>
             <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 4 }}>

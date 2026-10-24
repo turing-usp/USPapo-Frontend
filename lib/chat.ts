@@ -10,7 +10,7 @@
  * before the stream began, the app saves the turn as interrupted). Of the tools the app only keeps the
  * server's status for the last one used, shown beside the thinking mark.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 
 import { ApiError, SESSAO_EXPIRADA, pararChat, retomarChat, streamChat, type ChatEvent, type Turno } from './api';
@@ -99,6 +99,24 @@ export function traduzirFalha(err: unknown): { mensagem: string; tipo: TipoErro 
 const pendentes = new Map<string, string>();
 const CHAVE = 'uspapo:pendente:';
 export const chatTemporario = (id: string): boolean => id.startsWith('temporario-');
+
+// The home's "temporary chat" switch: the chrome draws it (its glass blurs only in the chrome's
+// layer) and the home reads it when the first question starts the chat.
+let proximoTemporario = false;
+const aoMudarTemporario = new Set<() => void>();
+const assinarTemporario = (ouvir: () => void) => {
+  aoMudarTemporario.add(ouvir);
+  return () => { aoMudarTemporario.delete(ouvir); };
+};
+export function definirTemporario(ativo: boolean): void {
+  if (ativo === proximoTemporario) return;
+  proximoTemporario = ativo;
+  aoMudarTemporario.forEach((ouvir) => ouvir());
+}
+/** Whether the next chat started from the home is temporary. */
+export function useTemporario(): boolean {
+  return useSyncExternalStore(assinarTemporario, () => proximoTemporario, () => false);
+}
 
 export function guardarPendente(id: string, pergunta: string): void {
   pendentes.set(id, pergunta);

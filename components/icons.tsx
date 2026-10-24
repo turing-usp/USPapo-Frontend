@@ -6,9 +6,17 @@ import { paleta } from '../theme';
 
 const PATHS = {
   menu: 'M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5',
-  painel: ['M5 3.75h14A1.25 1.25 0 0 1 20.25 5v14A1.25 1.25 0 0 1 19 20.25H5A1.25 1.25 0 0 1 3.75 19V5A1.25 1.25 0 0 1 5 3.75Z', 'M9 3.75v16.5'],
+  /** The sidebar: a panel with the set's 2.25 corners (as copiar, sair) and its left column. */
+  painel: ['M3.75 6A2.25 2.25 0 0 1 6 3.75h12A2.25 2.25 0 0 1 20.25 6v12A2.25 2.25 0 0 1 18 20.25H6A2.25 2.25 0 0 1 3.75 18V6Z', 'M9.75 3.75v16.5'],
   fechar: 'M6 18 18 6M6 6l12 12',
-  temporario: ['M8 3.8a8.5 8.5 0 0 1 4-.8m4 1a8.5 8.5 0 0 1 3 3m1.2 4a8.5 8.5 0 0 1-.8 4m-2.5 3.2a8.5 8.5 0 0 1-4 1.8M9 20l-5 1 1-5m-1.1-4a8.5 8.5 0 0 1 1-4', 'M9 12h6'],
+  /**
+   * A temporary chat: a dashed speech bubble. Six equal arcs of one circle (r 9 around the center) with
+   * equal gaps, the tail's legs meeting the circle at 117° and 153°.
+   */
+  temporario: [
+    'M3.01 12.5A9 9 0 0 1 3.72 8.48M5.85 5.43A9 9 0 0 1 9.38 3.39M13.08 3.06A9 9 0 0 1 16.91 4.46M19.54 7.09A9 9 0 0 1 20.94 10.92M20.61 14.62A9 9 0 0 1 18.57 18.15M15.52 20.28A9 9 0 0 1 11.5 20.99',
+    'M3.98 16.09L3.25 20.75L7.91 20.02',
+  ],
   novo: 'M12 9v6m3-3H9m12 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
   busca: 'm21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.602 10.602Z',
   ajustes: [

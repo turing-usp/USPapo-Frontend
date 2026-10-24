@@ -1,5 +1,6 @@
-/** Configurações: the account (password), theme, haptics, notifications, memory, the offline cache and about. */
+/** Configurações: the account (password), theme, haptics, notifications, memory, sponsors' files, the offline cache and about. */
 import Constants from 'expo-constants';
+import { useRouter } from 'expo-router';
 import * as Updates from 'expo-updates';
 import React, { useEffect, useState } from 'react';
 import { Linking, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
@@ -16,6 +17,7 @@ import {
   apagarMemoria, definirMemoriaAtiva, itensDaMemoria, lerMemoria, removerFato, type ItemMemoria, type Memoria,
 } from '../../lib/memoria';
 import { DESCRICAO, NOTIFICACOES_DISPONIVEIS, definirNotificacoes, notificacoesAtivas } from '../../lib/notificacoes';
+import { gerenciaAlgo } from '../../lib/patrocinio';
 import { readScheme, setScheme, useTheme, type ThemePreference } from '../../theme';
 
 const TEMAS: [ThemePreference, string][] = [['system', 'Sistema'], ['light', 'Claro'], ['dark', 'Escuro'], ['oled', 'Escuro OLED']];
@@ -33,6 +35,22 @@ function Linha({ rotulo, valor }: { rotulo: string; valor: string }) {
       <Texto>{rotulo}</Texto>
       <Texto v="detalhe" style={{ flexShrink: 1, textAlign: 'right' }}>{valor}</Texto>
     </View>
+  );
+}
+
+/** Sponsors' files: only for an account that manages an entity (or a developer). */
+function CartaoDoPatrocinio() {
+  const router = useRouter();
+  const [gerencia, setGerencia] = useState(false);
+  useEffect(() => {
+    void gerenciaAlgo().then(setGerencia);
+  }, []);
+  if (!gerencia) return null;
+  return (
+    <Cartao titulo="Patrocínio">
+      <Texto v="legenda">Publique e atualize os calendários (.ics) da sua entidade: viram eventos que o USPapo mostra aos alunos.</Texto>
+      <Botao v="secundario" icone="seta" rotulo="Gerenciar arquivos" onPress={() => router.push('/patrocinio' as never)} />
+    </Cartao>
   );
 }
 
@@ -221,8 +239,8 @@ export default function Configuracoes() {
         <Cartao titulo="Memória">
           <Interruptor ligado={memoria.ativa} rotulo="Lembrar informações entre conversas" onPress={() => void alternarMemoria()} />
           <Texto v="legenda">
-            O USPapo guarda só o essencial que você contar (curso, unidade, ano de ingresso…) para personalizar as respostas em novas
-            conversas. Desligada, ele não lê nem salva nada.
+            O USPapo guarda sozinho o que você contar e que ajude em novas conversas (curso, turmas, interesses, rotina…) para
+            personalizar as respostas. Você pode esquecer cada item aqui. Desligada, ele não lê nem salva nada.
           </Texto>
           {itens.length ? itens.map((item, i) => (
             <View key={`${item.chave}:${item.indice ?? ''}`} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
@@ -238,6 +256,8 @@ export default function Configuracoes() {
             onPress={() => void esquecer()} />
         </Cartao>
       ) : null}
+
+      <CartaoDoPatrocinio />
 
       <Cartao titulo="Dados e armazenamento">
         <Linha rotulo="Conversas salvas no aparelho" valor={cache === null ? '…' : formatarBytes(cache)} />

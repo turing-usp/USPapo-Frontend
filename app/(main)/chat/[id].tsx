@@ -56,6 +56,24 @@ function IrAoFim({ visivel, base, aoTocar }: { visivel: boolean; base: number; a
   );
 }
 
+/**
+ * A temporary chat's pill under the chrome. It floats in the front layer, like the composer, so the
+ * messages scroll under it, and it is the aviso pill's glass (blurred, not opaque).
+ */
+function PilulaTemporaria() {
+  const { colors, radius, spacing } = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + ALTURA_CHROME, left: spacing.lg, right: spacing.lg, alignItems: 'center' }}>
+      <Glass desfoque radius={radius.full} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs,
+        height: 28, maxWidth: '100%', paddingHorizontal: spacing.md }}>
+        <Icone nome="temporario" cor={colors.accent} tamanho={14} />
+        <Texto v="legenda" cor={colors.foreground} numberOfLines={1} style={{ flexShrink: 1 }}>Chat temporário · fora do histórico e da memória</Texto>
+      </Glass>
+    </View>
+  );
+}
+
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>();
   return <Conversa key={String(id)} id={String(id)} />;
@@ -63,7 +81,7 @@ export default function Chat() {
 
 function Conversa({ id }: { id: string }) {
   const router = useRouter();
-  const { colors, layout, radius, spacing } = useTheme();
+  const { layout, spacing } = useTheme();
   const insets = useSafeAreaInsets();
   const teclado = useAlturaDoTeclado();
   const lista = useRef<ScrollView>(null);
@@ -227,15 +245,6 @@ function Conversa({ id }: { id: string }) {
   // The messages' long-press menu covers the screen, so it wraps everything.
   return (
     <MenuDasMensagens>
-      {/* A pill of opaque glass: legible over the messages scrolling under it, and no blur to pay for. */}
-      {chat.temporario ? <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + ALTURA_CHROME, left: spacing.lg,
-        right: spacing.lg, zIndex: 1, alignItems: 'center' }}>
-        <Glass opaco semSombra radius={radius.full} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs,
-          height: 28, maxWidth: '100%', paddingHorizontal: spacing.md }}>
-          <Icone nome="temporario" cor={colors.accent} tamanho={14} />
-          <Texto v="legenda" numberOfLines={1} style={{ flexShrink: 1 }}>Chat temporário · fora do histórico e da memória</Texto>
-        </Glass>
-      </View> : null}
       <CamadaDeVidro
         fundo={
           // A ScrollView, not a FlatList: a conversation is short, and scrollToEnd must reach the real end
@@ -284,8 +293,10 @@ function Conversa({ id }: { id: string }) {
           </ScrollView>
         }
         frente={
-          // Only the composer floats: the messages scroll under it, blurred, and stay reachable around it.
+          // Only the composer (and a temporary chat's pill) floats: the messages scroll under it, blurred,
+          // and stay reachable around it.
           <>
+            {chat.temporario ? <PilulaTemporaria /> : null}
             <IrAoFim visivel={longe} base={alturaComposer + spacing.sm} aoTocar={aoTocarFim} />
             <View onLayout={(e) => setAlturaComposer(e.nativeEvent.layout.height)} pointerEvents="box-none"
               style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: spacing.sm,

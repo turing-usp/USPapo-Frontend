@@ -7,11 +7,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Glass from './Glass';
 import { Icone, type NomeIcone } from './icons';
 import { Pressionavel, useSurgimento } from './Movimento';
-import { BotaoDeIcone, ItemDeMenu, Marca, Texto, tintaDoToque } from './ui';
+import { BotaoDeIcone, ItemDeMenu, Marca, Texto, tintaDoToque, type EstadoDoToque } from './ui';
 import { alfa, useTheme } from '../theme';
 
 export type PerfilDaBarra = { nome: string; email: string; foto: string | null; admin: boolean };
 type Destino = '/' | '/settings' | '/analytics';
+
+/** A row lit at rest (Novo chat, the profile with its menu open): the mouse and the finger still show on it. */
+function tintaDoDestaque({ pressed, hovered }: EstadoDoToque, cor: string): string {
+  return alfa(cor, pressed ? 0.14 : hovered ? 0.1 : 0.06);
+}
 
 /** The old site's 90° / 500 ms gear turn and 1.1× new-chat icon, now on Reanimated. */
 function BotaoDaBarra({ icone, rotulo, aoTocar, compacto = false, destaque = false }: {
@@ -38,8 +43,7 @@ function BotaoDaBarra({ icone, rotulo, aoTocar, compacto = false, destaque = fal
       style={(estado) => [styles.linha, { minHeight: 44, borderRadius: radius.md,
         width: compacto ? 44 : undefined, justifyContent: compacto ? 'center' : 'flex-start',
         gap: compacto ? 0 : spacing.md, paddingHorizontal: compacto ? 0 : spacing.md,
-        backgroundColor: estado.pressed || ('hovered' in estado && estado.hovered)
-          ? tintaDoToque(estado, colors.foreground) : destaque ? alfa(colors.foreground, 0.06) : 'transparent' }]}>
+        backgroundColor: destaque ? tintaDoDestaque(estado, colors.foreground) : tintaDoToque(estado, colors.foreground) }]}>
       <Reanimated.View style={movimento}><Icone nome={icone} cor={colors.brand} /></Reanimated.View>
       {compacto ? null : <Texto cor={colors.foreground} style={{ fontFamily: fonts.title, ...typography.base }}>{rotulo}</Texto>}
     </Pressable>
@@ -91,19 +95,26 @@ export default function BarraLateral({ conta, aberta, pesquisaAberta, aoAlternar
         style={[StyleSheet.absoluteFill, { zIndex: 2 }]} /> : null}
       <View style={{ zIndex: 3, borderTopWidth: 1, borderTopColor: alfa(colors.foreground, 0.1), paddingTop: spacing.sm }}>
         <View style={[styles.linha, { gap: spacing.xs }]}>
+          {/* Its style is static (it gives under the finger), so the row's tint is a layer behind it. */}
           <Pressionavel accessibilityRole="button" accessibilityLabel="Menu do perfil" aria-expanded={perfilVisivel}
             onPress={() => setPerfilAberto((v) => !v)} aperto={0.98}
             style={{ flex: 1, minWidth: 0, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
               paddingHorizontal: spacing.sm, borderRadius: radius.md }}>
-            <View style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center',
-              backgroundColor: colors.brand, borderRadius: radius.full, overflow: 'hidden' }}>
-              {conta.foto ? <Image source={{ uri: conta.foto }} style={StyleSheet.absoluteFill} />
-                : <Texto cor={colors.brandForeground} style={{ fontFamily: fonts.title, ...typography.lg }}>{(conta.nome || 'U')[0].toUpperCase()}</Texto>}
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Texto cor={colors.foreground} numberOfLines={1} style={{ fontFamily: fonts.title, ...typography.sm }}>{conta.nome || 'Minha conta'}</Texto>
-              <Texto v="legenda" numberOfLines={1}>{conta.email || 'USPapo'}</Texto>
-            </View>
+            {(estado: EstadoDoToque) => (
+              <>
+                <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.md,
+                  backgroundColor: perfilVisivel ? tintaDoDestaque(estado, colors.foreground) : tintaDoToque(estado, colors.foreground) }]} />
+                <View style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center',
+                  backgroundColor: colors.brand, borderRadius: radius.full, overflow: 'hidden' }}>
+                  {conta.foto ? <Image source={{ uri: conta.foto }} style={StyleSheet.absoluteFill} />
+                    : <Texto cor={colors.brandForeground} style={{ fontFamily: fonts.title, ...typography.lg }}>{(conta.nome || 'U')[0].toUpperCase()}</Texto>}
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Texto cor={colors.foreground} numberOfLines={1} style={{ fontFamily: fonts.title, ...typography.sm }}>{conta.nome || 'Minha conta'}</Texto>
+                  <Texto v="legenda" numberOfLines={1}>{conta.email || 'USPapo'}</Texto>
+                </View>
+              </>
+            )}
           </Pressionavel>
           <BotaoDaBarra icone="ajustes" rotulo="Configurações" aoTocar={() => aoNavegar('/settings')} compacto />
         </View>

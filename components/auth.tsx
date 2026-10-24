@@ -3,7 +3,7 @@ import React from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Icone } from './icons';
-import { Texto } from './ui';
+import { Texto, tintaDoToque } from './ui';
 import { REGRAS_DE_SENHA } from '../lib/auth';
 import { alfa, useTheme } from '../theme';
 
@@ -18,9 +18,10 @@ export function Divisor() {
 }
 
 export function OlhoDaSenha({ visivel, alternar }: { visivel: boolean; alternar: () => void }) {
-  const { colors } = useTheme();
+  const { colors, radius } = useTheme();
   return (
-    <Pressable onPress={alternar} hitSlop={8} accessibilityLabel={visivel ? 'Ocultar senha' : 'Mostrar senha'}>
+    <Pressable onPress={alternar} hitSlop={8} accessibilityRole="button" accessibilityLabel={visivel ? 'Ocultar senha' : 'Mostrar senha'}
+      style={(estado) => ({ padding: 6, margin: -6, borderRadius: radius.full, backgroundColor: tintaDoToque(estado, colors.foreground) })}>
       <Icone nome={visivel ? 'olhoFechado' : 'olho'} cor={colors.mutedForeground} />
     </Pressable>
   );

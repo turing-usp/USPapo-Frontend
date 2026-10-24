@@ -1,10 +1,11 @@
 /**
  * Floating chrome (the only navigation surface): a blurred glass menu button that
  * opens a sliding opaque-glass drawer (new chat, also from the USPapo brand at its top, the
- * conversations, settings and profile), and the announcements (aviso pill and giant glass). On
- * Android and iOS the drawer also follows a drag; the buttons do everything the drag does.
+ * conversations, settings and profile), the announcements (aviso pill and giant glass) and, on the
+ * home, the temporary-chat switch. On Android and iOS the drawer also follows a drag; the buttons do
+ * everything the drag does.
  */
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector, type PanGesture } from 'react-native-gesture-handler';
@@ -18,6 +19,8 @@ import { PilulaAviso, VidroGigante, useComunicados } from './Comunicados';
 import Conversas from './Conversas';
 import Glass, { useCongelarTela } from './Glass';
 import { Icone } from './icons';
+import { useSurgimento } from './Movimento';
+import { definirTemporario, useTemporario } from '../lib/chat';
 import { haptics } from '../lib/device';
 import { esquecerAparelho } from '../lib/notificacoes';
 import { supabase } from '../lib/supabase';
@@ -215,12 +218,33 @@ function Gaveta({ gaveta, conta }: { gaveta: ControleDaGaveta; conta: Conta }) {
   );
 }
 
+/**
+ * The home's temporary-chat switch, the menu button's mirror in the right slot (same pane, icon size
+ * and haptic; on, the accent tint of every active icon button). It lives in the chrome's layer, the
+ * one the Android blur and the web's backdrop-filter reach. Elsewhere the slot stays empty.
+ */
+function BotaoTemporario({ visivel }: { visivel: boolean }) {
+  const { colors, radius } = useTheme();
+  const ativo = useTemporario();
+  const { montado, movimento } = useSurgimento(visivel, { de: 0.7 });
+  if (!montado) return <View pointerEvents="none" style={styles.alvo} />;
+  return (
+    <Glass desfoque radius={radius.md} movimento={movimento} aperto={0.9} disabled={!visivel} style={styles.alvo}
+      onPress={() => { void haptics.selection(); definirTemporario(!ativo); }}
+      accessibilityLabel={ativo ? 'Desativar chat temporário' : 'Ativar chat temporário'}>
+      {ativo ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.md, backgroundColor: alfa(colors.accent, 0.14) }]} /> : null}
+      <Icone nome="temporario" cor={ativo ? colors.accent : colors.mutedForeground} tamanho={24} traco={2} />
+    </Glass>
+  );
+}
+
 /** `gaveta` comes from the screen group, whose drag opens it (`ArrastarParaAbrir`). */
 export default function Chrome({ gaveta }: { gaveta: ControleDaGaveta }) {
   const { colors, radius, spacing } = useTheme();
   const insets = useSafeAreaInsets();
   const conta = useConta();
   const comunicados = useComunicados();
+  const naInicio = usePathname() === '/';
 
   return (
     <>
@@ -239,8 +263,8 @@ export default function Chrome({ gaveta }: { gaveta: ControleDaGaveta }) {
         <View pointerEvents="box-none" style={[styles.meio, { paddingHorizontal: spacing.sm }]}>
           {comunicados.aviso ? <PilulaAviso aviso={comunicados.aviso} aoAbrir={() => comunicados.abrir(comunicados.aviso)} /> : null}
         </View>
-        {/* Equal side slots keep the announcement centered in the window, including on home. */}
-        <View pointerEvents="none" style={styles.alvo} />
+        {/* Equal side slots keep the announcement centered in the window. */}
+        <BotaoTemporario visivel={naInicio} />
       </View>
       <Gaveta gaveta={gaveta} conta={conta} />
       <VidroGigante comunicado={comunicados.aberto} aoFechar={comunicados.fechar} aoOcultar={comunicados.ocultarAviso} />
