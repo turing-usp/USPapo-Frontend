@@ -10,6 +10,11 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "org.turingusp.uspapo",
+      "icon": {
+        "light": "./assets/images/icon.png",
+        "dark": "./assets/images/ios-icon-dark.png",
+        "tinted": "./assets/images/ios-icon-tinted.png"
+      },
       "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
@@ -18,7 +23,7 @@
     "android": {
       "package": "org.turingusp.uspapo",
       "adaptiveIcon": {
-        "backgroundColor": "#2b4e72",
+        "backgroundColor": "#f1863d",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },

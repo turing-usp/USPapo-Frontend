@@ -10,6 +10,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "export:web": "expo export --platform web && node scripts/web-head.mjs dist",
+    "icones": "node scripts/icones.mjs",
     "update:preview": "sh scripts/update.sh preview",
     "update:production": "sh scripts/update.sh production",
     "lint": "expo lint",
