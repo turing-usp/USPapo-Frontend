@@ -1,12 +1,9 @@
 /**
- * The ```uspapo-onibus``` widget's data: the next buses at a stop (GET /api/onibus). The answer
+ * The ```uspapo-onibus``` widget's data: the next buses at a stop (GET /api/widget/onibus, through buscarWidget). The answer
  * carries only the lines and the GTFS stops; the backend runs the same chain as a "quando passa?"
  * answer (live Olho Vivo ETAs when it has them, else the schedule). Never cached: the widget asks
  * again on its own clock, and counts the minutes down in between from each arrival's instant.
  */
-import { backendUrl } from './api';
-import { sessaoAtual } from './auth';
-
 export type Chegada = { instante: string; ao_vivo: boolean; acessivel: boolean | null };
 export type SituacaoDaLinha = 'ok' | 'sem_servico' | 'sem_passagem' | 'sem_horario';
 export type LinhaNaParada = {
@@ -16,16 +13,6 @@ export type LinhaNaParada = {
   situacao: SituacaoDaLinha;
 };
 export type DadosDoOnibus = { parada: string; atualizado_em: string; ao_vivo: boolean; api_falhou: boolean; linhas: LinhaNaParada[] };
-
-/** The next buses, or null when the stop or its lines left the timetable (404). Throws on a failure. */
-export async function buscarOnibus(campos: Record<string, string>, signal?: AbortSignal): Promise<DadosDoOnibus | null> {
-  const { token } = await sessaoAtual();
-  const consulta = `linhas=${encodeURIComponent(campos.linhas ?? '')}&paradas=${encodeURIComponent(campos.paradas ?? '')}`;
-  const res = await fetch(`${backendUrl()}/api/onibus?${consulta}`, { headers: { Authorization: `Bearer ${token}` }, signal });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`/api/onibus ${res.status}`);
-  return (await res.json()) as DadosDoOnibus;
-}
 
 /** Whole minutes from `agora` (ms) until the arrival; 0 once it is due. */
 export function minutosAte(instante: string, agora: number): number {

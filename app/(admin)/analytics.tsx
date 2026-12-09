@@ -4,12 +4,12 @@
  */
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { Colunas, Ranking } from '../../components/charts';
 import Glass from '../../components/Glass';
 import { Icone } from '../../components/icons';
-import { Botao, Cartao, Estado, Texto, tintaDoToque } from '../../components/ui';
+import { Botao, Cartao, Estado, LinhaTocavel, Texto } from '../../components/ui';
 import {
   JANELAS, carregarResumo, dataHora, diaCurto, duracao, numero, porcento, resumoGuardado, segundos, type ItemFeedback, type Resumo,
 } from '../../lib/admin';
@@ -60,16 +60,15 @@ function ItemAvaliacao({ item }: { item: ItemFeedback }) {
   const [aberto, setAberto] = useState(false);
   return (
     <Glass radius={radius.md} style={{ padding: spacing.md, gap: spacing.sm }}>
-      <Pressable onPress={() => setAberto((a) => !a)} accessibilityRole="button" accessibilityState={{ expanded: aberto }}
-        style={(estado) => ({ flexDirection: 'row', gap: spacing.sm, alignItems: 'center', margin: -spacing.xs, padding: spacing.xs,
-          borderRadius: radius.sm, backgroundColor: tintaDoToque(estado, colors.foreground) })}>
+      <LinhaTocavel raio="sm" onPress={() => setAberto((a) => !a)} accessibilityState={{ expanded: aberto }}
+        style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center', margin: -spacing.xs, padding: spacing.xs }}>
         <Icone nome={item.tipo} cor={item.tipo === 'like' ? colors.accent : colors.foreground} tamanho={18} />
         <View style={{ flex: 1 }}>
           <Texto v="suave" cor={colors.foreground} numberOfLines={aberto ? undefined : 1}>{item.pergunta ?? item.titulo ?? 'Conversa apagada'}</Texto>
           <Texto v="legenda">{[dataHora(item.created_at), item.usuario, item.motivo].filter(Boolean).join(' · ')}</Texto>
         </View>
         <View style={{ transform: [{ rotate: aberto ? '90deg' : '0deg' }] }}><Icone nome="seta" cor={colors.mutedForeground} tamanho={16} /></View>
-      </Pressable>
+      </LinhaTocavel>
       {item.comentario ? <Texto v="suave" style={{ fontStyle: 'italic' }}>“{item.comentario}”</Texto> : null}
       {aberto ? (
         <View style={{ gap: spacing.xs, borderLeftWidth: 2, borderColor: colors.brand, paddingLeft: spacing.md }}>
@@ -128,10 +127,9 @@ export default function Analytics() {
     <ScrollView contentContainerStyle={{ alignSelf: 'center', width: '100%', maxWidth: 1200, padding: estreito ? spacing.lg : spacing.xl, gap: spacing.lg }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-          <Pressable accessibilityLabel="Voltar" onPress={() => router.replace('/')} hitSlop={8}
-            style={(estado) => ({ padding: 6, margin: -6, borderRadius: radius.md, backgroundColor: tintaDoToque(estado, colors.foreground) })}>
+          <LinhaTocavel accessibilityLabel="Voltar" onPress={() => router.replace('/')} hitSlop={8} style={{ padding: 6, margin: -6 }}>
             <View style={{ transform: [{ rotate: '180deg' }] }}><Icone nome="seta" cor={colors.mutedForeground} /></View>
-          </Pressable>
+          </LinhaTocavel>
           <Texto v="titulo">Painel de métricas</Texto>
         </View>
         {/* On phones the refresh is just its icon, so the whole row fits. */}

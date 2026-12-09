@@ -8,13 +8,14 @@
  * honest about being estimates. Static by design: one SVG, no gestures, cheap inside a scrolling chat;
  * the frame (Moldura) expands it full screen, with zoom, and saves it as an image.
  */
-import React, { memo, useEffect, useMemo, useState } from 'react';
-import { Animated, Easing, View } from 'react-native';
+import React, { memo, useMemo } from 'react';
+import { View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { Carregando, Moldura, useDadosDoWidget } from './Moldura';
+import { WidgetDeDados } from './WidgetDeDados';
+import type { PropsDoWidget } from './widgets';
 import { Texto } from '../ui';
-import { BASE, buscarMapa, decodificar, enquadrar, linha, projetar, type Geometria, type Ponto } from '../../lib/mapa';
+import { BASE, decodificar, enquadrar, linha, projetar, type Geometria, type Ponto } from '../../lib/mapa';
 import { alfa, paleta, useTheme } from '../../theme';
 
 /** Width / height of the box: a bit wider than tall, so the campus' east-west length fits. */
@@ -113,39 +114,23 @@ function MapaAmpliado({ dados, rotulo, largura, altura }: { dados: Geometria; ro
 }
 
 /**
- * `pronto`: the block is complete (an answer still streaming may hold half a reference). Until the
- * ride arrives the box keeps its final height, so the answer does not jump; a reference the
- * current timetable no longer has leaves no trace. Full screen, the map takes a squarer box: more
- * of the campus around the ride.
+ * Until the ride arrives the box keeps its final height, so the answer does not jump. Full screen,
+ * the map takes a squarer box: more of the campus around the ride.
  */
-export const Mapa = memo(function Mapa({ campos, pronto }: { campos: Record<string, string>; pronto: boolean }) {
-  const { colors, spacing } = useTheme();
-  const [largura, setLargura] = useState(0);
-  const estado = useDadosDoWidget(buscarMapa, campos, pronto);
-  const [entrada] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (estado.tipo === 'pronto' && largura) {
-      Animated.timing(entrada, { toValue: 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-    }
-  }, [estado.tipo, largura, entrada]);
-  if (estado.tipo === 'sumiu') return null;
-  const dados = estado.tipo === 'pronto' ? estado.dados : null;
-  const altura = largura ? Math.min(ALTURA_MAXIMA, largura / ASPECTO) : 0;
+export const Mapa = memo(function Mapa({ campos, pronto }: PropsDoWidget) {
   const rotulo = campos.linha ? `Mapa do trajeto na linha ${campos.linha}` : 'Mapa do trajeto';
+  const alturaDe = (largura: number) => Math.min(ALTURA_MAXIMA, largura / ASPECTO);
   return (
-    <Moldura titulo="Trajeto" detalhe={campos.linha ? `linha ${campos.linha}` : undefined} fonte="Mapa © OpenStreetMap"
-      arquivo={campos.linha ? `uspapo-mapa-${campos.linha}` : 'uspapo-mapa'} pronto={!!dados && largura > 0}
-      ampliado={(l, livre) => dados ? <MapaAmpliado dados={dados} rotulo={rotulo} largura={l} altura={livre} /> : null}>
-      <View accessible accessibilityRole="image" accessibilityLabel={rotulo} onLayout={(e) => setLargura(Math.floor(e.nativeEvent.layout.width))}
-        style={{ width: '100%', height: altura || undefined, aspectRatio: altura ? undefined : ASPECTO, marginTop: spacing.sm,
-          backgroundColor: alfa(colors.foreground, 0.03) }}>
-        {dados && largura ? (
-          <Animated.View style={{ opacity: entrada }}><Desenho dados={dados} largura={largura} altura={altura} /></Animated.View>
-        ) : estado.tipo === 'falhou' ? (
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Texto v="legenda">Não consegui carregar o mapa agora.</Texto></View>
-        ) : <Carregando />}
-      </View>
-      <Legenda temDestino={!!dados?.destino} />
-    </Moldura>
+    <WidgetDeDados<Geometria> tipo="mapa" campos={campos} pronto={pronto} falha="Não consegui carregar o mapa agora."
+      altura={(largura) => (largura ? alturaDe(largura) : 140)}
+      quadro={() => ({ titulo: 'Trajeto', detalhe: campos.linha ? `linha ${campos.linha}` : undefined, fonte: 'Mapa © OpenStreetMap',
+        arquivo: campos.linha ? `uspapo-mapa-${campos.linha}` : 'uspapo-mapa' })}
+      desenhar={(dados, largura) => (
+        <>
+          <View accessible accessibilityRole="image" accessibilityLabel={rotulo}><Desenho dados={dados} largura={largura} altura={alturaDe(largura)} /></View>
+          <Legenda temDestino={!!dados.destino} />
+        </>
+      )}
+      ampliar={(dados, largura, altura) => <MapaAmpliado dados={dados} rotulo={rotulo} largura={largura} altura={altura} />} />
   );
 });

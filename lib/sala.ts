@@ -1,11 +1,10 @@
 /**
- * The ```uspapo-sala``` widget's data: where a discipline's classes are (GET /api/sala, from
+ * The ```uspapo-sala``` widget's data: where a discipline's classes are (GET /api/widget/sala, from
  * USPolis): each turma's slots with room and building, and where each building is. The map is the
  * bundled campus base (lib/mapa); only the buildings come from the backend.
  */
 import type { Dia } from './grade';
 import { enquadrar, projetar, type Ponto } from './mapa';
-import { buscarDadosDoWidget } from './widgets';
 
 export type HorarioDaSala = { dia: Dia | null; inicio: string; fim: string; sala: string | null; predio: string | null };
 export type TurmaDaSala = { codigo: string; professores: string[]; horarios: HorarioDaSala[] };
@@ -13,10 +12,6 @@ export type DadosDaSala = {
   sigla: string; nome: string; periodo: string; turmas: TurmaDaSala[];
   predios: Record<string, { lat: number; lon: number }>;
 };
-
-export function buscarSala(campos: Record<string, string>): Promise<DadosDaSala | null> {
-  return buscarDadosDoWidget<DadosDaSala>('/api/sala', `sigla=${encodeURIComponent(campos.sigla ?? '')}`);
-}
 
 /** A building on the map: its name, where it is (the base layer's meters) and the rooms used there. */
 export type PredioNoMapa = { nome: string; ponto: Ponto; salas: string[] };

@@ -6,8 +6,7 @@
  */
 import { Platform } from 'react-native';
 
-import { backendUrl, erroDaResposta } from './api';
-import { sessaoAtual } from './auth';
+import { pedir } from './api';
 
 export type ArquivoDaEntidade = {
   id: string; tipo: 'ics'; nome: string; descricao: string; bytes: number; versao: number; eventos: number; ativo: boolean;
@@ -20,13 +19,6 @@ export type Painel = { admin: boolean; limites: { bytes: number; arquivos: numbe
 
 /** Choosing and saving files: the web only (no file picker in the apps' native build yet). */
 export const ARQUIVOS_NO_APARELHO = Platform.OS === 'web';
-
-async function pedir(caminho: string, init: RequestInit = {}): Promise<Response> {
-  const { token } = await sessaoAtual();
-  const res = await fetch(`${backendUrl()}${caminho}`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } });
-  if (!res.ok) throw await erroDaResposta(res);
-  return res;
-}
 
 /** What the screen shows; an account that manages nothing gets no entities (and no screen). */
 export async function carregarPainel(): Promise<Painel> {

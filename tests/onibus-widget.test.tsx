@@ -4,11 +4,12 @@ import { Text } from 'react-native';
 
 import { Onibus } from '../components/chat/Onibus';
 import { Moldura } from '../components/chat/Moldura';
-import { buscarOnibus, type DadosDoOnibus } from '../lib/onibus';
+import { buscarWidget } from '../lib/widgets';
+import { type DadosDoOnibus } from '../lib/onibus';
 
 jest.mock('../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../lib/auth', () => ({ sessaoAtual: async () => ({ token: 'test' }) }));
-jest.mock('../lib/onibus', () => ({ ...jest.requireActual('../lib/onibus'), buscarOnibus: jest.fn() }));
+jest.mock('../lib/widgets', () => ({ ...jest.requireActual('../lib/widgets'), buscarWidget: jest.fn() }));
 jest.mock('../theme', () => ({ alfa: (c: string) => c, useTheme: () => ({
   colors: { foreground: '#fff', accent: '#f80' }, fonts: { title: 'font', mono: 'font' },
   spacing: { xs: 4, sm: 8, md: 12 }, radius: { sm: 4 }, typography: { xl: {}, sm: {} },
@@ -38,7 +39,7 @@ const refresh = () => tela.root.findAllByProps({ accessibilityLabel: 'Atualizar 
 beforeEach(() => {
   jest.useFakeTimers();
   jest.setSystemTime(Date.parse('2026-10-22T17:30:00-03:00'));
-  jest.mocked(buscarOnibus).mockReset().mockResolvedValue(dados(true));
+  jest.mocked(buscarWidget).mockReset().mockResolvedValue(dados(true));
 });
 afterEach(async () => {
   await act(async () => tela?.unmount());
@@ -52,7 +53,7 @@ test('the actual refresh button replaces live labels with explicit scheduled lab
   await montar();
   expect(textos()).toContain('11 min');
   expect(textos()).toContain('ao vivo');
-  jest.mocked(buscarOnibus).mockResolvedValueOnce(dados(false));
+  jest.mocked(buscarWidget).mockResolvedValueOnce(dados(false));
   await act(async () => { refresh(); });
   expect(textos()).toContain('11 min');
   expect(textos()).toContain('agendado 17:41');
@@ -62,16 +63,16 @@ test('the actual refresh button replaces live labels with explicit scheduled lab
 
 test('refreshing either repeated card updates both cards and shares the request', async () => {
   await montar(<><Onibus campos={CAMPOS} pronto /><Onibus campos={CAMPOS} pronto /></>);
-  expect(buscarOnibus).toHaveBeenCalledTimes(1);
-  jest.mocked(buscarOnibus).mockResolvedValueOnce(dados(false));
+  expect(buscarWidget).toHaveBeenCalledTimes(1);
+  jest.mocked(buscarWidget).mockResolvedValueOnce(dados(false));
   await act(async () => { refresh(); });
-  expect(buscarOnibus).toHaveBeenCalledTimes(2);
+  expect(buscarWidget).toHaveBeenCalledTimes(2);
   expect(textos().match(/agendado 17:41/g)).toHaveLength(2);
 });
 
 test('an HTTP failure removes the previous live indicator and its countdown', async () => {
   await montar();
-  jest.mocked(buscarOnibus).mockRejectedValueOnce(new Error('offline'));
+  jest.mocked(buscarWidget).mockRejectedValueOnce(new Error('offline'));
   await act(async () => { refresh(); });
   expect(textos()).toContain('Não consegui atualizar');
   expect(textos()).not.toContain('ao vivo');
@@ -81,7 +82,7 @@ test('an HTTP failure removes the previous live indicator and its countdown', as
 test('an in-flight refresh says updating instead of reaffirming the previous live condition', async () => {
   await montar();
   let resolver!: (v: DadosDoOnibus) => void;
-  jest.mocked(buscarOnibus).mockImplementationOnce(() => new Promise((r) => { resolver = r; }));
+  jest.mocked(buscarWidget).mockImplementationOnce(() => new Promise((r) => { resolver = r; }));
   act(() => { refresh(); });
   expect(textos()).toContain('atualizando');
   expect(textos()).toContain('Consultando a SPTrans');
@@ -94,7 +95,7 @@ test('a mixed card labels each direction and identifies both sources in the foot
   const mixed = dados(false);
   mixed.ao_vivo = true;
   mixed.linhas.push({ ...dados(true).linhas[0], sentido: 'Metrô Butantã' });
-  jest.mocked(buscarOnibus).mockResolvedValueOnce(mixed);
+  jest.mocked(buscarWidget).mockResolvedValueOnce(mixed);
   await montar();
   expect(textos()).toContain('Ao vivo e agendados');
   expect(textos()).toContain('agendado 17:41');
@@ -103,7 +104,7 @@ test('a mixed card labels each direction and identifies both sources in the foot
 
 test('the expanded view also replaces stale live data with an error after refresh fails', async () => {
   await montar();
-  jest.mocked(buscarOnibus).mockRejectedValueOnce(new Error('offline'));
+  jest.mocked(buscarWidget).mockRejectedValueOnce(new Error('offline'));
   await act(async () => { refresh(); });
   const ampliar = tela.root.findByType(Moldura).props.ampliado;
   let ampliada!: ReactTestRenderer;

@@ -1,7 +1,5 @@
 import { escolher, urlDaImagem, type Comunicado } from '../lib/comunicados';
 
-jest.mock('../lib/supabase', () => ({ supabase: {} }));
-
 const c = (id: string, tipo: Comunicado['tipo'], pilula: string | null = null): Comunicado =>
   ({ id, tipo, titulo: id, texto: '', imagens: [], pilula });
 
@@ -12,6 +10,7 @@ test('the newest unseen novidade and the newest aviso not hidden are picked', ()
   expect(escolher([c('a3', 'aviso')], [])).toEqual({ novidade: null, aviso: null }); // an aviso needs its pill text
 });
 
+// The real client builds the public URL (getPublicUrl), not string concatenation.
 test('images are bucket paths or full URLs', () => {
   expect(urlDaImagem('https://exemplo.com/a.png')).toBe('https://exemplo.com/a.png');
   expect(urlDaImagem('/v0.2/tela nova.png')).toBe('http://supabase.test/storage/v1/object/public/comunicados/v0.2/tela%20nova.png');

@@ -4,12 +4,12 @@
  * web (Shift+Enter breaks the line).
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, View, type NativeSyntheticEvent, type TextInputKeyPressEventData } from 'react-native';
+import { Platform, StyleSheet, TextInput, View, type NativeSyntheticEvent, type TextInputKeyPressEventData } from 'react-native';
 
 import Glass from './Glass';
 import { Icone } from './icons';
 import { Pressionavel, Surgir } from './Movimento';
-import { Erro, tintaDoToque, useTintaDeCampo } from './ui';
+import { Erro, LinhaTocavel, useTintaDeCampo } from './ui';
 import { useDitado } from '../lib/device';
 import { alfa, useTheme } from '../theme';
 
@@ -94,11 +94,10 @@ export default function Composer({ value, onChange, onSubmit, placeholder = 'Per
           style={[styles.entrada, { color: colors.foreground, fontFamily: fonts.body, fontSize: typography.base.fontSize, height: altura }]}
         />
         {ditado.disponivel && !respondendo ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={ditado.ouvindo ? 'Parar ditado' : 'Ditar pergunta'}
-            onPress={() => void ditado.alternar(value)}
-            style={(estado) => [styles.alvo, { borderRadius: radius.full, backgroundColor: ditado.ouvindo ? alfa(colors.brand, 0.15) : tintaDoToque(estado, colors.foreground) }]}>
+          <LinhaTocavel raio="full" accessibilityLabel={ditado.ouvindo ? 'Parar ditado' : 'Ditar pergunta'}
+            onPress={() => void ditado.alternar(value)} destaque={ditado.ouvindo ? alfa(colors.brand, 0.15) : undefined} style={styles.alvo}>
             <Icone nome="microfone" cor={ditado.ouvindo ? colors.brand : colors.mutedForeground} tamanho={22} traco={2} />
-          </Pressable>
+          </LinhaTocavel>
         ) : null}
         {acao ? (
           <Surgir key={acao.icone} de={0.4}>

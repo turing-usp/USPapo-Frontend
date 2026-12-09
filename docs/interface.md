@@ -13,7 +13,7 @@ de interface e domínio estão em português (`Botao`, `Conversa`).
 ```mermaid
 flowchart TD
   Paleta["theme/paleta.ts"] --> Tema["theme/index.tsx"]
-  Tema --> UI["ui.tsx"]
+  Tema --> UI["ui/ (index.ts)"]
   Tema --> Glass["Glass.tsx"]
   Mov["Movimento.tsx"] --> Glass
   Mov --> UI
@@ -26,18 +26,23 @@ flowchart TD
   Chrome --> Com["Comunicados.tsx"]
   Conv --> Menu["MenuAncorado.tsx"]
   Com --> Resp["chat/Resposta.tsx"]
-  Tela["app/main/chat/id"] --> Linhas["chat/Linhas.tsx"]
+  Tela["app/main/chat/id"] --> Scroll["lib/useScrollDoChat.ts"]
+  Tela --> Linhas["chat/Linhas.tsx"]
   Tela --> Andamento["chat/Andamento.tsx"]
   Tela --> Feedback["chat/Feedback.tsx"]
   Tela --> Composer["Composer.tsx"]
   Linhas --> Resp
   Linhas --> Acoes["chat/AcoesDaMensagem.tsx"]
   Andamento --> Logo["lib/logo.ts"]
-  Resp --> Widgets["Mapa Onibus Calendario Lugar Curriculo Sala Avaliacao"]
+  Resp --> Reg["chat/widgets.tsx: WidgetRegistrado"]
   Resp --> Mat["Matematica e Matematica.web"]
-  Widgets --> Moldura["chat/Moldura.tsx"]
+  Reg --> Widgets["Mapa Onibus Calendario Lugar Curriculo Sala Avaliacao"]
+  Widgets --> WDD["chat/WidgetDeDados.tsx"]
+  WDD --> Moldura["chat/Moldura.tsx"]
   Moldura --> Visual["chat/Visualizador.tsx"]
   Visual --> Glass
+  Visual --> BZ["chat/BarraDeZoom.tsx"]
+  Visual --> ZH["lib/zoom-hooks.ts"]
 ```
 
 Rotas e a pasta `app/` estão em [`arquitetura.md`](arquitetura.md). Quem usa
@@ -54,13 +59,23 @@ cada componente:
 | `Moldura`, `Visualizador` e os widgets | só pelos blocos de código da `Resposta` |
 | `charts` | só `(admin)/analytics.tsx` |
 | `auth` (`Divisor`, `OlhoDaSenha`, `RegrasDeSenha`) | login, cadastro, redefinição e Configurações |
-| `ui` | quase todas as telas e componentes |
+| `ui/` (importado como `'./ui'`, que resolve para `ui/index.ts`) | quase todas as telas e componentes |
+| `LinhaTocavel` | linhas da gaveta (`BarraLateral`), `MenuAncorado` e `ItemDeMenu`, `Interruptor`, `BotaoDeIcone`, ditado do `Composer`, `auth`, `Avaliacao`, `Sala`, analytics e patrocínio; não as linhas de `Conversas` nem a grade do `Curriculo` |
+| `BarraDeZoom` e `useZoom`/`useRodaEteclas` (`lib/zoom-hooks.ts`) | só `Visualizador` |
 
 ## Componentes compartilhados e contratos
 
 Caminhos relativos a [`components/`](../components/).
 
-### `ui.tsx`
+### `ui/` (`components/ui/`)
+
+Pasta com `index.ts`, que reexporta tudo: os imports continuam `from './ui'`.
+Arquivos: `Texto.tsx`, `Toque.tsx` (`tintaDoToque`, `tintaDoDestaque`,
+`LinhaTocavel`, `ItemDeMenu`; reexporta o tipo `EstadoDoToque`, definido em
+`Movimento.tsx`), `Botoes.tsx` (`BotaoDeIcone`, `Botao`, `Interruptor`),
+`Campos.tsx` (`Campo`, `ANEL_DE_FOCO`, `useTintaDeCampo`), `Marca.tsx` (`Marca`,
+`MarcaDagua`, `Assinatura`) e `Layout.tsx` (`Erro`, `Coluna`, `Cartao`, `Estado`,
+`ColunaCentral`).
 
 | Export | Contrato |
 |---|---|
@@ -69,12 +84,13 @@ Caminhos relativos a [`components/`](../components/).
 | `Botao` | `rotulo, onPress, v` (`primario` \| `secundario`), `icone` (`NomeIcone` ou nó), `carregando, desabilitado, compacto, style, accessibilityLabel`. Altura 48 (36 compacto), pílula. Primário: laranja com texto grafite, pulsa (`pulsar` 1,06) ao virar primário; secundário: `Glass semSombra`. Aperto 0,96 (0,94 compacto); desabilitado a 0,55 de opacidade |
 | `Campo` | pílula de vidro com `TextInput` (`icone`, `final`). Foco: anel `ANEL_DE_FOCO = 2` na cor da marca nos quatro lados (via `borda`). `useTintaDeCampo`: placeholder apagado; seleção, cursor e alças na marca (Android: marca a 0,35) |
 | `Erro` | papel `alert`: ícone de alerta laranja e texto na cor do texto |
-| `Interruptor` | papel `switch`, trilho 48x28, mola 20/420/0,7. O botão é `paleta.branco` sobre o trilho laranja ligado |
+| `Interruptor` | papel `switch`, trilho 48x28, mola 20/420/0,7. O botão é grafite (`paleta.grafite`) sobre o trilho laranja ligado e a cor do texto (`foreground`) desligado |
 | `ItemDeMenu` (altura mínima 44), `Cartao`, `Estado`, `Coluna` (largura máx. 1024, ou 768 com `chat`), `ColunaCentral` (largura máx. 448, marca em cima, assinatura embaixo; `KeyboardAvoidingView` com padding no iOS) | primitivas de layout |
 | `Marca` | `{logo, fonte, coluna}`: símbolo laranja e nome em Changa, no `accent` |
 | `MarcaDagua` | logo de 13 px e "USPapo" em Changa 12, cor apagada, escondida de leitores de tela |
 | `Assinatura` | imagotipo do Turing (104 px; branco nos escuros) |
-| `tintaDoToque`, `ANEL_DE_FOCO` | tom de mouse/toque da cor do texto (6% sob o mouse, 10% pressionado) |
+| `tintaDoToque`, `tintaDoDestaque`, `ANEL_DE_FOCO` | `tintaDoToque`: tom de mouse/toque da cor do texto (6% sob o mouse, 10% pressionado); `tintaDoDestaque`: o mesmo para uma linha acesa em repouso (6% parada, 10% no mouse, 14% pressionada) |
+| `LinhaTocavel` | `{raio='md' (sm, md, lg, full), cor, destaque, acesa, style, onFocus, onBlur, ...PressableProps}`: o `Pressable` de toda linha ou ícone tocável, com o raio do tema e a tinta do estado (mouse, pressionado, foco; `destaque` fixa o tom de uma linha escolhida, `acesa` usa `tintaDoDestaque`). Substitui as cópias locais do par hover/pressed; fica de fora a lista de `Conversas` e a grade do `Curriculo`, que têm estado próprio |
 
 ### `Glass.tsx`
 
@@ -85,11 +101,11 @@ Caminhos relativos a [`components/`](../components/).
 
 ### `Movimento.tsx`
 
-`MOLA`, `Movimento {opacidade?, escala?, y?}` (SharedValues), `useSurgimento(visivel, {de=0,85, atraso=0, animar=true})` devolve `{montado, movimento, conteudo}`, `Surgir {animar, de, atraso, origem, deslocamento, style}`, `Pressionavel {aperto=0,96, desbotar, opacidade, movimento}`, `pulsar(escala, ate=1,06, atraso=0)`, `useEstiloDoMovimento`. O `style` do `Pressionavel` é estático: o estado do toque vai para os filhos por render prop.
+`MOLA`, `Movimento {opacidade?, escala?, y?}` (SharedValues), `useSurgimento(visivel, {de=0,85, atraso=0, animar=true})` devolve `{montado, movimento, conteudo}`, `Surgir {animar, de, atraso, origem, deslocamento, style}`, `Pressionavel {aperto=0,96, desbotar, opacidade, movimento}`, `pulsar(escala, ate=1,06, atraso=0)`, `useEstiloDoMovimento`, `Entrada {animar=true, duracao=280, subida=0, style}` (fade e subida de entrada, uma vez, ao montar; no lugar do `Animated` do React Native) e o tipo `EstadoDoToque {pressed, hovered?}`. O `style` do `Pressionavel` é estático: o estado do toque vai para os filhos por render prop.
 
 ### `Cena.tsx`
 
-`Backdrop` (fundo liso na cor do tema) e `Tela` (entrada de tela, `Animated` do React Native).
+`Backdrop` (fundo liso na cor do tema) e `Tela` (entrada de tela, Reanimated).
 
 ### `Chrome.tsx`, `BarraLateral.tsx`, `Conversas.tsx`, `MenuAncorado.tsx`, `Comunicados.tsx`
 
@@ -101,7 +117,7 @@ Caminhos relativos a [`components/`](../components/).
 | `ALTURA_CHROME` | 56 |
 | `BarraLateral` | `{conta: PerfilDaBarra{nome,email,foto,admin}, aberta, pesquisaAberta, aoAlternarPesquisa, aoMinimizar, aoNavegar('/' \| '/settings' \| '/analytics'), aoSair, children}`. Conteúdo: marca (abre novo chat), lupa e minimizar; Novo chat; Painel de métricas (só admin, só web); histórico; linha do perfil com menu (abre para cima) e Configurações |
 | `Conversas` | `{aberta, assentada, aoAbrir(destino), pesquisaAberta, aoFecharPesquisa}`. Grupos por dia (meia-noite local, campo `atualizada_em`), busca, favoritar, renomear, apagar com desfazer de 6 s, cache offline. Só atualiza a lista depois que a gaveta termina de abrir |
-| `MenuAncorado` | `{aberto: {itens: {icone,rotulo,acao}[], ancora:{direita,topo,base}} \| null, aoFechar}`; largura 220, linha 44. O pai precisa começar na origem da janela. `BotaoAcoes {rotulo, aoAbrir(ancora), aoSobrevoar, aberto}` e `ancoraDoToque(x, y)` |
+| `MenuAncorado` | `{aberto: {itens: {icone,rotulo,acao}[], ancora:{direita,topo,base}} \| null, aoFechar}`; fecha com Escape/Voltar (`useFecharComVoltar`); largura 220, linha 44. O pai precisa começar na origem da janela. `BotaoAcoes {rotulo, aoAbrir(ancora), aoSobrevoar, aberto}` e `ancoraDoToque(x, y)` |
 | `Comunicados` | `useComunicados`, `PilulaAviso`, `VidroGigante` |
 
 ### `Composer.tsx`
@@ -124,10 +140,11 @@ Caminhos relativos a [`components/`](../components/).
 - Links só abrem com `http(s)`/`mailto`; imagens do markdown são ignoradas; as fontes consultadas (`Linhas`) só mostram `http(s)`.
 - **Tabelas:** cada coluna recebe uma largura pelo conteúdo, como o layout automático de um navegador (`distribuirColunas` em [`lib/markdown.ts`](../lib/markdown.ts); estimativa de 0,6 em da fonte sm). Se couber, ocupa a largura toda; senão, as colunas de texto quebram linha até um piso confortável; se nem assim couber, rola na horizontal, com nenhuma coluna acima de 60% da caixa. Tem cabeçalho, listras e alinhamento por coluna. Uma tabela que cabe é uma `View` comum: um `ScrollView` desligado vira `touch-action: none` na web e o dedo que começava na tabela não rolava a conversa.
 - `<br>`, `<br/>` e `</br>` viram quebra de linha (`quebras`), exceto dentro de código. Os estilos de texto vêm do ancestral mais próximo; `text` e `textgroup` ficam vazios de propósito, senão negrito e títulos saíam como texto comum.
-- **LaTeX:** quando a resposta termina e tem fórmula (`\(`, `\[`, `$$`), `Matematica` a renderiza com KaTeX: HTML direto na web (CSS de `/katex/katex.min.css`, copiado para `public/katex/` no `postinstall`, porque a CSP do site não permite CDN) e um `WebView` de altura automática no app. O `WebView` carrega o CSS do KaTeX do jsdelivr e as fontes do Google Fonts: precisa de rede e não usa as fontes do app. Com fórmula, o KaTeX recebe só a prosa e os widgets são desenhados nativos embaixo.
+- **LaTeX:** quando a resposta termina e tem fórmula (`\(`, `\[`, `$$`), `Matematica` a renderiza com KaTeX. **Web** (`Matematica.web.tsx`): HTML direto, CSS de `/katex/katex.min.css`, copiado para `public/katex/` no `postinstall` (a CSP do site não permite CDN). **Nativo** (`Matematica.tsx`): um `WebView` de altura automática, **offline e sem terceiros**: `lib/katex-nativo.ts` (`cssDoKatex`) monta o CSS do KaTeX a partir de `lib/katex-css.generated.ts` (gerado pelo `postinstall` em `scripts/katex.mjs`, com as fontes `.woff2` como data URI; ignorado pelo git) e inclui só as faces que o HTML da resposta usa; `lib/fontes-nativas.ts` (`lerFontes`) lê do pacote do app, com `expo-asset` e `expo-file-system`, as fontes da marca que a resposta usa (`facesUsadas`: M PLUS 1p, Changa, Roboto Mono) e `cssDasFontes` as embute em base64. O HTML de cada resposta com fórmula cresce uns 270 a 600 KB; nada é buscado no jsDelivr nem no Google Fonts. Com fórmula, o KaTeX recebe só a prosa e os widgets são desenhados nativos embaixo.
 - `Linhas.tsx`: `BolhaUsuario` (a pergunta nova sobe do canto do composer, `Surgir` de 0,8 e subida de 24), `BolhaAssistente` (fontes surgem com `de 0,6`, escalonadas 60 + 45·i ms; rodapé com Copiar, Compartilhar e Feedback entra em 220 ms depois que a resposta termina de ser revelada) e `Fontes`.
 - `Feedback.tsx` `{userId, conversaId, ordem, inicial?, acoes?}`: útil / não útil, com motivo (chips) e comentário (até 2000 caracteres), gravados em `mensagem_feedbacks`; atualização otimista.
 - `AcoesDaMensagem.tsx`: Copiar (`expo-clipboard`; o ícone vira check por um instante) e Compartilhar (folha do sistema; na web só onde há `navigator.share`) sob cada pergunta e resposta; `MenuDasMensagens` (provedor), `Segurar {texto|null}` e `BotoesDaMensagem {texto, style}`. Copiar e Compartilhar tiram os blocos de widget (`semWidgets`). No app as mensagens não são selecionáveis, para a seleção não disputar o toque longo; na web são.
+- **Rolagem da conversa:** a lógica do `ScrollView` de `chat/[id].tsx` está em [`lib/useScrollDoChat.ts`](../lib/useScrollDoChat.ts) (`useScrollDoChat(topo)`): cada turno é um grupo e o último tem ao menos a altura da sala, então o fim da lista é a última pergunta no topo com espaço embaixo; a pergunta recém-enviada sobe até lá e a resposta é escrita nesse espaço; a lista só segue o fim ao abrir a conversa e depois que o usuário rolou até ele (ou tocou a seta que aparece quando há mais abaixo).
 
 ### Andamento (loader)
 
@@ -147,21 +164,19 @@ Caminhos relativos a [`components/`](../components/).
 
 ## Widgets da resposta
 
-Um bloco de código com a linguagem `uspapo-<tipo>` não é impresso, é desenhado. Ele vem no próprio texto da resposta (o contrato do stream não mudou) e fica salvo com ela: a conversa reaberta desenha de novo. O corpo é só uma referência curta de pares `chave=valor` separados por espaço (valor sem espaços), e o widget busca o que precisa. A leitura fica em [`lib/widgets.ts`](../lib/widgets.ts) (`lerWidget`, `separarWidgets`, `semWidgets`, `buscarDadosDoWidget`); o despacho por `tipo` fica em `Resposta.tsx`. Um `tipo` desconhecido (widget de uma versão mais nova) não aparece.
+Um bloco de código com a linguagem `uspapo-<tipo>` não é impresso, é desenhado. Ele vem no próprio texto da resposta (o contrato do stream não mudou) e fica salvo com ela: a conversa reaberta desenha de novo. O corpo é só uma referência curta de pares `chave=valor` separados por espaço (valor sem espaços), e o widget busca o que precisa. A leitura fica em [`lib/widgets.ts`](../lib/widgets.ts) (`lerWidget`, `separarWidgets`, `semWidgets`) e o que cada fence busca no registro `DADOS_DOS_WIDGETS` do mesmo arquivo; o despacho por `tipo` é o registro de componentes de [`components/chat/widgets.tsx`](../components/chat/widgets.tsx) (`WidgetRegistrado`), sem sequência de `if` em `Resposta.tsx`. Um widget novo é uma linha em cada registro (o TypeScript acusa se faltar uma). Um `tipo` desconhecido (widget de uma versão mais nova) não aparece.
 
-Enquanto o bloco ainda chega, o bloco é selado e `pronto=false`: nada é buscado e a caixa aparece vazia na altura final. Todo widget exporta um componente `memo` com `{campos: Record<string,string>, pronto: boolean}` (`Calendario` recebe também `tipo`) e usa `useDadosDoWidget(buscar, campos, ativo)`, que devolve `carregando | pronto{dados} | sumiu | falhou`. `sumiu` (404) não desenha nada; `Calendario` também some quando vazio e `Avaliacao` quando não há disciplinas.
-
-`buscarDadosDoWidget(rota, consulta)` envia o token da sessão, trata 404 como "sumiu" e guarda a promessa por `rota?consulta` enquanto o app está aberto (404 incluído; falhas não são guardadas, então reabrir tenta de novo). Só `Onibus` usa outro caminho (`lib/onibus.ts`, sem cache).
+Enquanto o bloco ainda chega, o bloco é selado e `pronto=false`: nada é buscado e a caixa aparece vazia na altura final. Todo widget exporta um componente `memo` com `PropsDoWidget` (`{tipo, campos, pronto}`) e delega a [`WidgetDeDados`](../components/chat/WidgetDeDados.tsx), que cuida do que é comum: busca (`useDadosDoWidget(tipo, campos, ativo)` devolve `carregando | pronto{dados} | sumiu | falhou`), medida da largura, carregando e falha (mensagem `falha` do widget), fade de entrada de 280 ms e a `Moldura`. O widget só informa `quadro(dados)` (título, detalhe, fonte, nome da imagem), `desenhar(dados, largura)`, e opcionalmente `ampliar`, `altura` reservada e `vazio(dados)`. `sumiu` (404) ou `vazio` não desenham nada (`Calendario` some quando vazio, `Avaliacao` quando não há disciplinas). Links vindos de texto que o app não escreveu passam por [`lib/links.ts`](../lib/links.ts): `urlWeb` aceita só `http(s)` e nunca lança (o item de calendário com URL malformada do `.ics` fica sem link) e `abrirLink` só abre `http(s)` e `mailto` (também nos links do markdown da resposta). Não há busca por widget: todas passam por `buscarWidget` (5 min de validade, 64 entradas, 404 e falhas nunca guardados; regras em [contratos.md](contratos.md#widgets-busca-comum)). `Onibus` mantém estado próprio (`lib/useOnibus.ts`) e busca sem cache.
 
 | Fence | Componente / lib | Campos | Endpoint | O que desenha | Interação | Nome da imagem | Fonte no rodapé |
 |---|---|---|---|---|---|---|---|
-| `mapa` | `Mapa.tsx`, `lib/mapa.ts` | `linha de ate origem destino` | `GET /api/mapa` | SVG: base do campus, trecho do ônibus em `accent` com halo da cor do fundo, paradas, caminhadas pontilhadas (estimativas em linha reta), legenda | nenhuma (estático) | `uspapo-mapa[-linha]` | "Mapa © OpenStreetMap" |
-| `onibus` | `Onibus.tsx`, `lib/onibus.ts`, `lib/useOnibus.ts` | `linhas`, `paradas` | `GET /api/onibus` | linhas por sentido com contagem regressiva em Changa; ponto pulsando em `accent` nas passagens ao vivo | botão Atualizar (`extra`); atualização automática a cada 30 s por 15 min, contagem a cada 15 s | `uspapo-onibus-<linha>` | "Consultando a SPTrans..." ou a fonte de cada passagem; cartão misto diz "Ao vivo e agendados" |
-| `calendario` (e `grade`, bloco antigo) | `Calendario.tsx`, `lib/calendario.ts` | `visao` (`semana`\|`mes`\|`agenda`), `de`, `ate`, `itens` (`a:<SIGLA>:<turma>`, `e:<id>`); `grade` usa `turmas=` e vira `visao=semana` | `GET /api/calendario` | semana, mês ou agenda, com legenda e avisos de choque | nenhuma dentro do chat | `uspapo-<visao>-<de>` ou `uspapo-grade` | `fontes` do dado, separadas por " · " |
-| `lugar` | `Lugar.tsx`, `lib/lugar.ts` | `itens` (`l:`, `e:`, `a:<SIGLA>:<turma>`) | `GET /api/lugar` | alfinetes no `accent` sobre a base do campus (numerados quando há vários; dois eventos no mesmo prédio dividem o alfinete) e lista embaixo | nenhuma | `uspapo-lugar` | `fontes` |
-| `curriculo` | `Curriculo.tsx`, `lib/curriculo.ts` | `curso` | `GET /api/curriculo`, depois `GET /api/curriculo/requisitos` | obrigatórias por semestre ideal em cartões e setas (`curva`) | tocar num cartão acende o que ele pede (borda cheia) e o que libera (tracejada), apaga o resto e mostra um painel de texto | `uspapo-curriculo-<curso>` | "JupiterWeb · currículo desde X" |
-| `sala` | `Sala.tsx`, `lib/sala.ts` | `sigla` | `GET /api/sala` | aulas da disciplina (sala e prédio) e prédios da turma sobre a base do campus (`BaseDoCampus`, de `Mapa.tsx`) | chips de turma (botões) | `uspapo-sala-<sigla>` | "USPolis · período" |
-| `avaliacao` | `Avaliacao.tsx`, `lib/avaliacao.ts` | `professor`, `ficha` (opcional) | `GET /api/avaliacao` | médias por disciplina e os cinco quesitos da escolhida; Dificuldade na cor do texto (alta é matéria puxada, não defeito); aviso de que é opinião de alunos | escolher a disciplina; link para o USP Avalia (`Linking.openURL`) | `uspapo-avaliacao-<professor>` | "USP Avalia · opinião de alunos" |
+| `mapa` | `Mapa.tsx`, `lib/mapa.ts` | `linha de ate origem destino` | `GET /api/widget/mapa` | SVG: base do campus, trecho do ônibus em `accent` com halo da cor do fundo, paradas, caminhadas pontilhadas (estimativas em linha reta), legenda | nenhuma (estático) | `uspapo-mapa[-linha]` | "Mapa © OpenStreetMap" |
+| `onibus` | `Onibus.tsx`, `lib/onibus.ts`, `lib/useOnibus.ts` | `linhas`, `paradas` | `GET /api/widget/onibus` | linhas por sentido com contagem regressiva em Changa; ponto pulsando em `accent` nas passagens ao vivo | botão Atualizar (`extra`); atualização automática a cada 30 s por 15 min, contagem a cada 15 s | `uspapo-onibus-<linha>` | "Consultando a SPTrans..." ou a fonte de cada passagem; cartão misto diz "Ao vivo e agendados" |
+| `calendario` (e `grade`, bloco antigo) | `Calendario.tsx`, `lib/calendario.ts` | `visao` (`semana`\|`mes`\|`agenda`), `de`, `ate`, `itens` (`a:<SIGLA>:<turma>`, `e:<id>`); `grade` usa `turmas=` e vira `visao=semana` | `GET /api/widget/calendario` | semana, mês ou agenda, com legenda e avisos de choque | nenhuma dentro do chat | `uspapo-<visao>-<de>` ou `uspapo-grade` | `fontes` do dado, separadas por " · " |
+| `lugar` | `Lugar.tsx`, `lib/lugar.ts` | `itens` (`l:`, `e:`, `a:<SIGLA>:<turma>`) | `GET /api/widget/lugar` | alfinetes no `accent` sobre a base do campus (numerados quando há vários; dois eventos no mesmo prédio dividem o alfinete) e lista embaixo | nenhuma | `uspapo-lugar` | `fontes` |
+| `curriculo` | `Curriculo.tsx`, `lib/curriculo.ts` | `curso` | `GET /api/widget/curriculo`, depois `GET /api/widget/requisitos` | obrigatórias por semestre ideal em cartões e setas (`curva`) | tocar num cartão acende o que ele pede (borda cheia) e o que libera (tracejada), apaga o resto e mostra um painel de texto | `uspapo-curriculo-<curso>` | "JupiterWeb · currículo desde X" |
+| `sala` | `Sala.tsx`, `lib/sala.ts` | `sigla` | `GET /api/widget/sala` | aulas da disciplina (sala e prédio) e prédios da turma sobre a base do campus (`BaseDoCampus`, de `Mapa.tsx`) | chips de turma (botões) | `uspapo-sala-<sigla>` | "USPolis · período" |
+| `avaliacao` | `Avaliacao.tsx`, `lib/avaliacao.ts` | `professor`, `ficha` (opcional) | `GET /api/widget/avaliacao` | médias por disciplina e os cinco quesitos da escolhida; Dificuldade na cor do texto (alta é matéria puxada, não defeito); aviso de que é opinião de alunos | escolher a disciplina; link para o USP Avalia (`abrirLink`, só http(s) e mailto) | `uspapo-avaliacao-<professor>` | "USP Avalia · opinião de alunos" |
 
 Notas por widget:
 
@@ -176,8 +191,8 @@ Notas por widget:
 - A área quadrada opaca (título, widget e rodapé) é o que vira imagem. `lib/imagem.ts` captura com `react-native-view-shot`, salva na galeria com `expo-media-library` (iOS pede só para adicionar fotos; Android 10+ não pede nada; em versões anteriores ou se a galeria falhar cai na folha de compartilhar) ou compartilha com `expo-sharing`. `lib/imagem.web.ts` baixa o PNG (html2canvas) e compartilha onde o navegador compartilha arquivos.
 - Resultado: salvo mostra um check por 1,8 s com háptica e a mensagem ("Imagem baixada." na web, "Imagem salva na galeria."); negado ou falha mostra a mensagem com háptica de erro. A mensagem some em 3 s e é anunciada por `AccessibilityInfo` no app.
 - **Marca d'água:** o rodapé (`RodapeDoWidget`, em `Visualizador.tsx`) é uma linha só: a fonte dos dados em Roboto Mono (até 2 linhas) à esquerda e `MarcaDagua` (logo e nome) à direita, igual no chat, em tela cheia e na imagem salva.
-- [`Visualizador.tsx`](../components/chat/Visualizador.tsx) `{aberto, aoFechar, titulo, detalhe, fonte, acoes, aviso, children(largura, altura)}`: `Modal` em tela cheia. O widget é redesenhado na folha (não é uma imagem esticada), com a folha no `fundo` de uma `CamadaDeVidro` e as barras de controle em pílulas de vidro na `frente`. A folha tem largura máxima por widget (calendário 768, currículo 1024, lugar e sala 640, ônibus 520, avaliação 560).
-- **Zoom**, regra única aplicada a cada movimento e nunca corrigida depois (a folha não sai da área entre as barras); cada evento move a folha pela mudança desde o anterior. Pinça com zoom em volta dos dedos (um dedo que pousa ou sai no meio da pinça só registra o novo centro), arrastar com inércia, toque duplo (2,5x e volta), e na web roda do mouse (Ctrl ou pinça do trackpad dá zoom no cursor; fator `exp(-clamp(dy, ±50)·0,01)`) e as teclas `+`, `-` e `0`. Botões −, % (volta a 100%, restaurando a vista da abertura) e + em degraus fixos `NIVEIS = [1, 1,25, 1,5, 2, 3, 4]` (`lib/zoom.ts`, testada); "ver tudo" abaixo de 100% numa folha mais alta que a tela. Zoom máximo 4. A medida, o encaixe e os botões rodam no UI thread (`runOnUI`): lido do JS no Android, um valor recém-escrito ainda vinha zerado. Ao fechar, `esquecer()` zera o estado.
+- [`Visualizador.tsx`](../components/chat/Visualizador.tsx) (a conta de zoom está em [`lib/zoom-hooks.ts`](../lib/zoom-hooks.ts): `useZoom`, `useRodaEteclas`, `MAXIMO`, `MARGEM`, `PASSO_DO_MOVER`; a barra de −, % e + e as setas de mover, em [`BarraDeZoom.tsx`](../components/chat/BarraDeZoom.tsx)) `{aberto, aoFechar, titulo, detalhe, fonte, acoes, aviso, children(largura, altura)}`: `Modal` em tela cheia. O widget é redesenhado na folha (não é uma imagem esticada), com a folha no `fundo` de uma `CamadaDeVidro` e as barras de controle em pílulas de vidro na `frente`. A folha tem largura máxima por widget (calendário 768, currículo 1024, lugar e sala 640, ônibus 520, avaliação 560).
+- **Zoom**, regra única aplicada a cada movimento e nunca corrigida depois (a folha não sai da área entre as barras); cada evento move a folha pela mudança desde o anterior. Pinça com zoom em volta dos dedos (um dedo que pousa ou sai no meio da pinça só registra o novo centro), arrastar com inércia, toque duplo (2,5x e volta), e na web roda do mouse (Ctrl ou pinça do trackpad dá zoom no cursor; fator `exp(-clamp(dy, ±50)·0,01)`) e as teclas `+`, `-` e `0`. Com zoom acima de 100%, uma pílula de vidro com quatro botões de seta (`setaEsquerda`, `enviar`, `descer`, `seta`: "Ver mais à esquerda/acima/abaixo/à direita") move a folha em passos de 96 px (`PASSO_DO_MOVER`, via `mover`), e as setas do teclado fazem o mesmo na web. Botões −, % (volta a 100%, restaurando a vista da abertura) e + em degraus fixos `NIVEIS = [1, 1,25, 1,5, 2, 3, 4]` (`lib/zoom.ts`, testada); "ver tudo" abaixo de 100% numa folha mais alta que a tela. Zoom máximo 4. A medida, o encaixe e os botões rodam no UI thread (`runOnUI`): lido do JS no Android, um valor recém-escrito ainda vinha zerado. Ao fechar, `esquecer()` zera o estado.
 
 ## Vidro fosco (`components/Glass.tsx`)
 
@@ -218,7 +233,7 @@ As animações "bubbly" rodam no Reanimated, no UI thread, a cada quadro, desde 
 | Gaveta | abrir 280 ms, fechar 220 ms, bezier(0,3; 0,7; 0,4; 1); ao soltar o arrasto, duração `max(120, 2330·resto/|v|)` limitada à do toque. Largura: >= 768 px, 320; senão `min(304, largura-56)` |
 | Vidro gigante | opacidade 200 ms out-cubic e escala em mola 16/380/0,8 a partir de 0,94 com subida de 12 pt; saída 180 ms in-cubic até 0,97; começa um quadro depois do primeiro layout |
 | Pílula de aviso | surge `de 0,7`; o ponto respira (0,35 a 1, 900 ms cada) ao aparecer e depois a cada 20 s (`ENTRE_RESPIROS_MS`); a pílula incha 1,06 e volta com a mola quando ele reacende |
-| `Tela` (entrada de tela) | RN `Animated`, 220 ms out-cubic, subida de 10 px, repete a cada foco; a primeira entrada espera o primeiro layout |
+| `Tela` (entrada de tela) | Reanimated, 220 ms out-cubic, subida de 10 px, repete a cada foco; a primeira entrada espera o primeiro layout |
 | Blocos da resposta, cursor | veja "Resposta na tela" |
 | Botões da barra lateral | engrenagem gira 90° em 500 ms; Novo chat amplia a 1,1x; os demais 180 ms in-out-quad (mouse, foco e toque), adaptado do frontend legado para Reanimated |
 | Visualizador | assentar 240 ms out-cubic |
@@ -229,7 +244,7 @@ As animações "bubbly" rodam no Reanimated, no UI thread, a cada quadro, desde 
 - **Pressionar:** todo vidro tocável, o botão laranja, o disco de enviar e o avatar cedem sob o dedo (aperto entre 0,86 e 0,98 conforme o controle) e voltam com a mola (`Pressionavel`); o laranja também perde um pouco de opacidade, porque a paleta não tem laranja mais claro.
 - **Laços:** nada deveria ficar em laço com a tela parada, porque cada quadro redesenha os blurs no Android. Exceções hoje: o relógio do `Andamento` enquanto `pensando` e o ponto "ao vivo" do widget de ônibus enquanto montado.
 - **Movimento reduzido:** o Reanimated pula direto para o fim de cada animação; `Andamento` lê `useReducedMotion`.
-- Usam o `Animated` do React Native (driver nativo) em vez do Reanimated: `Cena.Tela`, blocos e cursor de `Resposta`, `Linhas`, `Calendario`, `Mapa` e o ponto de `Onibus`.
+- Não resta `Animated` do React Native no app: tudo roda no Reanimated (`Cena.Tela`, o cursor e os blocos de `Resposta` e de `Linhas` pela `Entrada`, `Calendario`, `Mapa` e o ponto de `Onibus`).
 
 ## Gestos e botões equivalentes
 
@@ -241,9 +256,9 @@ Todo gesto tem um botão equivalente; a web usa só os botões (e teclado).
 | Arrastar para a esquerda fecha a gaveta | gaveta, painel e véu | toque no véu ("Fechar menu lateral") e "Minimizar barra lateral" |
 | Segurar uma mensagem (400 ms) abre Copiar/Compartilhar | `AcoesDaMensagem`; só no app | `BotoesDaMensagem` sob cada mensagem |
 | Segurar uma conversa (400 ms) abre o menu dela | `Conversas`; só no app | botão ⋮ "Ações da conversa" |
-| Pinça, arrastar com inércia e toque duplo no visualizador | `Visualizador` | barra de zoom (−, %, +), roda e teclas `+ - 0` na web. Não há botão para mover a folha com zoom; só arrastar |
+| Pinça, arrastar com inércia e toque duplo no visualizador | `Visualizador` | barra de zoom (−, %, +), roda e teclas `+ - 0` na web; com zoom, quatro botões de seta e as setas do teclado movem a folha |
 | Passar o mouse, pressionar ou focar uma coluna do gráfico | `charts.tsx` | alternar "Ver tabela" |
-| Escape / Voltar do Android | `MenuAncorado`, menu do perfil (`BarraLateral`), `VidroGigante` (só Voltar do Android), `Modal` do visualizador | botões de fechar em todos |
+| Escape / Voltar do Android | gaveta, menu do perfil (`BarraLateral`), `MenuAncorado`, `Visualizador`, `VidroGigante`: todos por `useFecharComVoltar`, que fecha só a camada aberta por último (um menu dentro da gaveta fecha antes dela) | botões de fechar em todos |
 
 A gaveta continua montada e escondida por `pointerEvents` e translação. O arrasto usa o Reanimated e começa no próprio toque: o `Animated.timing` do RN amostra a curva a 60 fps e, numa tela de 120 Hz, metade dos quadros repetia a posição. Só arrastos quase horizontais contam, então listas rolam e tabelas largas continuam rolando de lado.
 
@@ -252,7 +267,8 @@ A gaveta continua montada e escondida por `pointerEvents` e translação. O arra
 - Todo botão de ícone tem `rotulo`; papéis `button`, `link`, `switch`, `image`, `alert`; `accessibilityState` (`selected`, `checked`, `disabled`); `aria-expanded` no ⋮ e na linha do perfil.
 - `accessibilityLiveRegion` em `Andamento`, na mensagem da `Moldura`, no painel do `Curriculo` e na mensagem do visualizador; `AccessibilityInfo.announceForAccessibility` para "Copiado" e "Imagem salva".
 - Marcas decorativas escondidas (`MarcaDagua`, marca do `Andamento`). Widgets têm `accessibilityRole="image"` com descrição gerada (ex.: `descreverSemana`); a folha do visualizador tem `accessibilityHint` para os gestos.
-- Foco: `ANEL_DE_FOCO` nos campos; os botões da barra lateral acendem em `onFocus`; na web o ⋮ de cada conversa aparece com foco de teclado (CSS global de [`app/_layout.tsx`](../app/_layout.tsx)). Não há armadilha de foco nem retorno de foco em `Modal`, gaveta e menus, e a gaveta fechada continua na ordem de tabulação da web.
+- Foco: `ANEL_DE_FOCO` nos campos; os botões da barra lateral acendem em `onFocus`; na web o ⋮ de cada conversa aparece com foco de teclado (CSS global de [`app/_layout.tsx`](../app/_layout.tsx)). Camadas ([`lib/voltar.ts`](../lib/voltar.ts), [`lib/foco.ts`](../lib/foco.ts)): `useFecharComVoltar(ativo, fechar)` registra a camada aberta e um único ouvinte (Escape na web, Voltar no Android) fecha a última; na web, `useFocoNaCamada` leva o foco para o primeiro controle da gaveta e do comunicado ao abrir e o devolve a quem abriu ao fechar; a gaveta fechada fica `inert` na web (`useInerte`: sem foco, sem clique, fora da leitura de tela) e `accessibilityElementsHidden`/`importantForAccessibility="no-hide-descendants"` no nativo. O visualizador tem os botões de seta para mover a folha com zoom (acima).
+- Edição de nome na gaveta: Enter e perder o foco confirmam uma só vez (`umaVez`); Escape descarta.
 - Contraste (dos comentários do código): texto laranja sobre o claro 2,2:1 (evitado com `accent`), grafite sobre laranja 5,7:1, branco sobre laranja 2,6:1 (evitado), texto secundário a 0,72 passa no AA, sigla do calendário >= 7:1 e turma >= 4,5:1. Não há teste automatizado para isso.
 - Movimento reduzido: veja "Movimento".
 
@@ -293,7 +309,7 @@ O app segue o manual de identidade visual do Turing USP (2021).
 - **API do tema:** `Theme = {scheme, escuro, colors, glass, spacing, radius, typography, fonts, layout}`; `escuro` vale para escuro e OLED. `useTheme()` lança erro fora do `ThemeProvider`. A preferência (`system`, `light`, `dark`, `oled`) fica no AsyncStorage em `theme:scheme` (`readScheme()`, `setScheme(pref)`: notifica os ouvintes e depois grava); `system` vira só claro ou escuro (nunca OLED). Na web, o provedor também escreve o fundo e o `color-scheme` do documento, as variáveis `--uspapo-scroll-thumb(-hover)` e todo `meta[name=theme-color]`.
 - **Fundo:** liso, só a cor do tema (`Backdrop`), como os fundos dos padrões do manual.
 - **Marcas na interface:** `Marca` abre a tela inicial, a gaveta e as telas de entrada; `Assinatura` ("Desenvolvido por" e o imagotipo do Turing: nas cores do manual no claro, na forma branca nos escuros) fecha a tela inicial, as telas de entrada e Configurações.
-- **Mouse (web):** tudo que é tocável reage ao passar o mouse, como ao toque, só que mais leve ([`components/ui.tsx`](../components/ui.tsx)): linhas e ícones ganham um tom da cor do texto (`tintaDoToque`: 6% sob o mouse, 10% pressionado; `BotaoDeIcone` para os ícones), o vidro tocável ganha o mesmo tom por cima, o laranja só perde opacidade (`Pressionavel` com `desbotar`) e os links se sublinham. Uma conversa da gaveta fica acesa inteira enquanto o mouse está nela ou no ⋮. No app, onde não há mouse, os tons aparecem só ao pressionar. No desktop, o ⋮ de cada conversa aparece e some com fade de 180 ms (CSS global em `app/_layout.tsx`); também aparece com foco de teclado e fica visível com o menu aberto. Em telas de toque e no app, permanece visível; com movimento reduzido, o fade é desativado.
+- **Mouse (web):** tudo que é tocável reage ao passar o mouse, como ao toque, só que mais leve ([`components/ui/Toque.tsx`](../components/ui/Toque.tsx)): linhas e ícones ganham um tom da cor do texto, pela `LinhaTocavel` (`tintaDoToque`: 6% sob o mouse, 10% pressionado; `BotaoDeIcone` para os ícones), o vidro tocável ganha o mesmo tom por cima, o laranja só perde opacidade (`Pressionavel` com `desbotar`) e os links se sublinham. Uma conversa da gaveta fica acesa inteira enquanto o mouse está nela ou no ⋮. No app, onde não há mouse, os tons aparecem só ao pressionar. No desktop, o ⋮ de cada conversa aparece e some com fade de 180 ms (CSS global em `app/_layout.tsx`); também aparece com foco de teclado e fica visível com o menu aberto. Em telas de toque e no app, permanece visível; com movimento reduzido, o fade é desativado.
 - **Barras de rolagem (web com mouse):** trilho transparente e puxador fino, na cor do texto do tema a 32% (50% ao passar o mouse ou focar). O CSS global de `app/_layout.tsx` atende também a lista de conversas, com fallback WebKit; dispositivos de toque e o modo de cores forçadas mantêm os indicadores do sistema.
 
 ### Ícone do app e marca
@@ -315,8 +331,5 @@ O ícone do app é a marca branca sobre o laranja da paleta `#f1863d` (arte da m
 
 ## Limitações conhecidas
 
-- O widget de calendário abre `item.url` sem checar `http(s)` e calcula o hostname com `new URL(...)`, que lança em URL malformada vinda do `.ics`.
-- O `VidroGigante` fecha com Voltar do Android mas não com Escape na web; não há armadilha de foco em `Modal`, gaveta e menus.
-- Sem botão para mover a folha com zoom no visualizador em telas de toque.
-- O KaTeX no app depende de rede (CDN) e ignora as fontes do app.
-- O comentário de cabeçalho de `Resposta.tsx` ainda cita `components/chat/Grade`, que não existe (a grade horária é `Calendario` com `tipo='grade'`).
+- Não há armadilha de foco (Tab pode sair de uma camada aberta): o foco só entra e volta (gaveta e comunicado); o `Modal` do visualizador e os menus não movem o foco.
+- Cada resposta com fórmula carrega o CSS e as fontes do KaTeX dentro do HTML do `WebView` (uns 270 a 600 KB), em vez de um arquivo compartilhado.

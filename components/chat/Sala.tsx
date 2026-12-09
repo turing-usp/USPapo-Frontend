@@ -8,14 +8,15 @@
  * change during the term, which the footnote says.
  */
 import React, { memo, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { BaseDoCampus } from './Mapa';
-import { Carregando, Moldura, useDadosDoWidget } from './Moldura';
-import { Texto, tintaDoToque } from '../ui';
+import { WidgetDeDados } from './WidgetDeDados';
+import type { PropsDoWidget } from './widgets';
+import { LinhaTocavel, Texto } from '../ui';
 import { NOME_DO_DIA, rotuloDaTurma } from '../../lib/grade';
-import { buscarSala, enquadrarPredios, faixaDe, prediosDaTurma, type DadosDaSala, type PredioNoMapa } from '../../lib/sala';
+import { enquadrarPredios, faixaDe, prediosDaTurma, type DadosDaSala, type PredioNoMapa } from '../../lib/sala';
 import { alfa, useTheme } from '../../theme';
 
 const ASPECTO = 1.6;
@@ -60,7 +61,7 @@ function MapaDosPredios({ predios, largura }: { predios: PredioNoMapa[]; largura
 function Conteudo({ dados, turma, aoEscolher, largura }: {
   dados: DadosDaSala; turma: number; aoEscolher?: (i: number) => void; largura: number;
 }) {
-  const { colors, fonts, radius, spacing, typography } = useTheme();
+  const { colors, fonts, spacing, typography } = useTheme();
   const atual = dados.turmas[Math.min(turma, dados.turmas.length - 1)];
   const predios = useMemo(() => prediosDaTurma(dados, atual), [dados, atual]);
   return (
@@ -71,16 +72,16 @@ function Conteudo({ dados, turma, aoEscolher, largura }: {
           {dados.turmas.map((t, i) => {
             const escolhida = t === atual;
             return (
-              <Pressable key={t.codigo} accessibilityRole="button" accessibilityState={{ selected: escolhida }}
+              <LinhaTocavel key={t.codigo} raio="full" accessibilityState={{ selected: escolhida }}
                 accessibilityLabel={`Turma ${rotuloDaTurma(t.codigo)}${t.professores[0] ? `, ${t.professores[0]}` : ''}`}
                 disabled={!aoEscolher} onPress={() => aoEscolher?.(i)}
-                style={(e) => ({ paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: radius.full, borderWidth: 1,
-                  borderColor: escolhida ? colors.accent : alfa(colors.foreground, 0.2),
-                  backgroundColor: escolhida ? alfa(colors.accent, 0.14) : tintaDoToque(e, colors.foreground) })}>
+                destaque={escolhida ? alfa(colors.accent, 0.14) : undefined}
+                style={{ paddingHorizontal: spacing.sm, paddingVertical: 3, borderWidth: 1,
+                  borderColor: escolhida ? colors.accent : alfa(colors.foreground, 0.2) }}>
                 <Texto style={{ fontFamily: fonts.mono, ...typography.xs, color: escolhida ? colors.accent : colors.foreground }}>
                   {rotuloDaTurma(t.codigo)}
                 </Texto>
-              </Pressable>
+              </LinhaTocavel>
             );
           })}
         </View>
@@ -105,27 +106,15 @@ function Conteudo({ dados, turma, aoEscolher, largura }: {
   );
 }
 
-/** `pronto`: the block is complete. A discipline with no turma any more leaves no trace. */
-export const Sala = memo(function Sala({ campos, pronto }: { campos: Record<string, string>; pronto: boolean }) {
-  const { spacing } = useTheme();
-  const estado = useDadosDoWidget(buscarSala, campos, pronto);
-  const [largura, setLargura] = useState(0);
+/** A discipline with no turma any more leaves no trace. */
+export const Sala = memo(function Sala({ campos, pronto }: PropsDoWidget) {
   const [turma, setTurma] = useState(0);
-  if (estado.tipo === 'sumiu') return null;
-  const dados = estado.tipo === 'pronto' ? estado.dados : null;
   return (
-    <Moldura titulo="Onde é a aula" detalhe={dados?.sigla ?? campos.sigla} fonte={`USPolis${dados?.periodo ? ` · ${dados.periodo}` : ''}`}
-      arquivo={`uspapo-sala-${dados?.sigla ?? campos.sigla ?? ''}`}
-      pronto={!!dados && largura > 0}
-      ampliado={(l) => (dados ? <Conteudo dados={dados} turma={turma} aoEscolher={setTurma} largura={Math.min(l, 640)} /> : null)}>
-      <View onLayout={(e) => setLargura(Math.floor(e.nativeEvent.layout.width))} style={{ paddingTop: spacing.xs, minHeight: dados ? undefined : 120 }}>
-        {dados && largura ? <Conteudo dados={dados} turma={turma} aoEscolher={setTurma} largura={largura} />
-          : estado.tipo === 'falhou' ? (
-            <View style={{ flex: 1, minHeight: 120, alignItems: 'center', justifyContent: 'center' }}>
-              <Texto v="legenda">Não consegui consultar o USPolis agora.</Texto>
-            </View>
-          ) : <Carregando altura={120} />}
-      </View>
-    </Moldura>
+    <WidgetDeDados<DadosDaSala> tipo="sala" campos={campos} pronto={pronto} falha="Não consegui consultar o USPolis agora."
+      quadro={(dados) => ({
+        titulo: 'Onde é a aula', detalhe: dados?.sigla ?? campos.sigla,
+        fonte: `USPolis${dados?.periodo ? ` · ${dados.periodo}` : ''}`, arquivo: `uspapo-sala-${dados?.sigla ?? campos.sigla ?? ''}`,
+      })}
+      desenhar={(dados, largura) => <Conteudo dados={dados} turma={turma} aoEscolher={setTurma} largura={largura} />} />
   );
 });

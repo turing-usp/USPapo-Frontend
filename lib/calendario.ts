@@ -4,7 +4,7 @@
  *
  *     calendario visao=semana de=2026-10-26 ate=2026-11-01 itens=a:MAC0110:2026247,e:9dcf066450eb383d
  *
- * GET /api/calendario returns the items (the backend expands a turma's weekly classes into the days
+ * GET /api/widget/calendario returns the items (the backend expands a turma's weekly classes into the days
  * and reads the events); three views lay them out: the week (a timetable: time running down in
  * proportion, overlapping items side by side, a clash, all-day items in a strip on top), the month
  * (a grid of days) and the agenda (a list by day). A week without `de` has weekdays instead of
@@ -12,7 +12,6 @@
  * (`turmas=MAC0110:2026247,...`) draw. No React Native here, so the tests cover the layouts.
  */
 import { DIA_POR_EXTENSO, NOME_DO_DIA, hora, naNo, type Dia } from './grade';
-import { buscarDadosDoWidget } from './widgets';
 
 export type Visao = 'semana' | 'mes' | 'agenda';
 export type ItemDoCalendario = {
@@ -33,19 +32,6 @@ export type DadosDoCalendario = {
 
 const VISOES: Visao[] = ['semana', 'mes', 'agenda'];
 
-/** A fence's fields as /api/calendario takes them; an older `grade` fence is a week of its turmas. */
-export function camposDoCalendario(tipo: string, campos: Record<string, string>): Record<string, string> {
-  if (tipo !== 'grade') return campos;
-  const itens = (campos.turmas ?? '').split(',').filter(Boolean).map((par) => `a:${par}`).join(',');
-  return { visao: 'semana', itens };
-}
-
-/** The items behind a reference, or null when none of them exists any more (404). */
-export function buscarCalendario(campos: Record<string, string>): Promise<DadosDoCalendario | null> {
-  const consulta = ['visao', 'de', 'ate', 'itens'].filter((c) => campos[c]).map((c) => `${c}=${encodeURIComponent(campos[c])}`).join('&');
-  return buscarDadosDoWidget<DadosDoCalendario>('/api/calendario', consulta);
-}
-
 export const visaoDe = (campos: Record<string, string>): Visao => (VISOES.includes(campos.visao as Visao) ? (campos.visao as Visao) : 'semana');
 
 const minutos = (hhmm: string) => {
@@ -56,16 +42,16 @@ const ORDEM: Dia[] = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'];
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
 /** '2026-10-27' -> '27/10'. */
-export const diaMes = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const diaMes = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 /** '2026-10-01' -> 'outubro de 2026'. */
-export const nomeDoMes = (iso: string) => `${MESES[Number(iso.slice(5, 7)) - 1]} de ${iso.slice(0, 4)}`;
+const nomeDoMes = (iso: string) => `${MESES[Number(iso.slice(5, 7)) - 1]} de ${iso.slice(0, 4)}`;
 /** The ISO date `n` days after `iso` (dates, not instants: no time zone involved). */
 export function somarDias(iso: string, n: number): string {
   const [a, m, d] = iso.split('-').map(Number);
   return new Date(Date.UTC(a, m - 1, d + n)).toISOString().slice(0, 10);
 }
 /** Monday = 0 ... Sunday = 6. */
-export const diaDaSemana = (iso: string) => (new Date(`${iso}T12:00:00Z`).getUTCDay() + 6) % 7;
+const diaDaSemana = (iso: string) => (new Date(`${iso}T12:00:00Z`).getUTCDay() + 6) % 7;
 /** Today in São Paulo, as an ISO date. */
 export function hojeIso(agora = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(agora);

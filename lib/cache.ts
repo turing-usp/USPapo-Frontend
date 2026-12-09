@@ -1,23 +1,17 @@
 /** Read-only offline cache: the last known conversations per user, in AsyncStorage. */
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
+import { CHAVES, gravar as gravarChave, lerJson, limparPrefixo, tamanhoDoPrefixo } from './armazenamento';
 import { LIMITE_HISTORICO, type Conversa } from './conversations';
 
-const PREFIXO = 'uspapo:conversas:';
+const PREFIXO = CHAVES.conversas.chave;
 
 async function ler(userId: string): Promise<Conversa[]> {
-  try {
-    const bruto = await AsyncStorage.getItem(PREFIXO + userId);
-    const lista = bruto ? (JSON.parse(bruto) as Conversa[]) : [];
-    return Array.isArray(lista) ? lista : [];
-  } catch {
-    return [];
-  }
+  const lista = await lerJson<Conversa[]>(PREFIXO + userId, []);
+  return Array.isArray(lista) ? lista : [];
 }
 
 async function gravar(userId: string, conversas: Conversa[]): Promise<void> {
   const ordenadas = [...conversas].sort((a, b) => b.atualizada_em.localeCompare(a.atualizada_em));
-  await AsyncStorage.setItem(PREFIXO + userId, JSON.stringify(ordenadas.slice(0, LIMITE_HISTORICO))).catch(() => undefined);
+  await gravarChave(PREFIXO + userId, JSON.stringify(ordenadas.slice(0, LIMITE_HISTORICO)));
 }
 
 export const historicoEmCache = ler;
@@ -36,17 +30,6 @@ export async function esquecerConversa(userId: string, id: string): Promise<void
 }
 
 /** Bytes used by every cached history on this device. */
-export async function tamanhoDoCache(): Promise<number> {
-  try {
-    const chaves = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(PREFIXO));
-    const pares = await AsyncStorage.multiGet(chaves);
-    return pares.reduce((total, [, valor]) => total + (valor?.length ?? 0), 0);
-  } catch {
-    return 0;
-  }
-}
+export const tamanhoDoCache = () => tamanhoDoPrefixo(PREFIXO);
 
-export async function limparCache(): Promise<void> {
-  const chaves = (await AsyncStorage.getAllKeys().catch(() => [] as readonly string[])).filter((k) => k.startsWith(PREFIXO));
-  await AsyncStorage.multiRemove(chaves).catch(() => undefined);
-}
+export const limparCache = () => limparPrefixo(PREFIXO);

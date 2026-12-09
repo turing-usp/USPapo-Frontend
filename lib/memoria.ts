@@ -6,13 +6,14 @@
  * The backend writes `fatos` ({observacoes: [facts in natural language]}) when the model, on its
  * own, keeps something the student told; rows written before 2026-10-24 also have profile fields
  * (curso, unidade...), which the backend rewrites as facts on its next save. The app only reads,
- * toggles `ativa` and removes facts. A missing row means "on, empty". Until the migration is
+ * reads the row directly (RLS select); every write goes through the RPCs `memoria_ativar`,
+ * `memoria_esquecer` and `memoria_limpar`. A missing row means "on, empty". Until the migration is
  * applied the read answers null (unavailable) and the card stays hidden.
  */
 import { supabase } from './supabase';
 
 export type ChaveFato = 'curso' | 'unidade' | 'campus' | 'ingresso' | 'vinculo' | 'observacoes';
-/** The stored object as is: unknown keys survive a write-back. */
+/** The stored object as is. */
 export type Fatos = Record<string, unknown>;
 export type Memoria = { ativa: boolean; fatos: Fatos };
 /** One displayed fact; `indice` is the fact's position in `observacoes`. */
@@ -45,14 +46,6 @@ export function itensDaMemoria(fatos: Fatos): ItemMemoria[] {
   });
 }
 
-/** The next `fatos` without one field, or without one note (`indice`); an emptied list drops the key. */
-export function semFato(fatos: Fatos, { chave, indice }: Pick<ItemMemoria, 'chave' | 'indice'>): Fatos {
-  const { [chave]: valor, ...resto } = fatos;
-  if (chave !== 'observacoes' || indice === undefined || !Array.isArray(valor)) return resto;
-  const sobram = valor.filter((_, i) => i !== indice);
-  return sobram.length ? { ...resto, observacoes: sobram } : resto;
-}
-
 /** PostgREST's answer while the table does not exist yet. */
 export const tabelaAusente = (error: { code?: string } | null, status?: number) =>
   !!error && (error.code === 'PGRST205' || error.code === '42P01' || status === 404);
@@ -69,23 +62,28 @@ export async function lerMemoria(userId: string): Promise<Memoria | null> {
   }
 }
 
-export async function definirMemoriaAtiva(userId: string, ativa: boolean): Promise<boolean> {
-  const { error } = await supabase.from(TABELA).upsert({ user_id: userId, ativa }, { onConflict: 'user_id' });
+/** Turns the memory on/off (RPC `memoria_ativar`: the row is created when missing). */
+export async function definirMemoriaAtiva(ativa: boolean): Promise<boolean> {
+  const { error } = await supabase.rpc('memoria_ativar', { p_ativa: ativa });
   if (error) console.error('[memoria] alternar falhou:', error);
   return !error;
 }
 
-async function gravarFatos(userId: string, fatos: Fatos, operacao: string): Promise<boolean> {
-  const { error } = await supabase.from(TABELA).update({ fatos, atualizada_em: new Date().toISOString() }).eq('user_id', userId);
-  if (error) console.error(`[memoria] ${operacao} falhou:`, error);
-  return !error;
+/** The `fatos` an RPC returned (an object), or null when the call failed. */
+async function novosFatos(chamada: PromiseLike<{ data: unknown; error: unknown }>, operacao: string): Promise<Fatos | null> {
+  try {
+    const { data, error } = await chamada;
+    if (error) throw error;
+    return paraMemoria({ fatos: data }).fatos;
+  } catch (err) {
+    console.error(`[memoria] ${operacao} falhou:`, err);
+    return null;
+  }
 }
 
-/** Saves `fatos` without one fact; the saved object, or null on failure. */
-export async function removerFato(userId: string, fatos: Fatos, item: Pick<ItemMemoria, 'chave' | 'indice'>): Promise<Fatos | null> {
-  const proximos = semFato(fatos, item);
-  return (await gravarFatos(userId, proximos, 'remover')) ? proximos : null;
-}
+/** Forgets facts by their text (RPC `memoria_esquecer`, atomic on the server). The new facts, or null on failure. */
+export const removerFatos = (itens: Pick<ItemMemoria, 'valor'>[]): Promise<Fatos | null> =>
+  novosFatos(supabase.rpc('memoria_esquecer', { textos: itens.map((i) => i.valor) }), 'esquecer');
 
-/** Clears every fact (`ativa` is kept). */
-export const apagarMemoria = (userId: string) => gravarFatos(userId, {}, 'apagar');
+/** Forgets everything (RPC `memoria_limpar`). `{}`, or null on failure. */
+export const limparMemoria = (): Promise<Fatos | null> => novosFatos(supabase.rpc('memoria_limpar'), 'limpar');

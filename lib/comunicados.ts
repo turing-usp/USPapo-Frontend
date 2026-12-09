@@ -6,12 +6,10 @@
  * USPapo-Backend/scripts/comunicados.py retirar) removes it on the next read; seen/hidden ids are
  * kept on this device.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 
+import { CHAVES, gravar, lerJson } from './armazenamento';
 import { supabase } from './supabase';
-
-declare const process: { env: Record<string, string | undefined> };
 
 export type Comunicado = {
   id: string;
@@ -22,7 +20,7 @@ export type Comunicado = {
   pilula: string | null;
 };
 
-const VISTOS = 'comunicados:vistos';
+const VISTOS = CHAVES.comunicadosVistos.chave;
 const MAX_VISTOS = 100;
 
 /** The announcements in force; null when they could not be read (keep what is on screen). */
@@ -37,17 +35,13 @@ export async function lerComunicados(): Promise<Comunicado[] | null> {
 
 /** Ids already shown (novidades) or hidden (avisos) on this device. */
 export async function lerVistos(): Promise<string[]> {
-  try {
-    const lista = JSON.parse((await AsyncStorage.getItem(VISTOS)) ?? '[]');
-    return Array.isArray(lista) ? lista.map(String) : [];
-  } catch {
-    return [];
-  }
+  const lista = await lerJson<unknown>(VISTOS, []);
+  return Array.isArray(lista) ? lista.map(String) : [];
 }
 
 export async function marcarVisto(id: string): Promise<void> {
   const lista = [id, ...(await lerVistos()).filter((v) => v !== id)].slice(0, MAX_VISTOS);
-  await AsyncStorage.setItem(VISTOS, JSON.stringify(lista)).catch(() => undefined);
+  await gravar(VISTOS, JSON.stringify(lista));
 }
 
 /** The newest unseen novidade and the newest aviso not hidden (the list comes newest first). */
@@ -62,6 +56,5 @@ export function escolher(lista: Comunicado[], vistos: string[]): { novidade: Com
 /** A path inside the `comunicados` bucket, or a full URL as is. */
 export function urlDaImagem(caminho: string): string {
   if (/^https?:\/\//i.test(caminho)) return caminho;
-  const base = (process.env.EXPO_PUBLIC_SUPABASE_URL ?? '').replace(/\/+$/, '');
-  return `${base}/storage/v1/object/public/comunicados/${caminho.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/')}`;
+  return supabase.storage.from('comunicados').getPublicUrl(caminho.replace(/^\/+/, '')).data.publicUrl;
 }

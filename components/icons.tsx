@@ -5,7 +5,6 @@ import { Circle, Path, Svg } from 'react-native-svg';
 import { paleta } from '../theme';
 
 const PATHS = {
-  menu: 'M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5',
   /** The sidebar: a panel with the set's 2.25 corners (as copiar, sair) and its left column. */
   painel: ['M3.75 6A2.25 2.25 0 0 1 6 3.75h12A2.25 2.25 0 0 1 20.25 6v12A2.25 2.25 0 0 1 18 20.25H6A2.25 2.25 0 0 1 3.75 18V6Z', 'M9.75 3.75v16.5'],
   fechar: 'M6 18 18 6M6 6l12 12',
@@ -52,6 +51,7 @@ const PATHS = {
   lixo: ['M3.5 6h17', 'M18.5 6v13a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V6', 'M9 6V4.5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2V6', 'M10.2 10.5v6', 'M13.8 10.5v6'],
   externo: 'M13.5 6H18v4.5M18 6l-7.5 7.5M16.5 13.5V18H6V7.5h4.5',
   seta: 'm8.25 4.5 7.5 7.5-7.5 7.5',
+  setaEsquerda: 'm15.75 4.5-7.5 7.5 7.5 7.5',
   atualizar: 'M16 4v5h5M8 20v-5H3M5.6 9A7 7 0 0 1 18 7.5L21 9M3 15l3 1.5A7 7 0 0 0 18.4 15',
   alerta: 'M12 8.25v4.5m0 3h.008M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
   editar: 'm16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125',

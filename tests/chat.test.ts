@@ -54,3 +54,11 @@ test('failures become typed pt-BR errors', () => {
   expect(traduzirFalha(new ApiError('Calma', 429, 10))).toEqual({ mensagem: 'Calma', tipo: 'limite' });
   expect(traduzirFalha(new TypeError('Network request failed')).tipo).toBe('rede');
 });
+
+test('end carries whether the server stored the turn; only salvo true counts', () => {
+  const fim = (end: ChatEvent) => aplicar(iniciar('oi', 0, []), [{ type: 'text', delta: 'r' }, end]);
+  expect(fim({ type: 'end', turno: 'u', salvo: true }).salvo).toBe(true);
+  expect(fim({ type: 'end', turno: null, salvo: false }).salvo).toBe(false);
+  expect(fim({ type: 'end' }).salvo).toBe(false);
+  expect(traduzirFalha(new ApiError('Servidor ocupado.', 503, 5))).toEqual({ mensagem: 'Servidor ocupado.', tipo: 'outro' });
+});

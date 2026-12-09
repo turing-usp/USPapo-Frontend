@@ -7,24 +7,23 @@
  * One cursor follows the text down (the thinking mark collapses into it).
  * A finished answer with formulas renders through KaTeX (components/chat/Matematica).
  * Tables size each column to its content and scroll sideways when they cannot fit.
- * A ```uspapo-<tipo>``` fence is a widget (lib/widgets.ts), drawn instead of printed: today the
- * map of a bus ride (components/chat/Mapa) and the week of chosen turmas (components/chat/Grade),
- * both in the same frame (components/chat/Moldura: expand with zoom, save as an image).
+ * A ```uspapo-<tipo>``` fence is a widget (lib/widgets.ts), drawn instead of printed by the
+ * component the registry names (components/chat/widgets.tsx), all in the same frame
+ * (components/chat/Moldura: expand with zoom, save as an image).
  */
 import {
   createMarkdownIt, MarkdownStream, sealIncompleteMarkdown, type ASTNode, type MarkdownStyleMap, type RenderRules,
 } from '@ronradtke/react-native-markdown-display';
 import React, { createContext, memo, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Linking, ScrollView, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
+import { ScrollView, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
+import Reanimated, {
+  Easing, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
+} from 'react-native-reanimated';
 
-import { Avaliacao } from './Avaliacao';
-import { Curriculo } from './Curriculo';
-import { Calendario } from './Calendario';
-import { Lugar } from './Lugar';
-import { Mapa } from './Mapa';
-import { Onibus } from './Onibus';
-import { Sala } from './Sala';
 import { Matematica } from './Matematica';
+import { Entrada } from '../Movimento';
+import { WidgetRegistrado } from './widgets';
+import { abrirLink } from '../../lib/links';
 import { blocos, distribuirColunas, medirColunas, quebras, selar, temMatematica, tintasDaTabela } from '../../lib/markdown';
 import { lerWidget, separarWidgets, type Widget } from '../../lib/widgets';
 import { useTheme, type Theme } from '../../theme';
@@ -33,7 +32,7 @@ import { useTheme, type Theme } from '../../theme';
  * Characters on screen now: chases the received text ~0.25 s behind, never slower than 30 chars/s.
  * `revelar` starts from nothing even when the text is already complete.
  */
-export function useRevelacao(texto: string, streaming: boolean, revelar = streaming): string {
+function useRevelacao(texto: string, streaming: boolean, revelar = streaming): string {
   const [revelado, setRevelado] = useState(() => (revelar ? 0 : texto.length));
   const pos = useRef(revelado);
   const alvo = useRef(texto);
@@ -123,14 +122,7 @@ const BlocoCompleto = createContext(true);
 /** The widget a fence names; an unknown `tipo` (a newer app's widget) is left out, never printed raw. */
 function WidgetDaResposta({ widget }: { widget: Widget }) {
   const completo = useContext(BlocoCompleto);
-  if (widget.tipo === 'mapa') return <Mapa campos={widget.campos} pronto={completo} />;
-  if (widget.tipo === 'onibus') return <Onibus campos={widget.campos} pronto={completo} />;
-  if (widget.tipo === 'calendario' || widget.tipo === 'grade') return <Calendario tipo={widget.tipo} campos={widget.campos} pronto={completo} />;
-  if (widget.tipo === 'lugar') return <Lugar campos={widget.campos} pronto={completo} />;
-  if (widget.tipo === 'curriculo') return <Curriculo campos={widget.campos} pronto={completo} />;
-  if (widget.tipo === 'sala') return <Sala campos={widget.campos} pronto={completo} />;
-  if (widget.tipo === 'avaliacao') return <Avaliacao campos={widget.campos} pronto={completo} />;
-  return null;
+  return <WidgetRegistrado tipo={widget.tipo} campos={widget.campos} pronto={completo} />;
 }
 
 function textoDe(no: ASTNode): string {
@@ -199,29 +191,19 @@ const regras: RenderRules = {
   td: (node, children, _p, styles) => <Celula key={node.key} no={node} estilo={styles}>{children}</Celula>,
 };
 
-/** Only web and mail links open: a model-written `javascript:` link must never run. */
-const abrirLink = (url: string) => {
-  if (/^(https?:|mailto:)/i.test(url)) void Linking.openURL(url).catch(() => undefined);
-  return false;
-};
 
 const Bloco = memo(function Bloco({ texto, streaming, animar, tema, estilo }: {
   texto: string; streaming: boolean; animar: boolean; tema: Theme; estilo: MarkdownStyleMap;
 }) {
-  const [entrada] = useState(() => new Animated.Value(animar ? 0 : 1));
-  useEffect(() => {
-    if (animar) Animated.timing(entrada, { toValue: 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [animar, entrada]);
-  const translateY = entrada.interpolate({ inputRange: [0, 1], outputRange: [6, 0] });
   return (
-    <Animated.View style={{ opacity: entrada, transform: [{ translateY }] }}>
+    <Entrada animar={animar} subida={6}>
       <BlocoCompleto.Provider value={!streaming}>
         <MarkdownStream colorScheme={tema.escuro ? 'dark' : 'light'} markdownit={analisador} mergeStyle={false} onLinkPress={abrirLink}
           rules={regras} style={estilo}>
           {streaming ? sealIncompleteMarkdown(selar(texto)) : texto}
         </MarkdownStream>
       </BlocoCompleto.Provider>
-    </Animated.View>
+    </Entrada>
   );
 });
 
@@ -232,44 +214,47 @@ const ESPERA_MS = 600;
 
 /**
  * Solid while the text grows, a soft blink while it waits, and a fade when the answer is done
- * (`aoSair`). It glides down to each new line. Only opacity and position animate, on the native driver.
+ * (`aoSair`). It glides down to each new line. Only opacity and position animate, on the UI thread.
  */
 function Cursor({ y, escrito, ativo, aoSair }: { y: number; escrito: number; ativo: boolean; aoSair: () => void }) {
   const { colors } = useTheme();
-  const [opacidade] = useState(() => new Animated.Value(1));
-  const [topo] = useState(() => new Animated.Value(y));
-  const sair = useEffectEvent(aoSair);
+  const opacidade = useSharedValue(1);
+  const topo = useSharedValue(y);
+  const sair = useRef(aoSair);
+  useEffect(() => {
+    sair.current = aoSair;
+  });
 
   useEffect(() => {
-    Animated.timing(topo, { toValue: y, duration: 120, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    topo.set(withTiming(y, { duration: 120, easing: Easing.out(Easing.cubic) }));
   }, [y, topo]);
 
   useEffect(() => {
-    opacidade.stopAnimation();
     if (!ativo) {
-      Animated.timing(opacidade, { toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true })
-        .start(({ finished }) => finished && sair());
+      opacidade.set(withTiming(0, { duration: 200, easing: Easing.in(Easing.cubic) }, (fim) => {
+        if (fim) runOnJS(sair.current)();
+      }));
       return;
     }
-    opacidade.setValue(1);
-    const piscar = Animated.loop(Animated.sequence([
-      Animated.timing(opacidade, { toValue: 0, duration: 180, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-      Animated.delay(300),
-      Animated.timing(opacidade, { toValue: 1, duration: 180, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-      Animated.delay(540),
-    ]));
-    const espera = setTimeout(() => piscar.start(), ESPERA_MS);
+    opacidade.set(1);
+    const curva = { duration: 180, easing: Easing.inOut(Easing.ease) };
+    const espera = setTimeout(() => {
+      opacidade.set(withRepeat(withSequence(
+        withTiming(0, curva), withDelay(300, withTiming(1, curva)), withDelay(540, withTiming(1, { duration: 0 })),
+      ), -1));
+    }, ESPERA_MS);
     return () => {
       clearTimeout(espera);
-      piscar.stop();
+      cancelAnimation(opacidade);
     };
   }, [escrito, ativo, opacidade]);
 
+  const estilo = useAnimatedStyle(() => ({ opacity: opacidade.get(), transform: [{ translateY: topo.get() }] }));
   return (
-    <Animated.View pointerEvents="none" style={{
+    <Reanimated.View pointerEvents="none" style={[{
       position: 'absolute', left: CURSOR.x, top: CURSOR.y, width: CURSOR.largura, height: CURSOR.altura, borderRadius: CURSOR.largura / 2,
-      backgroundColor: colors.brand, opacity: opacidade, transform: [{ translateY: topo }],
-    }} />
+      backgroundColor: colors.brand,
+    }, estilo]} />
   );
 }
 

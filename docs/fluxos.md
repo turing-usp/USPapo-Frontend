@@ -19,7 +19,9 @@ do build):
 | `EXPO_PUBLIC_SUPABASE_URL` | cliente Supabase, URL das imagens dos comunicados e checagem da CSP em `scripts/web-head.mjs`; **sem ela o app falha ao importar `lib/supabase.ts`** | nenhum |
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | chave anônima do Supabase | nenhum (falha ao importar) |
 | `EXPO_PUBLIC_BACKEND_URL` | backend chamado direto no Android/iOS; destino do proxy do Metro na web em desenvolvimento. Ignorada no site em produção (usa `/api`) | `http://127.0.0.1:8000` |
-| `EXPO_PUBLIC_WEB_URL` | site para onde o link de recuperação de senha aponta quando pedido do app (só nativo; na web vale a origem da página). Opcional, não está no `.env.production` | `https://uspapo.turingusp.com` |
+
+O site para onde o link de recuperação de senha aponta (pedido do app, só
+nativo) não é variável: é `SITE_URL` em [`lib/config.ts`](../lib/config.ts).
 
 Fora do app, o build lê: `EXPO_UPDATES_CHANNEL` (canal; veja "OTA"),
 `GOOGLE_SERVICES_JSON` (arquivo do FCM) e `IOS_SEM_PUSH` (tira o recurso de
@@ -45,10 +47,17 @@ Metro. No Android/iOS, a URL é usada diretamente.
 ## Rodar localmente
 
 ```bash
-npm ci                  # também copia o KaTeX para public/katex (postinstall)
+npm ci                  # postinstall: KaTeX em public/katex e lib/katex-css.generated.ts
 cp .env.example .env    # ajuste Supabase e EXPO_PUBLIC_BACKEND_URL
 npm run web             # http://localhost:8081
 ```
+
+O `postinstall` (`scripts/katex.mjs`) grava duas saídas, ambas ignoradas pelo
+git: `public/katex/` (CSS e fontes `.woff2` que a web serve do próprio site) e
+`lib/katex-css.generated.ts` (o CSS com as fontes embutidas como data URI, para
+o WebView nativo desenhar fórmulas offline). Num clone novo rode `npm ci` (ou
+`node scripts/katex.mjs`) antes de `typecheck` e `jest`: sem o arquivo gerado
+`lib/katex-nativo.ts` não compila.
 
 Pré-requisitos: Node 22 (o mesmo do CI). O backend precisa estar de pé em
 `EXPO_PUBLIC_BACKEND_URL` (veja o repositório do backend) ou aponte para o
@@ -101,7 +110,8 @@ O script exporta `EXPO_UPDATES_CHANNEL=preview`, regenera `android/` do zero
 emulador x86_64, rode o Gradle de novo com
 `-PreactNativeArchitectures=arm64-v8a,x86_64`. O APK é assinado com a chave
 de debug: serve para testes internos, não para a Play Store. Ele lê o
-`.env.production` (release) e o `google-services.json` da raiz, se existir.
+`.env.production` (release) e o `google-services.json` da raiz, se existir
+(o arquivo está no `.gitignore`).
 Sem `EXPO_UPDATES_CHANNEL=preview`, um APK local escutaria o canal
 `production` (o padrão de `app.config.js`).
 
@@ -155,8 +165,8 @@ carrega o `.env.production` e roda
 `npx eas-cli update --channel <canal> --environment <canal>`. O carregamento
 é necessário porque, com `--environment`, o `eas-cli` ignora arquivos `.env`;
 sem ele o bundle sai sem a configuração do Supabase e quebra ao abrir. O
-script exige o canal como argumento e não o valida (só `preview` e
-`production` existem). A publicação é sempre manual: não há job de CI para
+script só aceita `preview` ou `production` como canal (qualquer outro
+valor, ou nenhum, imprime o uso e sai com erro 2). A publicação é sempre manual: não há job de CI para
 isso.
 
 **Como o app recebe:** `app.json` configura `updates.checkAutomatically:
@@ -180,6 +190,22 @@ EXPO_UPDATES_CHANNEL=preview npx expo-updates runtimeversion:resolve --platform 
 
 O valor tem que ser igual ao do binário instalado. O `eas update` também
 mostra o runtime de cada plataforma ao publicar.
+
+**Ordem de lançamento quando o contrato muda:** o OTA chega aos aparelhos na
+abertura seguinte e não dá para esperar o backend. Se o app passa a depender
+de uma rota, de um campo ou de uma função do banco novos, a ordem é:
+1. aplicar no Supabase as migrações do backend das quais o app depende
+   (hoje `20261209130000_memoria_rpc`, que cria `memoria_ativar`,
+   `memoria_esquecer` e `memoria_limpar`);
+2. fazer o deploy do **backend**;
+3. só então publicar o OTA.
+
+O OTA atual depende de `GET /api/widget/{tipo}` (tipos `onibus`, `mapa`,
+`calendario`, `curriculo`, `requisitos`, `sala`, `avaliacao`, `lugar`), de
+`temporario` no corpo de `POST /api/chat`, de o backend criar a conversa e o
+turno e gravar a resposta antes do `end` (o app só mantém a escrita de
+reserva) e das RPCs de memória. Sem elas os widgets falham, o chat temporário
+perde a marca e ligar, desligar ou esquecer a memória falha. Contrato: [contratos.md](contratos.md#chamadas-ao-backend).
 
 **Vai por OTA:** JavaScript e TypeScript, estilos, fontes e imagens usadas
 pelo JS (inclusive `assets/mapa/campus.json`).
@@ -341,7 +367,7 @@ pedem o seletor de arquivos, hoje só no site.
 
 ## Login com Google e senha
 
-O código já existe (`lib/auth.ts`, telas de login, cadastro, `/reset` e
+O código já existe (`lib/auth.ts`, barril de `lib/auth-erros.ts`, `auth-google.ts`, `auth-recuperacao.ts` e `auth-conta.ts`; telas de login, cadastro, `/reset` e
 Ajustes > Conta); o que falta é configuração no Supabase, que é compartilhado
 com outros serviços do Turing.
 
@@ -436,10 +462,13 @@ build do site (só o Vercel) nem mudança de fingerprint.
   mostrado enquanto a ferramenta roda vem do backend (evento `status` do
   stream), e os rótulos do painel de métricas vêm de `ferramentas[].rotulo`
   do resumo de analytics.
-- **Widget novo:** componente em `components/chat/` (usando `Moldura` e
-  `useDadosDoWidget`), a função de busca em `lib/` (via
-  `buscarDadosDoWidget`) e o `tipo` no despacho de `Resposta.tsx`. Contrato
-  em [`interface.md`](interface.md).
+- **Widget novo:** o `tipo` e os campos da consulta em `DADOS_DOS_WIDGETS`
+  ([`lib/widgets.ts`](../lib/widgets.ts)), o componente em `components/chat/`
+  (usando `WidgetDeDados`: ele busca, mede, mostra carregando e falha e põe a
+  `Moldura`) e uma linha em
+  [`components/chat/widgets.tsx`](../components/chat/widgets.tsx); o
+  TypeScript acusa se uma das duas faltar. O backend precisa servir
+  `GET /api/widget/<tipo>`. Contrato em [`interface.md`](interface.md).
 - **Cores e vidro:** só cores da paleta do manual (`theme/paleta.ts`) e,
   para variar, só a opacidade (`alfa`); os papéis de cada tema ficam em
   `theme/index.tsx`, e os componentes usam `useTheme()`.
@@ -447,8 +476,6 @@ build do site (só o Vercel) nem mudança de fingerprint.
 
 ## Limitações conhecidas
 
-- `google-services.json` na raiz não está no `.gitignore`: não faça commit dele.
 - O passo `env:create ... --environment preview` do push (acima) pressupõe que
   o EAS associe a variável ao build; os perfis de `eas.json` não declaram
   `environment`. Não verificado.
-- `EXPO_PUBLIC_WEB_URL` não está no `.env.production`: vale o padrão do código.

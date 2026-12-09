@@ -1,23 +1,16 @@
 /** Chat lines: question bubble and answer (+ sources); progress, errors and notes are in Andamento. */
-import React, { useEffect, useState, type ReactNode } from 'react';
-import { Animated, Easing, Linking, Platform, View, useWindowDimensions } from 'react-native';
+import React, { useState, type ReactNode } from 'react';
+import { Platform, View, useWindowDimensions } from 'react-native';
 
 import { BotoesDaMensagem, Segurar } from './AcoesDaMensagem';
 import Resposta from './Resposta';
 import Glass from '../Glass';
 import { Icone } from '../icons';
-import { Surgir } from '../Movimento';
+import { Entrada, Surgir } from '../Movimento';
 import { Texto } from '../ui';
 import type { Linha } from '../../lib/chat';
+import { abrirLink } from '../../lib/links';
 import { useTheme } from '../../theme';
-
-function useEntrada(animar = true): Animated.Value {
-  const [entrada] = useState(() => new Animated.Value(animar ? 0 : 1));
-  useEffect(() => {
-    if (animar) Animated.timing(entrada, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [animar, entrada]);
-  return entrada;
-}
 
 function rotuloDaFonte(url: string): string {
   try {
@@ -39,7 +32,7 @@ function Fontes({ urls, animar }: { urls: string[]; animar: boolean }) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {seguras.map((url, i) => (
           <Surgir key={url} animar={animar} de={0.6} atraso={60 + i * 45} origem="left center" style={{ maxWidth: '100%' }}>
-            <Glass radius={radius.full} accessibilityLabel={url} aperto={0.92} onPress={() => void Linking.openURL(url).catch(() => undefined)}
+            <Glass radius={radius.full} accessibilityLabel={url} aperto={0.92} onPress={() => abrirLink(url)}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%', paddingVertical: 5, paddingHorizontal: spacing.sm }}>
               <Icone nome="externo" cor={colors.accent} tamanho={13} traco={2} />
               <Texto v="detalhe" numberOfLines={1} style={{ flexShrink: 1 }}>{rotuloDaFonte(url)}</Texto>
@@ -92,7 +85,5 @@ export function BolhaAssistente({ linha, escrevendo, revelar = false, children }
 }
 
 function Rodape({ animar, children }: { animar: boolean; children: ReactNode }) {
-  const entrada = useEntrada(animar);
-  const translateY = entrada.interpolate({ inputRange: [0, 1], outputRange: [4, 0] });
-  return <Animated.View style={{ opacity: entrada, transform: [{ translateY }] }}>{children}</Animated.View>;
+  return <Entrada animar={animar} duracao={220} subida={4}>{children}</Entrada>;
 }

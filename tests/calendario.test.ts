@@ -1,9 +1,9 @@
 import {
-  ESCALA, buscarCalendario, camposDoCalendario, descreverSemana, horarioDe, montarAgenda, montarMes, montarSemana, somarDias, tituloDoCalendario,
+  ESCALA, descreverSemana, horarioDe, montarAgenda, montarMes, montarSemana, somarDias, tituloDoCalendario,
   type DadosDoCalendario, type ItemDoCalendario,
 } from '../lib/calendario';
 import { duracao, rotuloDaTurma, rotuloDasTurmas, type Dia } from '../lib/grade';
-import { lerWidget } from '../lib/widgets';
+import { camposDaConsulta, lerWidget } from '../lib/widgets';
 
 jest.mock('../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../lib/auth', () => ({ sessaoAtual: async () => ({ userId: 'u', token: 't' }) }));
@@ -21,19 +21,13 @@ function dados(itens: ItemDoCalendario[], extra: Partial<DadosDoCalendario> = {}
   return { visao: 'semana', de: null, ate: null, grupos, itens, fontes: [], ...extra };
 }
 
-test('the fences: a calendar asks for its items; an older timetable is a week of its turmas', async () => {
+test('the fences: a calendar asks for its items; an older timetable is a week of its turmas', () => {
   expect(lerWidget('uspapo-calendario', 'visao=semana de=2026-10-26 itens=a:MAC0110:2026247,e:aaaa\n')).toEqual({
     tipo: 'calendario', campos: { visao: 'semana', de: '2026-10-26', itens: 'a:MAC0110:2026247,e:aaaa' },
   });
-  expect(camposDoCalendario('grade', { turmas: 'MAC0110:2026247,MAT2454:2026203' })).toEqual({
+  expect(camposDaConsulta('grade', { turmas: 'MAC0110:2026247,MAT2454:2026203' })).toEqual({
     visao: 'semana', itens: 'a:MAC0110:2026247,a:MAT2454:2026203',
   });
-  const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(dados([])), { status: 200 }));
-  await buscarCalendario({ visao: 'semana', itens: 'a:MAC0110:2026247' });
-  expect(String(fetch.mock.calls[0][0])).toMatch(/\/api\/calendario\?visao=semana&itens=a%3AMAC0110%3A2026247$/);
-  fetch.mockResolvedValue(new Response('{}', { status: 404 }));
-  await expect(buscarCalendario({ itens: 'a:MAC0110:2025101' })).resolves.toBeNull();
-  fetch.mockRestore();
 });
 
 test('turma labels follow JupiterWeb and durations read as hours', () => {

@@ -1,6 +1,5 @@
 /** Admin summary (`GET /api/analytics/resumo?dias=`), authorized by the signed-in admin's session. */
-import { getAdmin } from './api';
-import { sessaoAtual } from './auth';
+import { getJson } from './api';
 
 export type Dia = {
   data: string; perguntas: number; usuarios: number; conversas: number; latencia_media_ms: number;
@@ -34,8 +33,7 @@ const ultimos = new Map<number, Resumo>();
 export const resumoGuardado = (dias: number): Resumo | null => ultimos.get(dias) ?? null;
 
 export async function carregarResumo(dias: number, signal?: AbortSignal): Promise<Resumo> {
-  const { token } = await sessaoAtual();
-  const resumo = (await getAdmin<{ data: Resumo }>(`/api/analytics/resumo?dias=${dias}`, token, signal)).data;
+  const resumo = (await getJson<{ data: Resumo }>(`/api/analytics/resumo?dias=${dias}`, { signal }))!.data;
   ultimos.set(dias, resumo);
   return resumo;
 }

@@ -6,12 +6,12 @@
  */
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ALTURA_CHROME } from '../../components/Chrome';
 import { Icone } from '../../components/icons';
-import { Botao, BotaoDeIcone, Campo, Cartao, Erro, Estado, Interruptor, Texto, tintaDoToque } from '../../components/ui';
+import { Botao, BotaoDeIcone, Campo, Cartao, Erro, Estado, Interruptor, LinhaTocavel, Texto } from '../../components/ui';
 import { haptics } from '../../lib/device';
 import {
   ARQUIVOS_NO_APARELHO, apagarArquivo, baixarArquivo, carregarPainel, editarArquivo, enviarArquivo, escolherArquivo, formatarTamanho,
@@ -168,7 +168,7 @@ function CartaoDaEntidade({ entidade, limites, aoMudar }: { entidade: Entidade; 
 
 export default function Patrocinio() {
   const router = useRouter();
-  const { colors, layout, radius, spacing } = useTheme();
+  const { colors, layout, spacing } = useTheme();
   const insets = useSafeAreaInsets();
   const [painel, setPainel] = useState<Painel | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -186,10 +186,9 @@ export default function Patrocinio() {
     <ScrollView contentContainerStyle={{ alignSelf: 'center', width: '100%', maxWidth: layout.containerMaxWidth, gap: spacing.lg,
       paddingHorizontal: spacing.lg, paddingTop: insets.top + ALTURA_CHROME + spacing.md, paddingBottom: insets.bottom + spacing.xl }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Voltar às configurações" onPress={() => router.replace('/settings')} hitSlop={8}
-          style={(estado) => ({ padding: 6, margin: -6, borderRadius: radius.md, backgroundColor: tintaDoToque(estado, colors.foreground) })}>
+        <LinhaTocavel accessibilityLabel="Voltar às configurações" onPress={() => router.replace('/settings')} hitSlop={8} style={{ padding: 6, margin: -6 }}>
           <View style={{ transform: [{ rotate: '180deg' }] }}><Icone nome="seta" cor={colors.mutedForeground} /></View>
-        </Pressable>
+        </LinhaTocavel>
         <Texto v="titulo">Patrocínio</Texto>
       </View>
       <Texto v="suave">

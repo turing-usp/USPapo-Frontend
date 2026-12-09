@@ -1,4 +1,4 @@
-import { BASE, buscarMapa, decodificar, enquadrar, projetar } from '../lib/mapa';
+import { BASE, decodificar, enquadrar, projetar } from '../lib/mapa';
 import { lerWidget, semWidgets, separarWidgets } from '../lib/widgets';
 
 jest.mock('../lib/supabase', () => ({ supabase: {} }));
@@ -37,17 +37,4 @@ test('the frame keeps every point, the box aspect and a minimum width', () => {
   expect(enquadrar([[0, 0], [10, 10]], 1.5)[2]).toBe(600);
   // The base layer's origin projects to (0, 0).
   expect(projetar(BASE.origem as [number, number])).toEqual([0, 0]);
-});
-
-test('the map asks the backend once per reference and forgets failures', async () => {
-  const respostas = [new Response('x', { status: 500 }), Response.json({ rota: '??', embarque: [0, 0], desembarque: [0, 0], origem: null, destino: null })];
-  const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => respostas.shift()!);
-  const campos = { linha: '8084-10', de: '1', ate: '2', origem: 'p1' };
-  await expect(buscarMapa(campos)).rejects.toThrow('mapa 500');
-  await expect(buscarMapa(campos)).resolves.toMatchObject({ rota: '??' });
-  await buscarMapa(campos);
-  expect(fetch).toHaveBeenCalledTimes(2);
-  expect(String(fetch.mock.calls[0][0])).toMatch(/\/api\/mapa\?linha=8084-10&de=1&ate=2&origem=p1$/);
-  expect(fetch.mock.calls[0][1]).toEqual({ headers: { Authorization: 'Bearer t' } });
-  fetch.mockRestore();
 });

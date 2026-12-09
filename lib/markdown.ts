@@ -8,8 +8,6 @@ import texmath from 'markdown-it-texmath';
 
 import { alfa } from '../theme/paleta';
 
-export const KATEX_VERSAO = '0.18.7';
-
 // Single `$` is money in pt-BR ("R$ 10"): only the unambiguous delimiters count.
 export const temMatematica = (texto: string) => /\\\(|\\\[|\$\$[^$]+\$\$/.test(texto);
 
@@ -70,7 +68,7 @@ export function cssDaTabela(texto: string): string {
     + `.tabela thead{background:${cor.cabecalho}}.tabela tbody tr:nth-child(even){background:${cor.listra}}`;
 }
 
-/** The manual's faces as CSS: the app's own families (web, loaded by expo-font) or Google Fonts' (native WebView). */
+/** The manual's faces as CSS: the app's own families (web, loaded by expo-font) or the same faces by their family names (native WebView, which inlines them: lib/katex-nativo). */
 export type FontesCss = { corpo: string; negrito: string; pesoNegrito: number; titulo: string; pesoTitulo: number; mono: string };
 export const FONTES_APP: FontesCss = {
   corpo: 'MPLUS1p-Regular', negrito: 'MPLUS1p-Bold', pesoNegrito: 400, titulo: 'Changa-Medium', pesoTitulo: 400, mono: 'RobotoMono-Regular',

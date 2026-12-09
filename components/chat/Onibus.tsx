@@ -9,8 +9,9 @@
  * is in front, for 15 minutes after the answer (or the last press of Atualizar): an old
  * conversation does not keep asking.
  */
-import React, { memo, useEffect, useState } from 'react';
-import { Animated, Easing, View } from 'react-native';
+import React, { memo, useEffect } from 'react';
+import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import { View } from 'react-native';
 
 import { Carregando, Moldura } from './Moldura';
 import { BotaoDeIcone, Texto } from '../ui';
@@ -24,19 +25,17 @@ import { alfa, useTheme } from '../../theme';
 /** '6', '6 e 13', '6, 13 e 19'. */
 const juntar = (itens: string[]) => (itens.length > 1 ? `${itens.slice(0, -1).join(', ')} e ${itens.at(-1)}` : itens.join(''));
 
-/** The live mark: a dot in the accent that beats softly (opacity only, on the native driver). */
+/** The live mark: a dot in the accent that beats softly (opacity only, on the UI thread). */
 function AoVivo({ tamanho = 7 }: { tamanho?: number }) {
   const { colors } = useTheme();
-  const [batida] = useState(() => new Animated.Value(1));
+  const batida = useSharedValue(1);
   useEffect(() => {
-    const laco = Animated.loop(Animated.sequence([
-      Animated.timing(batida, { toValue: 0.35, duration: 700, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-      Animated.timing(batida, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-    ]));
-    laco.start();
-    return () => laco.stop();
+    const curva = { duration: 700, easing: Easing.inOut(Easing.ease) };
+    batida.set(withRepeat(withSequence(withTiming(0.35, curva), withTiming(1, curva)), -1));
+    return () => batida.set(1);
   }, [batida]);
-  return <Animated.View style={{ width: tamanho, height: tamanho, borderRadius: tamanho / 2, backgroundColor: colors.accent, opacity: batida }} />;
+  const estilo = useAnimatedStyle(() => ({ opacity: batida.get() }));
+  return <Reanimated.View style={[{ width: tamanho, height: tamanho, borderRadius: tamanho / 2, backgroundColor: colors.accent }, estilo]} />;
 }
 
 function Linha({ linha, agora, buscando }: { linha: LinhaNaParada; agora: number; buscando: boolean }) {

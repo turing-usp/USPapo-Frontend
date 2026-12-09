@@ -3,9 +3,9 @@
  * by itself once; an aviso opens from its pill) and the aviso pill between the menu and the avatar.
  * They live in the chrome, over every screen; the pop-up is opaque glass (no blur over the whole screen).
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AppState, BackHandler, Image, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions,
+  AppState, Image, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions,
 } from 'react-native';
 import Reanimated, {
   Easing, cancelAnimation, runOnJS, useAnimatedStyle, useDerivedValue, useSharedValue, withSequence, withSpring, withTiming,
@@ -18,6 +18,8 @@ import { pulsar, useSurgimento, type Movimento } from './Movimento';
 import { Botao, BotaoDeIcone, Texto } from './ui';
 import { escolher, lerComunicados, lerVistos, marcarVisto, urlDaImagem, type Comunicado } from '../lib/comunicados';
 import { haptics } from '../lib/device';
+import { useFocoNaCamada } from '../lib/foco';
+import { useFecharComVoltar } from '../lib/voltar';
 import { alfa, useTheme } from '../theme';
 
 const RELER_AO_VOLTAR_MS = 30_000;
@@ -194,14 +196,9 @@ export function VidroGigante({ comunicado, aoFechar, aoOcultar }: {
     }));
   }, [comunicado, medido, entrada, escala]);
 
-  useEffect(() => {
-    if (!comunicado) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      aoFechar();
-      return true;
-    });
-    return () => sub.remove();
-  }, [comunicado, aoFechar]);
+  useFecharComVoltar(!!comunicado, aoFechar);
+  const camada = useRef<View>(null);
+  useFocoNaCamada(!!comunicado && medido, camada);
 
   const veu = useAnimatedStyle(() => ({ opacity: entrada.value }));
   // A rise with the pop: from 12 pt below, as the scale goes from DE to 1.
@@ -211,7 +208,7 @@ export function VidroGigante({ comunicado, aoFechar, aoOcultar }: {
   }));
   if (!atual) return null;
   return (
-    <View pointerEvents={comunicado ? 'auto' : 'none'} style={[StyleSheet.absoluteFill, styles.camada]}>
+    <View ref={camada} pointerEvents={comunicado ? 'auto' : 'none'} style={[StyleSheet.absoluteFill, styles.camada]}>
       <Reanimated.View style={[StyleSheet.absoluteFill, veu]}>
         <Pressable accessibilityLabel="Fechar" onPress={aoFechar} style={[StyleSheet.absoluteFill, { backgroundColor: alfa(colors.scrim, 0.35) }]} />
       </Reanimated.View>

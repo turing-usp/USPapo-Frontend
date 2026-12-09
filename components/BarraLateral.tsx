@@ -1,28 +1,24 @@
 /** Sidebar presentation shared by web and native; Chrome owns the drawer and navigation. */
-import React, { useEffect, useRef, useState, type ReactNode } from 'react';
-import { BackHandler, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
+import React, { useRef, useState, type ReactNode } from 'react';
+import { Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Glass from './Glass';
 import { Icone, type NomeIcone } from './icons';
 import { Pressionavel, useSurgimento } from './Movimento';
-import { BotaoDeIcone, ItemDeMenu, Marca, Texto, tintaDoToque, type EstadoDoToque } from './ui';
+import { BotaoDeIcone, ItemDeMenu, LinhaTocavel, Marca, Texto, tintaDoDestaque, tintaDoToque, type EstadoDoToque } from './ui';
+import { useFecharComVoltar } from '../lib/voltar';
 import { alfa, useTheme } from '../theme';
 
 export type PerfilDaBarra = { nome: string; email: string; foto: string | null; admin: boolean };
 type Destino = '/' | '/settings' | '/analytics';
 
-/** A row lit at rest (Novo chat, the profile with its menu open): the mouse and the finger still show on it. */
-function tintaDoDestaque({ pressed, hovered }: EstadoDoToque, cor: string): string {
-  return alfa(cor, pressed ? 0.14 : hovered ? 0.1 : 0.06);
-}
-
 /** The old site's 90° / 500 ms gear turn and 1.1× new-chat icon, now on Reanimated. */
 function BotaoDaBarra({ icone, rotulo, aoTocar, compacto = false, destaque = false }: {
   icone: NomeIcone; rotulo: string; aoTocar: () => void; compacto?: boolean; destaque?: boolean;
 }) {
-  const { colors, fonts, radius, spacing, typography } = useTheme();
+  const { colors, fonts, spacing, typography } = useTheme();
   const interacao = useRef({ mouse: false, foco: false, toque: false });
   const progresso = useSharedValue(0);
   const interagir = (origem: keyof typeof interacao.current, ativo: boolean) => {
@@ -36,17 +32,15 @@ function BotaoDaBarra({ icone, rotulo, aoTocar, compacto = false, destaque = fal
     { scale: icone === 'novo' ? 1 + progresso.value * 0.1 : 1 },
   ] }), [icone]);
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={rotulo} onPress={aoTocar}
+    <LinhaTocavel accessibilityRole="link" acesa={destaque} accessibilityLabel={rotulo} onPress={aoTocar}
       onHoverIn={() => interagir('mouse', true)} onHoverOut={() => interagir('mouse', false)}
       onFocus={() => interagir('foco', true)} onBlur={() => interagir('foco', false)}
       onPressIn={() => interagir('toque', true)} onPressOut={() => interagir('toque', false)}
-      style={(estado) => [styles.linha, { minHeight: 44, borderRadius: radius.md,
-        width: compacto ? 44 : undefined, justifyContent: compacto ? 'center' : 'flex-start',
-        gap: compacto ? 0 : spacing.md, paddingHorizontal: compacto ? 0 : spacing.md,
-        backgroundColor: destaque ? tintaDoDestaque(estado, colors.foreground) : tintaDoToque(estado, colors.foreground) }]}>
+      style={[styles.linha, { minHeight: 44, width: compacto ? 44 : undefined, justifyContent: compacto ? 'center' : 'flex-start',
+        gap: compacto ? 0 : spacing.md, paddingHorizontal: compacto ? 0 : spacing.md }]}>
       <Reanimated.View style={movimento}><Icone nome={icone} cor={colors.brand} /></Reanimated.View>
       {compacto ? null : <Texto cor={colors.foreground} style={{ fontFamily: fonts.title, ...typography.base }}>{rotulo}</Texto>}
-    </Pressable>
+    </LinhaTocavel>
   );
 }
 
@@ -60,17 +54,7 @@ export default function BarraLateral({ conta, aberta, pesquisaAberta, aoAlternar
   if (!aberta && perfilAberto) setPerfilAberto(false);
   const perfilVisivel = perfilAberto && aberta;
   const menu = useSurgimento(perfilVisivel, { de: 0.94 });
-  useEffect(() => {
-    if (!perfilVisivel) return;
-    const fechar = () => setPerfilAberto(false);
-    if (Platform.OS === 'web') {
-      const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); fechar(); } };
-      window.addEventListener('keydown', tecla);
-      return () => window.removeEventListener('keydown', tecla);
-    }
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => { fechar(); return true; });
-    return () => sub.remove();
-  }, [perfilVisivel]);
+  useFecharComVoltar(perfilVisivel, () => setPerfilAberto(false));
   return (
     <Glass opaco semSombra style={{ flex: 1, gap: spacing.md, paddingTop: insets.top + spacing.md,
       paddingBottom: insets.bottom + spacing.md, paddingHorizontal: spacing.md }}>

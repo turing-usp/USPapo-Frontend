@@ -4,8 +4,9 @@
  *   conversas  id, user_id, titulo, criada_em, atualizada_em, favorita
  *   mensagens  conversa_id, ordem, pergunta, resposta (null = pending), fontes, criada_em
  *
- * A turn is inserted with `resposta = null` when sent and completed only on a
- * successful stream end, filtered on `resposta IS NULL` so a saved answer is never
+ * The backend is the single writer of chat turns: it creates the conversation and the pending
+ * turn and stores the answer (the stream's `end` says `salvo`). The app writes a turn only as a
+ * fallback (`anexarMensagem`), filtered on `resposta IS NULL` so a saved answer is never
  * overwritten. Writes raise; a failed turns read only costs the turns.
  */
 import { supabase } from './supabase';
@@ -103,36 +104,32 @@ async function inserirUmaVez(tabela: string, linha: Record<string, unknown>, con
 }
 
 /**
- * Sends a turn (no `resposta`: idempotent insert of the pending turn, creating the
- * conversation on turn 0) or completes it (only while still pending).
+ * Fallback write of a finished turn, for when the server did not store it (`salvo` false or
+ * absent: temporary chats never come here). It makes the conversation (turn 0) and the pending
+ * turn idempotently, as the server does, then completes it, only while still pending.
  */
 export async function anexarMensagem(
   userId: string,
   id: string,
-  turno: { ordem: number; pergunta: string; resposta?: string; fontes?: string[] },
+  turno: { ordem: number; pergunta: string; resposta: string; fontes?: string[] },
 ): Promise<void> {
   const agora = new Date().toISOString();
-  if (turno.resposta === undefined) {
-    if (turno.ordem === 0) {
-      const titulo = turno.pergunta.trim().replace(/\s+/g, ' ');
-      falhou('anexar (conversa)', await inserirUmaVez('conversas', {
-        id, user_id: userId, favorita: false, criada_em: agora, atualizada_em: agora,
-        titulo: titulo.length <= TITULO_MAX ? titulo : `${titulo.slice(0, TITULO_MAX - 1)}…`,
-      }, 'id'));
-    }
-    falhou('anexar (pergunta)', await inserirUmaVez('mensagens', {
-      conversa_id: id, ordem: turno.ordem, pergunta: turno.pergunta, resposta: null, criada_em: agora,
-    }, 'conversa_id,ordem'));
-  } else {
-    const { error } = await supabase.from('mensagens')
-      .update({ pergunta: turno.pergunta, resposta: turno.resposta, ...(turno.fontes ? { fontes: turno.fontes } : {}) })
-      .eq('conversa_id', id).eq('ordem', turno.ordem).is('resposta', null);
-    falhou('anexar (resposta)', error);
+  if (turno.ordem === 0) {
+    const titulo = turno.pergunta.trim().replace(/\s+/g, ' ');
+    falhou('anexar (conversa)', await inserirUmaVez('conversas', {
+      id, user_id: userId, favorita: false, criada_em: agora, atualizada_em: agora,
+      titulo: titulo.length <= TITULO_MAX ? titulo : `${titulo.slice(0, TITULO_MAX - 1)}…`,
+    }, 'id'));
   }
-  if (turno.ordem > 0 || turno.resposta !== undefined) {
-    const { error } = await supabase.from('conversas').update({ atualizada_em: agora }).eq('id', id).eq('user_id', userId);
-    falhou('anexar (atualizada_em)', error);
-  }
+  falhou('anexar (pergunta)', await inserirUmaVez('mensagens', {
+    conversa_id: id, ordem: turno.ordem, pergunta: turno.pergunta, resposta: null, criada_em: agora,
+  }, 'conversa_id,ordem'));
+  const { error } = await supabase.from('mensagens')
+    .update({ pergunta: turno.pergunta, resposta: turno.resposta, ...(turno.fontes ? { fontes: turno.fontes } : {}) })
+    .eq('conversa_id', id).eq('ordem', turno.ordem).is('resposta', null);
+  falhou('anexar (resposta)', error);
+  const atualizada = await supabase.from('conversas').update({ atualizada_em: agora }).eq('id', id).eq('user_id', userId);
+  falhou('anexar (atualizada_em)', atualizada.error);
 }
 
 export async function renomear(userId: string, id: string, titulo: string): Promise<void> {

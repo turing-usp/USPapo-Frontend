@@ -6,7 +6,7 @@
  * everything the drag does.
  */
 import { usePathname, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector, type PanGesture } from 'react-native-gesture-handler';
 import Reanimated, {
@@ -22,8 +22,10 @@ import { Icone } from './icons';
 import { useSurgimento } from './Movimento';
 import { definirTemporario, useTemporario } from '../lib/chat';
 import { haptics } from '../lib/device';
-import { esquecerAparelho } from '../lib/notificacoes';
+import { useFocoNaCamada, useInerte } from '../lib/foco';
+import { sair as sairDaConta } from '../lib/sessao';
 import { supabase } from '../lib/supabase';
+import { useFecharComVoltar } from '../lib/voltar';
 import { alfa, useTheme } from '../theme';
 
 /** Height below the top inset the chrome occupies (12pt padding + 44pt targets). */
@@ -191,15 +193,20 @@ function Gaveta({ gaveta, conta }: { gaveta: ControleDaGaveta; conta: Conta }) {
   const minimizar = () => { Keyboard.dismiss(); fechar(); };
   async function sair() {
     minimizar();
-    await esquecerAparelho().catch(() => undefined);
-    await supabase.auth.signOut().catch(() => undefined);
+    await sairDaConta();
     router.replace('/login');
   }
+  const raiz = useRef<View>(null);
+  useInerte(estado.fechada, raiz);
+  useFocoNaCamada(estado.aberta, raiz);
+  useFecharComVoltar(estado.aberta, minimizar);
+  useFecharComVoltar(estado.aberta && pesquisaAberta, () => setPesquisaAberta(false));
 
   // A drag to the left on the panel or the scrim closes it.
   return (
     <Arrastavel gesto={fecharArrastando}>
-      <View pointerEvents={estado.aberta ? 'auto' : 'none'} style={[StyleSheet.absoluteFill, { zIndex: 40 }]}>
+      <View ref={raiz} pointerEvents={estado.aberta ? 'auto' : 'none'} style={[StyleSheet.absoluteFill, { zIndex: 40 }]}
+        accessibilityElementsHidden={estado.fechada} importantForAccessibility={estado.fechada ? 'no-hide-descendants' : 'auto'}>
         <Reanimated.View style={[StyleSheet.absoluteFill, veu]}>
           <Pressable accessibilityLabel="Fechar menu lateral" onPress={minimizar} style={[StyleSheet.absoluteFill, { backgroundColor: alfa(colors.scrim, 0.25) }]} />
         </Reanimated.View>

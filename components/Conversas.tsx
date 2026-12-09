@@ -15,6 +15,7 @@ import { Surgir } from './Movimento';
 import { ANEL_DE_FOCO, Botao, Erro, Texto, tintaDoToque, useTintaDeCampo } from './ui';
 import { sessaoAtual } from '../lib/auth';
 import { guardarConversa, guardarHistorico, historicoEmCache } from '../lib/cache';
+import { umaVez } from '../lib/umaVez';
 import { favoritar, lerHistorico, renomear, rotuloDa, type Conversa } from '../lib/conversations';
 import { haptics } from '../lib/device';
 import { agendarExclusao, desfazerExclusao, efetivarExclusoes, exclusaoPendente } from '../lib/exclusoes';
@@ -53,6 +54,7 @@ export default function Conversas({ aberta, assentada, aoAbrir, pesquisaAberta, 
   const [busca, setBusca] = useState('');
   const [aviso, setAviso] = useState<string | null>(null);
   const [editando, setEditando] = useState<{ id: string; titulo: string } | null>(null);
+  const [confirmacao] = useState(umaVez);
   const [apagada, setApagada] = useState<Conversa | null>(null);
   const [acoes, setAcoes] = useState<{ c: Conversa; ancora: Ancora } | null>(null);
   // The row under the mouse (web): lit whole, its kebab included.
@@ -137,14 +139,17 @@ export default function Conversas({ aberta, assentada, aoAbrir, pesquisaAberta, 
     itens: [
       { icone: 'estrela', rotulo: acoes.c.favorita ? 'Remover dos favoritos' : 'Favoritar',
         acao: () => void atualizar(acoes.c, { favorita: !acoes.c.favorita }, () => favoritar(uid, acoes.c.id, !acoes.c.favorita)) },
-      { icone: 'editar', rotulo: 'Renomear', acao: () => setEditando({ id: acoes.c.id, titulo: rotuloDa(acoes.c) }) },
+      { icone: 'editar', rotulo: 'Renomear', acao: () => { confirmacao.rearmar(); setEditando({ id: acoes.c.id, titulo: rotuloDa(acoes.c) }); } },
       { icone: 'lixo', rotulo: 'Apagar', acao: () => apagar(acoes.c) },
     ],
   };
 
-  async function confirmarNome() {
+  /** Enter and losing focus both confirm: the first one counts. Escape drops the edit. */
+  async function confirmarNome(cancelar = false) {
     const alvo = editando;
+    if (!alvo || !confirmacao.tomar()) return;
     setEditando(null);
+    if (cancelar) return;
     const c = conversas?.find((x) => x.id === alvo?.id);
     if (alvo && c && alvo.titulo.trim() && alvo.titulo.trim() !== rotuloDa(c)) {
       await atualizar(c, { titulo: alvo.titulo.trim() }, () => renomear(uid, c.id, alvo.titulo));
@@ -214,6 +219,7 @@ export default function Conversas({ aberta, assentada, aoAbrir, pesquisaAberta, 
               {editando?.id === item.id ? (
                 <TextInput value={editando.titulo} onChangeText={(t) => setEditando({ id: item.id, titulo: t })} autoFocus selectTextOnFocus {...tinta}
                   onBlur={() => void confirmarNome()} onSubmitEditing={() => void confirmarNome()} returnKeyType="done" maxLength={120}
+                  onKeyPress={(e) => { if (e.nativeEvent.key === 'Escape') void confirmarNome(true); }}
                   style={[{ flex: 1 }, texto]} />
               ) : (
                 <Texto v="suave" cor={colors.foreground} numberOfLines={1} style={{ flex: 1 }}>{rotuloDa(item.c)}</Texto>

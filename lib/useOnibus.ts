@@ -2,7 +2,8 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import { buscarOnibus, type DadosDoOnibus } from './onibus';
+import { type DadosDoOnibus } from './onibus';
+import { buscarWidget } from './widgets';
 
 type Estado = (
   | { tipo: 'carregando' | 'falhou' | 'sumiu' | 'pausado' }
@@ -81,7 +82,7 @@ class Consulta {
     this.publicar({ ...this.estado, buscando: true });
     this.pedido = (async () => {
       try {
-        const dados = await buscarOnibus(this.campos, controle.signal);
+        const dados = await buscarWidget<DadosDoOnibus>('onibus', this.campos, { validadeMs: 0, signal: controle.signal });
         if (geracao !== this.geracao) return;
         this.publicar(dados ? { tipo: 'pronto', dados, buscando: false } : { tipo: 'sumiu', buscando: false });
       } catch {

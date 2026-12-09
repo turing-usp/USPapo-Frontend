@@ -70,7 +70,6 @@ test.each([
   ['web', 'https://uspapo.turingusp.com', undefined],
   ['web', 'http://localhost:8081', undefined],
   ['android', 'https://uspapo.turingusp.com', undefined],
-  ['android', 'https://preview.example.com', 'https://preview.example.com///'],
 ])('recovery on %s sends a root path accepted by origin/** allowlists', async (platform, origin, configured) => {
   const descriptor = Object.getOwnPropertyDescriptor(Platform, 'OS')!;
   const previousLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');

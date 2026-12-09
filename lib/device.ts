@@ -1,22 +1,23 @@
 /** Device affordances: haptics (user-toggleable), keyboard height and voice dictation. */
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const HAPTICS_KEY = 'haptics:enabled';
+import { CHAVES, gravar, ler } from './armazenamento';
+
+const HAPTICS_KEY = CHAVES.haptics.chave;
 let vibrar = true;
 
 export async function carregarHaptics(): Promise<boolean> {
-  vibrar = (await AsyncStorage.getItem(HAPTICS_KEY).catch(() => null)) !== 'off';
+  vibrar = (await ler(HAPTICS_KEY)) !== 'off';
   return vibrar;
 }
 
 export async function definirHaptics(ativo: boolean): Promise<void> {
   vibrar = ativo;
-  await AsyncStorage.setItem(HAPTICS_KEY, ativo ? 'on' : 'off').catch(() => undefined);
+  await gravar(HAPTICS_KEY, ativo ? 'on' : 'off');
 }
 
 // Throttled per channel so a burst of events is felt once. Never throws.

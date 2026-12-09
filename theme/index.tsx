@@ -3,12 +3,12 @@
  *
  * Every color is a color of the manual's palette, or one of them at a lower opacity (`alfa`): each
  * scheme only picks which palette color plays each role. Type follows the manual too (`fonts`).
- * The scheme preference (light | dark | oled | system) is persisted in AsyncStorage.
+ * The scheme preference (light | dark | oled | system) is persisted on the device (lib/armazenamento).
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Appearance, Platform, type ViewStyle } from 'react-native';
 
+import { CHAVES, gravar, ler } from '../lib/armazenamento';
 import { PRETO, alfa, paleta } from './paleta';
 
 export { alfa, paleta } from './paleta';
@@ -16,7 +16,6 @@ export { alfa, paleta } from './paleta';
 /** `oled` is the true-black dark scheme: everything dark-only also applies to it (see `Theme.escuro`). */
 export type Scheme = 'light' | 'dark' | 'oled';
 export type ThemePreference = Scheme | 'system';
-export const THEME_STORAGE_KEY = 'theme:scheme';
 
 /**
  * The roles. Orange is the brand fill (buttons, the mark, edges); on it, text and icons are graphite
@@ -143,17 +142,13 @@ function comSombra(tokens: TokensDeVidro): GlassTokens {
 }
 
 export async function readScheme(): Promise<ThemePreference> {
-  try {
-    const raw = await AsyncStorage.getItem(THEME_STORAGE_KEY);
-    return isPreference(raw) ? raw : 'system';
-  } catch {
-    return 'system';
-  }
+  const raw = await ler(CHAVES.tema.chave);
+  return isPreference(raw) ? raw : 'system';
 }
 
 export async function setScheme(preference: ThemePreference): Promise<void> {
   listeners.forEach((listener) => listener(preference));
-  await AsyncStorage.setItem(THEME_STORAGE_KEY, preference).catch(() => undefined);
+  await gravar(CHAVES.tema.chave, preference);
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {

@@ -1,7 +1,7 @@
 /** The Supabase client. EXPO_PUBLIC_* values are inlined at build time (the anon key is public; RLS protects the data). */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 declare const process: { env: Record<string, string | undefined> };
 
@@ -25,4 +25,11 @@ export const supabase = createClient(url, anonKey, {
     detectSessionInUrl: Platform.OS === 'web' ? () => false : false,
     flowType: 'pkce',
   },
+});
+
+// Token refresh runs only while the app is in front (a timer in the background wastes battery and
+// fails offline); it restarts, with a refresh if due, when the app comes back.
+AppState.addEventListener('change', (estado) => {
+  if (estado === 'active') void supabase.auth.startAutoRefresh();
+  else void supabase.auth.stopAutoRefresh();
 });

@@ -4,8 +4,9 @@
  * so the canvas never moves).
  */
 import { useFocusEffect } from 'expo-router';
-import React, { useCallback, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import React, { useCallback, useRef, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Reanimated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { useTheme } from '../theme';
 
@@ -23,13 +24,13 @@ export function Backdrop() {
  * the 220 ms rise (the giant glass does the same).
  */
 export function Tela({ children }: { children: ReactNode }) {
-  const [entrada] = useState(() => new Animated.Value(0));
+  const entrada = useSharedValue(0);
   const estado = useRef({ medida: false, pendente: false, quadro: 0 });
   const animar = useCallback(() => {
-    entrada.setValue(0);
+    entrada.set(0);
     cancelAnimationFrame(estado.current.quadro);
     estado.current.quadro = requestAnimationFrame(() => {
-      Animated.timing(entrada, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+      entrada.set(withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
     });
   }, [entrada]);
   useFocusEffect(
@@ -39,7 +40,7 @@ export function Tela({ children }: { children: ReactNode }) {
       return () => {
         estado.current.pendente = false;
         cancelAnimationFrame(estado.current.quadro);
-        entrada.stopAnimation();
+        cancelAnimation(entrada);
       };
     }, [animar, entrada]),
   );
@@ -48,6 +49,6 @@ export function Tela({ children }: { children: ReactNode }) {
     estado.current.medida = true;
     if (estado.current.pendente) animar();
   };
-  const translateY = entrada.interpolate({ inputRange: [0, 1], outputRange: [10, 0] });
-  return <Animated.View onLayout={aoMedir} style={{ flex: 1, opacity: entrada, transform: [{ translateY }] }}>{children}</Animated.View>;
+  const estilo = useAnimatedStyle(() => ({ opacity: entrada.get(), transform: [{ translateY: (1 - entrada.get()) * 10 }] }));
+  return <Reanimated.View onLayout={aoMedir} style={[{ flex: 1 }, estilo]}>{children}</Reanimated.View>;
 }

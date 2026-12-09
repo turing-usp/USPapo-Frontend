@@ -5,7 +5,7 @@
  * screen, with zoom), Baixar (the gallery on Android and iOS, a download on the web) and Compartilhar
  * where the system shares images (lib/imagem). They wait until the widget is drawn.
  */
-import React, { useEffect, useRef, useState, type ReactNode } from 'react';
+import React, { useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Platform, View } from 'react-native';
 
 import { ICONE_COMPARTILHAR } from './AcoesDaMensagem';
@@ -33,30 +33,6 @@ export function Carregando({ altura }: { altura?: number }) {
       <ActivityIndicator color={colors.brand} accessibilityLabel="Carregando" />
     </View>
   );
-}
-
-export type EstadoDoWidget<T> = { tipo: 'carregando' } | { tipo: 'pronto'; dados: T } | { tipo: 'sumiu' } | { tipo: 'falhou' };
-
-/**
- * The data behind a widget's reference, fetched once its block is complete (`ativo`: an answer still
- * streaming may hold half a reference). `sumiu`: the reference no longer exists (a newer timetable).
- */
-export function useDadosDoWidget<T>(buscar: (campos: Record<string, string>) => Promise<T | null>,
-  campos: Record<string, string>, ativo: boolean): EstadoDoWidget<T> {
-  const [estado, setEstado] = useState<EstadoDoWidget<T>>({ tipo: 'carregando' });
-  const chave = JSON.stringify(campos);
-  useEffect(() => {
-    if (!ativo) return;
-    let vivo = true;
-    buscar(JSON.parse(chave)).then(
-      (dados) => vivo && setEstado(dados ? { tipo: 'pronto', dados } : { tipo: 'sumiu' }),
-      () => vivo && setEstado({ tipo: 'falhou' }),
-    );
-    return () => {
-      vivo = false;
-    };
-  }, [buscar, chave, ativo]);
-  return estado;
 }
 
 export function Moldura({ titulo, detalhe, fonte, extra, arquivo, pronto, ampliado, children }: {

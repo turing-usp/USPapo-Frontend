@@ -2,11 +2,12 @@
  * "Answer ready" notifications, web: a local browser notification when an answer finishes while
  * the tab is in the background (no push: a closed tab gets nothing). Same API as notificacoes.ts.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect } from 'react';
 
-const ATIVAS = 'notificacoes:ativas';
-const PERGUNTADO = 'notificacoes:perguntado';
+import { CHAVES, gravar, ler } from './armazenamento';
+
+const ATIVAS = CHAVES.notificacoesAtivas.chave;
+const PERGUNTADO = CHAVES.notificacoesPerguntado.chave;
 const MAX_CORPO = 120;
 
 export const NOTIFICACOES_DISPONIVEIS = typeof Notification !== 'undefined';
@@ -17,7 +18,7 @@ let abrirConversa: ((conversa: string) => void) | null = null;
 export function focarConversa(_id: string | null): void {}
 
 async function ligadas(): Promise<boolean> {
-  return (await AsyncStorage.getItem(ATIVAS).catch(() => null)) !== 'off';
+  return (await ler(ATIVAS)) !== 'off';
 }
 
 export async function notificacoesAtivas(): Promise<boolean> {
@@ -33,15 +34,15 @@ export async function registrarAparelho(perguntar: boolean): Promise<boolean> {
 /** Runs inside the send click: browsers only show the permission prompt for a user gesture. */
 export async function aoPerguntar(): Promise<void> {
   if (!NOTIFICACOES_DISPONIVEIS || Notification.permission !== 'default') return;
-  if (await AsyncStorage.getItem(PERGUNTADO).catch(() => null)) return;
-  await AsyncStorage.setItem(PERGUNTADO, '1').catch(() => undefined);
+  if (await ler(PERGUNTADO)) return;
+  await gravar(PERGUNTADO, '1');
   await registrarAparelho(true);
 }
 
 export async function esquecerAparelho(): Promise<void> {}
 
 export async function definirNotificacoes(ativas: boolean): Promise<boolean> {
-  await AsyncStorage.setItem(ATIVAS, ativas ? 'on' : 'off').catch(() => undefined);
+  await gravar(ATIVAS, ativas ? 'on' : 'off');
   return ativas ? registrarAparelho(true) : false;
 }
 

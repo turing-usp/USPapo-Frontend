@@ -1,9 +1,9 @@
 /** Small pieces shared by the auth screens. */
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { Icone } from './icons';
-import { Texto, tintaDoToque } from './ui';
+import { LinhaTocavel, Texto } from './ui';
 import { REGRAS_DE_SENHA } from '../lib/auth';
 import { alfa, useTheme } from '../theme';
 
@@ -18,12 +18,12 @@ export function Divisor() {
 }
 
 export function OlhoDaSenha({ visivel, alternar }: { visivel: boolean; alternar: () => void }) {
-  const { colors, radius } = useTheme();
+  const { colors } = useTheme();
   return (
-    <Pressable onPress={alternar} hitSlop={8} accessibilityRole="button" accessibilityLabel={visivel ? 'Ocultar senha' : 'Mostrar senha'}
-      style={(estado) => ({ padding: 6, margin: -6, borderRadius: radius.full, backgroundColor: tintaDoToque(estado, colors.foreground) })}>
+    <LinhaTocavel raio="full" onPress={alternar} hitSlop={8} accessibilityLabel={visivel ? 'Ocultar senha' : 'Mostrar senha'}
+      style={{ padding: 6, margin: -6 }}>
       <Icone nome={visivel ? 'olhoFechado' : 'olho'} cor={colors.mutedForeground} />
-    </Pressable>
+    </LinhaTocavel>
   );
 }
 

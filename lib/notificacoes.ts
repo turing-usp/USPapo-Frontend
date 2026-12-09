@@ -4,16 +4,16 @@
  * token, creates the Android channel, hides the banner while that conversation is on screen and
  * opens the conversation when a notification is tapped. The web build uses notificacoes.web.ts.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
+import { CHAVES, gravar, ler } from './armazenamento';
 import { supabase } from './supabase';
 
-const ATIVAS = 'notificacoes:ativas';
-const PERGUNTADO = 'notificacoes:perguntado';
+const ATIVAS = CHAVES.notificacoesAtivas.chave;
+const PERGUNTADO = CHAVES.notificacoesPerguntado.chave;
 const CANAL = 'respostas';
 
 export const NOTIFICACOES_DISPONIVEIS = Platform.OS === 'android' || Platform.OS === 'ios';
@@ -36,7 +36,7 @@ export function focarConversa(id: string | null): void {
 }
 
 export async function notificacoesAtivas(): Promise<boolean> {
-  if ((await AsyncStorage.getItem(ATIVAS).catch(() => null)) === 'off') return false;
+  if ((await ler(ATIVAS)) === 'off') return false;
   return (await Notifications.getPermissionsAsync().catch(() => null))?.status === 'granted';
 }
 
@@ -55,7 +55,7 @@ async function tokenDoAparelho(): Promise<string | null> {
  * question, or from Ajustes). Returns whether notifications are on.
  */
 export async function registrarAparelho(perguntar: boolean): Promise<boolean> {
-  if ((await AsyncStorage.getItem(ATIVAS).catch(() => null)) === 'off') return false;
+  if ((await ler(ATIVAS)) === 'off') return false;
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(CANAL, {
       name: 'Respostas prontas', importance: Notifications.AndroidImportance.HIGH, lightColor: '#f1863d',
@@ -73,8 +73,8 @@ export async function registrarAparelho(perguntar: boolean): Promise<boolean> {
 
 /** The first question asks for permission; later ones only refresh the token. */
 export async function aoPerguntar(): Promise<void> {
-  const perguntar = !(await AsyncStorage.getItem(PERGUNTADO).catch(() => null));
-  if (perguntar) await AsyncStorage.setItem(PERGUNTADO, '1').catch(() => undefined);
+  const perguntar = !(await ler(PERGUNTADO));
+  if (perguntar) await gravar(PERGUNTADO, '1');
   await registrarAparelho(perguntar).catch(() => undefined);
 }
 
@@ -85,7 +85,7 @@ export async function esquecerAparelho(): Promise<void> {
 }
 
 export async function definirNotificacoes(ativas: boolean): Promise<boolean> {
-  await AsyncStorage.setItem(ATIVAS, ativas ? 'on' : 'off').catch(() => undefined);
+  await gravar(ATIVAS, ativas ? 'on' : 'off');
   if (ativas) return registrarAparelho(true);
   await esquecerAparelho().catch(() => undefined);
   return false;

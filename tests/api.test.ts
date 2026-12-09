@@ -1,9 +1,13 @@
 import { Platform } from 'react-native';
 
-import { ApiError, SESSAO_EXPIRADA, backendUrl, lerFrames, streamChat, type ChatEvent } from '../lib/api';
+import { ApiError, SESSAO_EXPIRADA, backendUrl, esperaLegivel, getJson, lerFrames, pedir, retomarChat, streamChat, type ChatEvent } from '../lib/api';
 
 const mockFetch = jest.fn();
 jest.mock('expo/fetch', () => ({ fetch: (...args: unknown[]) => mockFetch(...args) }));
+let mockToken = 't';
+jest.mock('../lib/auth', () => ({ sessaoAtual: async () => ({ userId: 'u', token: mockToken }) }));
+const mockSair = jest.fn(async () => undefined);
+jest.mock('../lib/sessao', () => ({ sair: () => mockSair() }));
 
 test('web uses its own /api in development; native keeps the configured backend', () => {
   const descriptor = Object.getOwnPropertyDescriptor(Platform, 'OS')!;
@@ -54,39 +58,108 @@ test('streams events and decodes accents split across chunks', async () => {
       return { read: async () => (partes.length ? { done: false, value: partes.shift() } : { done: true }), releaseLock() {} };
     } },
   });
-  expect(await coletar(streamChat({ question: 'oi', token: 't' }))).toEqual([{ type: 'text', delta: 'ação' }, { type: 'end' }]);
+  expect(await coletar(streamChat({ question: 'oi' }))).toEqual([{ type: 'text', delta: 'ação' }, { type: 'end' }]);
   const [, init] = mockFetch.mock.calls[0];
   expect(JSON.parse(init.body)).toEqual({ pergunta: 'oi' });
   expect(init.headers.Authorization).toBe('Bearer t');
 });
 
-test('maps HTTP failures to ApiError with the backend wording', async () => {
+test('maps HTTP failures to ApiError with the backend wording and when to retry', async () => {
   mockFetch.mockResolvedValueOnce(resposta(429, { erro: 'Calma!', retry_after: 30 }));
-  await expect(coletar(streamChat({ question: 'oi', token: 't' }))).rejects.toMatchObject({ status: 429, retryAfter: 30, message: 'Calma!' });
-  mockFetch.mockResolvedValueOnce(resposta(401, { erro: 'x' }));
-  await expect(coletar(streamChat({ question: 'oi', token: 't' }))).rejects.toMatchObject({ status: 401, message: SESSAO_EXPIRADA });
-  await expect(coletar(streamChat({ question: 'oi', token: '' }))).rejects.toBeInstanceOf(ApiError);
+  await expect(coletar(streamChat({ question: 'oi' }))).rejects.toMatchObject({ status: 429, retryAfter: 30, message: 'Calma! Tente de novo em 30 segundos.' });
+  mockFetch.mockResolvedValueOnce(resposta(429, { erro: 'Você perguntou demais. Pode voltar a perguntar em 2 minutos.', retry_after: 120 }));
+  await expect(coletar(streamChat({ question: 'oi' }))).rejects.toMatchObject({ message: 'Você perguntou demais. Pode voltar a perguntar em 2 minutos.' });
+  mockFetch.mockResolvedValueOnce(resposta(429, {}, { 'retry-after': '3600' }));
+  await expect(coletar(streamChat({ question: 'oi' }))).rejects.toMatchObject({ retryAfter: 3600, message: 'Muitas tentativas. Tente de novo em 1 hora.' });
+  mockFetch.mockResolvedValueOnce(resposta(500, {}));
+  await expect(coletar(streamChat({ question: 'oi' }))).rejects.toMatchObject({ status: 500, retryAfter: null, message: expect.stringContaining('Não consegui falar') });
+  expect([esperaLegivel(1), esperaLegivel(59), esperaLegivel(60), esperaLegivel(5400)]).toEqual(['em 1 segundo', 'em 59 segundos', 'em 1 minuto', 'em 2 horas']);
 });
 
-test('temporary requests use a dedicated endpoint and omit persistence identifiers', async () => {
+test('a 401 signs out once and says the session expired; so does a missing token', async () => {
+  mockSair.mockClear();
+  mockFetch.mockResolvedValueOnce(resposta(401, { erro: 'x' }));
+  await expect(coletar(streamChat({ question: 'oi' }))).rejects.toMatchObject({ status: 401, message: SESSAO_EXPIRADA });
+  expect(mockSair).toHaveBeenCalledTimes(1);
+  mockToken = '';
+  const antes = mockFetch.mock.calls.length;
+  await expect(coletar(streamChat({ question: 'oi' }))).rejects.toBeInstanceOf(ApiError);
+  expect(mockFetch.mock.calls.length).toBe(antes);
+  expect(mockSair).toHaveBeenCalledTimes(2);
+  mockToken = 't';
+});
+
+test('temporary requests flag the body and omit persistence identifiers', async () => {
   mockFetch.mockResolvedValueOnce(resposta(200, ['data: {"type":"end"}\n\n']));
-  await coletar(streamChat({ question: 'segredo', token: 't', temporario: true, sessionId: 'ignored',
+  await coletar(streamChat({ question: 'segredo', temporario: true, sessionId: 'ignored',
     turno: { conversaId: 'ignored', ordem: 2 }, history: [{ pergunta: 'antes', resposta: 'contexto' }] }));
   const [url, init] = mockFetch.mock.calls.at(-1);
-  expect(url).toMatch(/\/api\/chat\/temporario$/);
-  expect(JSON.parse(init.body)).toEqual({ pergunta: 'segredo', historico: [{ pergunta: 'antes', resposta: 'contexto' }] });
+  expect(url).toMatch(/\/api\/chat$/);
+  expect(JSON.parse(init.body)).toEqual({ pergunta: 'segredo', temporario: true, historico: [{ pergunta: 'antes', resposta: 'contexto' }] });
 });
 
-test('an older backend never silently turns a temporary chat into a saved chat', async () => {
-  const before = mockFetch.mock.calls.length;
+test('pedir: Bearer from the session, base URL, getJson with nulo404, and a response that never starts times out', async () => {
+  mockFetch.mockResolvedValueOnce(resposta(200, { ok: 1 }));
+  expect(await getJson('/api/x')).toEqual({ ok: 1 });
+  expect(mockFetch.mock.calls.at(-1)[1].headers.Authorization).toBe('Bearer t');
   mockFetch.mockResolvedValueOnce(resposta(404, {}));
-  await expect(coletar(streamChat({ question: 'segredo', token: 't', temporario: true })))
-    .rejects.toMatchObject({ status: 404, message: 'O backend deste ambiente ainda não oferece chat temporário.' });
-  expect(mockFetch.mock.calls.length).toBe(before + 1);
+  expect(await getJson('/api/x', { nulo404: true })).toBeNull();
+  mockFetch.mockResolvedValueOnce(resposta(404, {}));
+  await expect(getJson('/api/x')).rejects.toMatchObject({ status: 404 });
+
+  jest.useFakeTimers();
+  try {
+    mockFetch.mockImplementationOnce((_u: string, init: { signal: AbortSignal }) => new Promise((_r, rejeitar) => {
+      init.signal.addEventListener('abort', () => rejeitar(new Error('aborted')));
+    }));
+    const espera = expect(pedir('/api/x', { prazoMs: 50 })).rejects.toMatchObject({ status: 408 });
+    await jest.advanceTimersByTimeAsync(60);
+    await espera;
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('pedir: the caller aborting still aborts the request, and is not a timeout', async () => {
+  const dono = new AbortController();
+  mockFetch.mockImplementationOnce((_u: string, init: { signal: AbortSignal }) => new Promise((_r, rejeitar) => {
+    init.signal.addEventListener('abort', () => rejeitar(new Error('aborted')));
+  }));
+  const pedido = pedir('/api/x', { signal: dono.signal });
+  await Promise.resolve();
+  await Promise.resolve();
+  dono.abort();
+  await expect(pedido).rejects.toThrow('aborted');
+});
+
+test('retomarChat reads the turn the server keeps, 404 when there is none', async () => {
+  mockFetch.mockResolvedValueOnce(resposta(200, ['data: {"type":"end"}\n\n']));
+  expect(await coletar(retomarChat({ conversaId: 'c 1', ordem: 3 }))).toEqual([{ type: 'end' }]);
+  expect(mockFetch.mock.calls.at(-1)[0]).toMatch(/\/api\/chat\/retomar\?conversa=c%201&ordem=3$/);
+  mockFetch.mockResolvedValueOnce(resposta(404, {}));
+  await expect(coletar(retomarChat({ conversaId: 'c', ordem: 0 }))).rejects.toMatchObject({ status: 404 });
 });
 
 test('events the app does not use are dropped (an older backend still sends them)', () => {
   const [eventos] = lerFrames('data: {"type":"provedor","name":"g","index":0}\n\ndata: {"type":"pensando"}\n\n'
     + 'data: {"type":"tool","state":"start","index":0,"name":"pesquisar_web"}\n\ndata: {"type":"status","text":"Pesquisando a web"}\n\n');
   expect(eventos).toEqual([{ type: 'status', text: 'Pesquisando a web' }]);
+});
+
+test('retomar answers a finished turn from the database: text, sources and end with turno and salvo', async () => {
+  mockFetch.mockResolvedValueOnce(resposta(200, [
+    'data: {"type":"text","delta":"salva"}\n\ndata: {"type":"sources","urls":["https://usp.br"]}\n\n',
+    'data: {"type":"end","turno":"7d1c","salvo":true}\n\n',
+  ]));
+  expect(await coletar(retomarChat({ conversaId: 'c', ordem: 1 }))).toEqual([
+    { type: 'text', delta: 'salva' }, { type: 'sources', urls: ['https://usp.br'] }, { type: 'end', turno: '7d1c', salvo: true },
+  ]);
+});
+
+test('a busy server (503) reaches the user as its own message, with the wait, and is not retried', async () => {
+  const calls = mockFetch.mock.calls.length;
+  mockFetch.mockResolvedValueOnce(resposta(503, { erro: 'O USPapo está cheio agora. Tente de novo em instantes.' }, { 'retry-after': '5' }));
+  await expect(coletar(streamChat({ question: 'oi', turno: { conversaId: 'c', ordem: 0 } })))
+    .rejects.toMatchObject({ status: 503, retryAfter: 5, message: 'O USPapo está cheio agora. Tente de novo em instantes.' });
+  expect(mockFetch.mock.calls.length).toBe(calls + 1);
 });

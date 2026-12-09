@@ -6,14 +6,15 @@
  * each number is (a place's name, an event and when, a turma's rooms). Static: one SVG, cheap in a
  * scrolling chat; the frame (Moldura) expands it and saves it as an image.
  */
-import React, { memo, useMemo, useState } from 'react';
+import React, { memo, useMemo } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { BaseDoCampus } from './Mapa';
-import { Carregando, Moldura, useDadosDoWidget } from './Moldura';
+import { WidgetDeDados } from './WidgetDeDados';
+import type { PropsDoWidget } from './widgets';
 import { Erro, Texto } from '../ui';
-import { alfinetes, buscarLugar, enquadrarAlfinetes, type Alfinete, type DadosDoLugar } from '../../lib/lugar';
+import { alfinetes, enquadrarAlfinetes, type Alfinete, type DadosDoLugar } from '../../lib/lugar';
 import { alfa, useTheme } from '../../theme';
 
 const ASPECTO = 1.6;
@@ -92,26 +93,15 @@ function Conteudo({ dados, largura }: { dados: DadosDoLugar; largura: number }) 
   );
 }
 
-/** `pronto`: the block is complete. Items that no longer have a place leave no trace. */
-export const Lugar = memo(function Lugar({ campos, pronto }: { campos: Record<string, string>; pronto: boolean }) {
-  const { spacing } = useTheme();
-  const estado = useDadosDoWidget(buscarLugar, campos, pronto);
-  const [largura, setLargura] = useState(0);
-  if (estado.tipo === 'sumiu') return null;
-  const dados = estado.tipo === 'pronto' ? estado.dados : null;
-  const unico = dados?.pontos.length === 1 ? dados.pontos[0] : null;
+/** Items that no longer have a place leave no trace. */
+export const Lugar = memo(function Lugar({ campos, pronto }: PropsDoWidget) {
   return (
-    <Moldura titulo={unico ? unico.nome : 'Onde fica'} detalhe={dados && !unico ? `${dados.pontos.length} lugares` : undefined}
-      fonte={dados?.fontes.join(' · ')} arquivo="uspapo-lugar" pronto={!!dados && largura > 0}
-      ampliado={(l) => (dados ? <Conteudo dados={dados} largura={Math.min(l, 640)} /> : null)}>
-      <View onLayout={(e) => setLargura(Math.floor(e.nativeEvent.layout.width))} style={{ paddingTop: spacing.xs, minHeight: dados ? undefined : 120 }}>
-        {dados && largura ? <Conteudo dados={dados} largura={largura} />
-          : estado.tipo === 'falhou' ? (
-            <View style={{ flex: 1, minHeight: 120, alignItems: 'center', justifyContent: 'center' }}>
-              <Texto v="legenda">Não consegui consultar o mapa agora.</Texto>
-            </View>
-          ) : <Carregando altura={120} />}
-      </View>
-    </Moldura>
+    <WidgetDeDados<DadosDoLugar> tipo="lugar" campos={campos} pronto={pronto} falha="Não consegui consultar o mapa agora."
+      quadro={(dados) => {
+        const unico = dados?.pontos.length === 1 ? dados.pontos[0] : null;
+        return { titulo: unico ? unico.nome : 'Onde fica', detalhe: dados && !unico ? `${dados.pontos.length} lugares` : undefined,
+          fonte: dados?.fontes.join(' · '), arquivo: 'uspapo-lugar' };
+      }}
+      desenhar={(dados, largura) => <Conteudo dados={dados} largura={largura} />} />
   );
 });

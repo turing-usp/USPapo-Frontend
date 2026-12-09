@@ -20,7 +20,7 @@ function withApiProxy(middleware, backendUrl) {
     destination.search = incoming.search;
     // Each request keeps its own bearer token. No browser cookies, Origin or fixed server credentials.
     const headers = {};
-    for (const name of ['authorization', 'content-type', 'content-length', 'accept', 'x-admin-key']) {
+    for (const name of ['authorization', 'content-type', 'content-length', 'accept']) {
       if (req.headers[name] !== undefined) headers[name] = req.headers[name];
     }
     const upstream = transport.request(destination, { method: req.method, headers }, (response) => {

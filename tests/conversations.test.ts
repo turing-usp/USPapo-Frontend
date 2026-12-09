@@ -29,15 +29,15 @@ test('the history label prefers the full question over a truncated title', () =>
   expect(rotuloDa({ titulo: 'Renomeada', pergunta: 'Outra coisa' })).toBe('Renomeada');
 });
 
-test('sending turn 0 creates the conversation idempotently', async () => {
-  await anexarMensagem('u', 'c', { ordem: 0, pergunta: 'oi' });
+test('the fallback write of turn 0 creates the conversation idempotently', async () => {
+  await anexarMensagem('u', 'c', { ordem: 0, pergunta: 'oi', resposta: 'r' });
   expect(mockChamadas.filter((c) => c.op === 'upsert').map((c) => c.tabela)).toEqual(['conversas', 'mensagens']);
   expect(mockChamadas.find((c) => c.op === 'upsert')?.args[1]).toEqual({ onConflict: 'id', ignoreDuplicates: true });
 });
 
 test('without a unique index the insert is retried plainly and duplicates are ok', async () => {
   mockRespostas = { mensagens: [{ error: { code: '42P10' } }, { error: { code: '23505' } }] };
-  await expect(anexarMensagem('u', 'c', { ordem: 1, pergunta: 'oi' })).resolves.toBeUndefined();
+  await expect(anexarMensagem('u', 'c', { ordem: 1, pergunta: 'oi', resposta: 'r' })).resolves.toBeUndefined();
   expect(mockChamadas.some((c) => c.tabela === 'mensagens' && c.op === 'insert')).toBe(true);
 });
 

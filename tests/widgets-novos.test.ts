@@ -1,6 +1,6 @@
-import { buscarAvaliacao, fichaInicial, fragil, nota, separarSigla, type DadosDaAvaliacao } from '../lib/avaliacao';
+import { fichaInicial, fragil, nota, separarSigla, type DadosDaAvaliacao } from '../lib/avaliacao';
 import { ALTURA, ROTULO, VAO, curva, montarCurriculo, ponta, relacoes, type DadosDoCurriculo, type Requisito } from '../lib/curriculo';
-import { aindaPorVir, buscarOnibus, descreverLinha, horaDe, minutosAte, rotuloDosMinutos, type LinhaNaParada } from '../lib/onibus';
+import { aindaPorVir, descreverLinha, horaDe, minutosAte, rotuloDosMinutos, type LinhaNaParada } from '../lib/onibus';
 import { prediosDaTurma, type DadosDaSala } from '../lib/sala';
 import { lerWidget } from '../lib/widgets';
 
@@ -81,19 +81,6 @@ describe('next buses', () => {
       '8084-10 para Cid. Universitária: chegando agora, ao vivo; depois em 4 minutos, ao vivo; depois em 12 minutos, pela programação');
     expect(descreverLinha({ ...linha, chegadas: [], situacao: 'sem_servico' }, AGORA)).toBe('8084-10 para Cid. Universitária: não opera agora');
   });
-
-  test('every refresh asks the backend again (no per-reference cache)', async () => {
-    const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ linhas: [] }), { status: 200 }));
-    await buscarOnibus({ linhas: '8084-10', paradas: '120010357' });
-    await buscarOnibus({ linhas: '8084-10', paradas: '120010357' });
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(String(fetch.mock.calls[0][0])).toMatch(/\/api\/onibus\?linhas=8084-10&paradas=120010357$/);
-    fetch.mockResolvedValue(new Response('{}', { status: 404 }));
-    expect(await buscarOnibus({ linhas: '8084-10', paradas: '1' })).toBeNull();
-    fetch.mockResolvedValue(new Response('{}', { status: 502 }));
-    await expect(buscarOnibus({ linhas: '8084-10', paradas: '1' })).rejects.toThrow();
-    fetch.mockRestore();
-  });
 });
 
 describe('room', () => {
@@ -133,9 +120,5 @@ describe('professor grades', () => {
     expect(separarSigla('Optativa')).toEqual(['Optativa', '']);
     expect(nota(3.93)).toBe('3,9');
     expect([fragil(1), fragil(2), fragil(7), fragil(null)]).toEqual([true, true, false, false]);
-    const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(DADOS), { status: 200 }));
-    await buscarAvaliacao({ professor: '4811' });
-    expect(String(fetch.mock.calls[0][0])).toMatch(/\/api\/avaliacao\?professor=4811$/);
-    fetch.mockRestore();
   });
 });

@@ -10,18 +10,18 @@ import { ALTURA_CHROME } from '../../components/Chrome';
 import { OlhoDaSenha, RegrasDeSenha } from '../../components/auth';
 import { Icone } from '../../components/icons';
 import { Assinatura, Botao, BotaoDeIcone, Campo, Cartao, Erro, Interruptor, Texto } from '../../components/ui';
+import { SITE_URL } from '../../lib/config';
 import { contaDeLogin, senhaValida, sessaoAtual, trocarSenha, type ContaDeLogin } from '../../lib/auth';
 import { limparCache, tamanhoDoCache } from '../../lib/cache';
 import { carregarHaptics, definirHaptics, haptics } from '../../lib/device';
 import {
-  apagarMemoria, definirMemoriaAtiva, itensDaMemoria, lerMemoria, removerFato, type ItemMemoria, type Memoria,
+  definirMemoriaAtiva, itensDaMemoria, lerMemoria, limparMemoria, removerFatos, type ItemMemoria, type Memoria,
 } from '../../lib/memoria';
 import { DESCRICAO, NOTIFICACOES_DISPONIVEIS, definirNotificacoes, notificacoesAtivas } from '../../lib/notificacoes';
 import { gerenciaAlgo } from '../../lib/patrocinio';
 import { readScheme, setScheme, useTheme, type ThemePreference } from '../../theme';
 
 const TEMAS: [ThemePreference, string][] = [['system', 'Sistema'], ['light', 'Claro'], ['dark', 'Escuro'], ['oled', 'Escuro OLED']];
-const SITE = 'https://uspapo.turingusp.com';
 
 function formatarBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -152,7 +152,6 @@ export default function Configuracoes() {
   const [avisos, setAvisos] = useState(false);
   const [cache, setCache] = useState<number | null>(null);
   const [limpando, setLimpando] = useState(false);
-  const [uid, setUid] = useState('');
   const [memoria, setMemoria] = useState<Memoria | null>(null); // null: no session or table not migrated (card hidden)
   const [ocupada, setOcupada] = useState<'' | 'alternar' | 'fato' | 'tudo'>('');
 
@@ -162,7 +161,6 @@ export default function Configuracoes() {
     void notificacoesAtivas().then(setAvisos);
     void tamanhoDoCache().then(setCache);
     void sessaoAtual().then(async ({ userId }) => {
-      setUid(userId);
       if (userId) setMemoria(await lerMemoria(userId));
     });
   }, []);
@@ -181,7 +179,7 @@ export default function Configuracoes() {
     setMemoria({ ...memoria, ativa });
     setOcupada('alternar');
     void haptics.selection();
-    const ok = await definirMemoriaAtiva(uid, ativa);
+    const ok = await definirMemoriaAtiva(ativa);
     setOcupada('');
     if (!ok) {
       setMemoria((m) => m && { ...m, ativa: !ativa });
@@ -193,7 +191,7 @@ export default function Configuracoes() {
   async function esquecer(item?: ItemMemoria) {
     if (!memoria || ocupada) return;
     setOcupada(item ? 'fato' : 'tudo');
-    const fatos = item ? await removerFato(uid, memoria.fatos, item) : (await apagarMemoria(uid)) ? {} : null;
+    const fatos = await (item ? removerFatos([item]) : limparMemoria());
     setOcupada('');
     if (fatos) setMemoria((m) => m && { ...m, fatos });
     void (fatos ? haptics.selection() : haptics.error());
@@ -267,7 +265,7 @@ export default function Configuracoes() {
 
       <Cartao titulo="Sobre">
         <Linha rotulo="Versão" valor={versao} />
-        <Texto v="link" accessibilityRole="link" onPress={() => void Linking.openURL(SITE)}>uspapo.turingusp.com</Texto>
+        <Texto v="link" accessibilityRole="link" onPress={() => void Linking.openURL(SITE_URL)}>uspapo.turingusp.com</Texto>
         <Assinatura inicio />
       </Cartao>
     </ScrollView>

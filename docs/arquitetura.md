@@ -28,7 +28,6 @@ flowchart LR
   SB["Supabase: Auth, tabelas, RPC, bucket comunicados"]
   EXPO["Expo: EAS Update e servico de push"]
   GOO["Google (login OAuth)"]
-  KAT["KaTeX no jsDelivr (so WebView nativo)"]
   WEB -->|"carrega o site"| VER
   VER -->|"/api/* reescrito"| BE
   AND -->|"EXPO_PUBLIC_BACKEND_URL"| BE
@@ -41,7 +40,6 @@ flowchart LR
   EXPO -->|"push"| IOS
   AND & IOS -->|"busca OTA"| EXPO
   AND & IOS & WEB -->|"OAuth via Supabase"| GOO
-  AND & IOS -->|"CSS do KaTeX"| KAT
 ```
 
 - O backend é a única porta para o modelo, as ferramentas e os dados de
@@ -53,8 +51,10 @@ flowchart LR
   projeto além do que o diagrama mostra.
 - Web: a CSP do `vercel.json` só aceita o próprio site e o host do Supabase;
   por isso o KaTeX da web vem de `public/katex/` (copiado no `postinstall`).
-  O `Matematica.tsx` nativo, que roda num WebView, carrega o CSS do KaTeX do
-  jsDelivr.
+  O `Matematica.tsx` nativo, que roda num WebView, não chama nenhum serviço de
+  fora: o CSS do KaTeX com as fontes embutidas (`lib/katex-css.generated.ts`,
+  gerado no `postinstall`) e as fontes da marca (lidas do pacote do app) vão
+  dentro do HTML de cada resposta. Detalhes em [interface.md](interface.md#resposta-na-tela-componentschat).
 
 ## Módulos
 
@@ -67,18 +67,20 @@ flowchart TD
     ADM["(admin): analytics, so web"]
   end
   subgraph lib["lib/"]
-    API["api.ts: SSE, retomar, parar"]
-    CHAT["chat.ts: useChat, reduzir"]
-    AUTHL["auth.ts + supabase.ts"]
+    API["api.ts: pedir, SSE, retomar, parar"]
+    SESS["sessao, armazenamento, config, links"]
+    CHAT["chat.ts (barril): useChat, chat-reducer, pendentes"]
+    AUTHL["auth.ts (barril: erros, google, recuperacao, conta) + supabase.ts"]
     CONV["conversations, feedback, exclusoes, cache"]
-    WID["widgets + calendario, lugar, mapa, sala, curriculo, avaliacao, onibus"]
+    WID["widgets (registro e busca) + calendario, lugar, mapa, sala, curriculo, avaliacao, onibus"]
+    A11Y["voltar, foco, umaVez"]
     NOT["notificacoes (.web), comunicados, memoria, patrocinio, admin"]
     DEV["device, imagem (.web), zoom, logo, markdown"]
   end
   subgraph comp["components/ (ver interface.md)"]
-    UI["ui, Glass, Movimento, Cena, icons, charts, auth"]
+    UI["ui/, Glass, Movimento, Cena, icons, charts, auth"]
     SHELL["Chrome, BarraLateral, Conversas, Comunicados, Composer"]
-    CH["chat/: Resposta, Linhas, Andamento e widgets"]
+    CH["chat/: Resposta, Linhas, Andamento, widgets.tsx, WidgetDeDados e os widgets"]
   end
   TH["theme/: paleta, papeis por tema, fontes"]
   ROOT --> AUTH
@@ -93,6 +95,9 @@ flowchart TD
   CHAT --> NOT
   CH --> WID
   WID --> API
+  API --> SESS
+  SESS --> AUTHL
+  SHELL --> A11Y
   ADM --> NOT
   CONV --> AUTHL
   NOT --> AUTHL
@@ -100,38 +105,54 @@ flowchart TD
   comp --> DEV
 ```
 
-Dependências entre `lib/`: `api` é usado por `chat`, `widgets`, `onibus`,
-`patrocinio` e `admin`; `auth` (via `sessaoAtual()`) fornece o token a todos;
-`chat` usa `api`, `auth`, `cache`, `conversations`, `device` e `notificacoes`;
-`exclusoes` usa `cache` e `conversations`; `calendario`, `curriculo`, `sala`,
-`lugar`, `mapa` e `avaliacao` buscam dados por `buscarDadosDoWidget`
-(`widgets.ts`); `onibus` e `useOnibus` têm busca e estado próprios (sem cache).
+`lib/chat.ts` e `lib/auth.ts` são barris: `chat` reexporta `chat-reducer`
+(`reduzir`, `traduzirFalha`, linhas), `pendentes` (primeira pergunta, chave do
+chat temporário, `novoId`) e `useChat` (de `useChat.ts`); `auth` reexporta
+`auth-erros`, `auth-google`, `auth-recuperacao` e `auth-conta` (`sessaoAtual`,
+`contaDeLogin`, `trocarSenha`). Os imports `'./chat'` e `'./auth'` não mudam.
+
+Dependências entre `lib/`: `api` (`pedir()`, o único montador de pedidos ao
+backend) é usado por `chat`, `widgets`, `patrocinio` e `admin`; `api` pega o
+token com `auth.sessaoAtual()` e, num 401, chama `sessao.sair()`; `sessao`
+usa `armazenamento` (registro das chaves locais), `notificacoes` e
+`supabase`; `cache`, `comunicados`, `device`, `notificacoes` e `chat` guardam
+dados só pelo `armazenamento`; `chat` usa `api`, `auth`, `cache`,
+`conversations`, `device` e `notificacoes`; `exclusoes` usa `cache` e
+`conversations`. Os dados dos widgets passam todos por `buscarWidget`
+(`widgets.ts`): `calendario`, `curriculo`, `sala`, `lugar`, `mapa` e
+`avaliacao` guardam só tipos e contas (sem busca própria); `onibus` e
+`useOnibus` têm estado próprio e usam `buscarWidget` sem cache.
+`config` (`SITE_URL`), `links` (`urlWeb`, `abrirLink`), `umaVez`, `voltar` e
+`foco` são folhas sem dependência de `lib/` (acessibilidade e camadas em
+[interface.md](interface.md#acessibilidade)).
 
 ## Uma pergunta, do composer à resposta
 
 ```mermaid
 sequenceDiagram
   participant U as Composer
-  participant C as useChat (lib/chat.ts)
+  participant C as useChat (lib/useChat.ts)
   participant DB as Supabase (mensagens)
   participant A as lib/api.ts
   participant B as Backend
   participant X as Expo push
   U->>C: send(texto)
-  C->>DB: INSERT turno pendente (resposta NULL)
   C->>A: streamChat(pergunta, historico, session_id, conversa_id, ordem)
   A->>B: POST /api/chat com Bearer
+  B->>DB: cria a conversa (turno 0) e o turno pendente
   B-->>A: SSE ping, depois eventos
   loop eventos
     B-->>A: status, text, sources
     A-->>C: reduzir() atualiza as Linhas
   end
-  B-->>A: end
-  C->>DB: UPDATE resposta WHERE resposta IS NULL
+  B->>DB: grava a resposta antes do end
+  B-->>A: end com turno e salvo
+  alt end sem salvo verdadeiro
+    C->>DB: anexarMensagem, so onde resposta IS NULL
+  end
   C->>C: guardarConversa no cache local
-  Note over B,DB: o job do backend grava a resposta igual, quem chegar primeiro vence
   alt app em segundo plano ou fechado
-    B->>DB: completa a resposta do job
+    B->>DB: o job grava a resposta sozinho
     B->>X: push com conversa
     X-->>U: toque abre /chat/id
   end
@@ -139,7 +160,7 @@ sequenceDiagram
     C->>A: retomarChat(conversa, ordem)
     A->>B: GET /api/chat/retomar
     B-->>A: repete os eventos desde o inicio
-    Note over C,B: 404 sem job: relê o banco, e so reenvia se ainda pendente
+    Note over C,B: 404 sem job: relê o banco, turno ja terminado vem de la, e so reenvia se ainda pendente
   end
   alt usuario toca Parar
     C->>B: POST /api/chat/parar (sem esperar)
@@ -148,18 +169,22 @@ sequenceDiagram
   end
 ```
 
-Passos e regras (código em [`lib/chat.ts`](../lib/chat.ts) e
-[`lib/api.ts`](../lib/api.ts)):
+Passos e regras (código em [`lib/useChat.ts`](../lib/useChat.ts),
+[`lib/chat-reducer.ts`](../lib/chat-reducer.ts), [`lib/pendentes.ts`](../lib/pendentes.ts)
+e [`lib/api.ts`](../lib/api.ts)). **O backend é o único escritor** do turno:
+cria a conversa (turno 0, título = pergunta, até 80 caracteres) e o turno
+pendente ao receber `POST /api/chat`, e grava a resposta antes de mandar o
+`end`. O app só escreve como reserva (passo 6).
 
-1. A home gera o id (`<uuid>` ou `temporario-<uuid>`), guarda a pergunta como
-   pendente (`guardarPendente`) e navega para `/chat/<id>`. A tela já nasce
+1. A home gera o id (`novoId()`: `<uuid>` ou `temporario-<uuid>`), guarda a
+   pergunta como pendente (`guardarPendente`) e navega para `/chat/<id>`. A tela já nasce
    em `respondendo` com a pergunta na lista.
 2. `useChat` lê a conversa (Supabase, com o cache local como reserva) e
    escolhe: turno salvo pendente, retoma (`retomarTurno`); pergunta nova sem
-   turnos, `enviarTurno(…, 0)`; senão só mostra os turnos salvos.
-3. `enviarTurno` salva o turno pendente (`anexarMensagem`) antes do stream; a
-   primeira pergunta também cria a `conversas` (título = pergunta, até 80
-   caracteres). Falha ao salvar só gera aviso no console.
+   turnos, `responder(…, 0)`; senão só mostra os turnos salvos.
+3. O app não grava nada antes do stream: `streamChat` leva `conversa_id` e
+   `ordem` e o servidor cria a conversa e o turno pendente. (Não existe mais
+   `enviarTurno`.)
 4. `responder` manda `historico` (últimos `CONTEXTO_TURNOS = 6` turnos
    respondidos), `session_id` (id da conversa), `conversa_id` e `ordem` por
    `streamChat`, que usa `expo/fetch` (o `fetch` do React Native não tem corpo
@@ -170,27 +195,39 @@ Passos e regras (código em [`lib/chat.ts`](../lib/chat.ts) e
    (cortado em 60 caracteres), acumula `text` na linha `assistant:<ordem>` e
    fecha a linha no `end`. Depois de um `error`, os eventos seguintes são
    ignorados. Fim sem texto vira "A resposta chegou vazia".
-6. No `end` o app completa o turno (`UPDATE … WHERE resposta IS NULL`), atualiza
-   o cache (`guardarConversa`) e, na web, avisa a aba em segundo plano.
+6. O `end` pode trazer `turno` e `salvo`. Com `salvo: true` o servidor já
+   gravou a resposta e o app **não escreve nada**. Com `salvo` falso ou ausente
+   (servidor antigo, ou a gravação falhou) entra o escritor de reserva
+   `anexarMensagem` ([`lib/conversations.ts`](../lib/conversations.ts)): insere
+   a conversa (turno 0) e o turno pendente de forma idempotente e completa a
+   resposta só onde `resposta IS NULL`; falha só é ignorada (o turno fica
+   pendente e é reenviado na próxima abertura). Em seguida atualiza o cache
+   (`guardarConversa`) e, na web, avisa a aba em segundo plano.
 7. Sair da tela só aborta o fetch local; o servidor continua e grava. Ao
    reabrir, o turno pendente é retomado (`GET /api/chat/retomar` repete os
-   eventos do começo). Sem job (404, backend reiniciado), o app relê o banco e
-   só reenvia a mesma pergunta (mesma `ordem`, inserção idempotente) se ela
+   eventos do começo). Sem job (404, backend reiniciado), o app relê o banco: se
+   o turno já terminou, a resposta vem de lá (nada é escrito ou reenviado); só
+   reenvia a mesma pergunta (mesma `ordem`, inserção idempotente) se ela
    ainda estiver pendente. Uma queda de rede no meio vira uma linha de erro
    com "Tentar de novo"; não há reconexão automática.
 8. **Parar** chama `pararChat` sem esperar e aborta o fetch. A linha aberta é
    fechada com a nota "A resposta foi interrompida."; se o Parar veio antes do
-   stream começar, o próprio app grava o turno com `*Resposta interrompida.*`
-   (a mesma marca do backend).
-9. **Chat temporário** (`temporario-<uuid>`): `POST /api/chat/temporario`, sem
-   `session_id`, `conversa_id` nem `ordem`. Nada é lido ou gravado no
+   stream começar (o servidor ainda não tem o que parar), o próprio app grava o
+   turno com `*Resposta interrompida.*` (a mesma marca do backend) por
+   `anexarMensagem`.
+9. **Chat temporário** (`temporario-<uuid>`): `POST /api/chat` com
+   `temporario: true` no corpo, sem `session_id`, `conversa_id` nem `ordem`. Nada é lido ou gravado no
    Supabase nem no cache, não há feedback, push ou notificação, e a pergunta
    inicial só existe em RAM. Sem job no servidor, sair da tela no meio perde a
    resposta; `descartar()` apaga a conversa quando o foco sai. O servidor não
    guarda o turno nem usa a memória, mas provedores de IA e ferramentas ainda
    recebem o conteúdo: temporário não é anonimato.
-10. Erros viram linhas em português (`traduzirFalha`): sessão (401, vai para
-    `/login`), limite (429, texto do servidor), rede (`TypeError`), outro.
+10. Erros viram linhas em português (`traduzirFalha`): sessão (401: `pedir()`
+    já chamou `sair()` e a porta de sessão leva a `/login`), limite (429, com
+    "Tente de novo em N segundos"), prazo (408, 60 s sem começar a responder),
+    rede (`TypeError`), outro. Um 503 com `Retry-After` (servidor cheio) mostra
+    a mensagem do servidor uma vez, como erro "outro", sem laço de nova
+    tentativa; o usuário reenvia pelo "Tentar de novo".
 
 ## Navegação e porta de sessão
 
@@ -211,7 +248,10 @@ de rotas e deep links em [contratos.md](contratos.md#deep-links-e-rotas).
   `/patrocinio` abrem para qualquer conta logada, e quem autoriza é o backend
   (403 vira "Esta conta não tem acesso ao painel."; `GET /api/patrocinio` sem
   entidades vira "Esta conta não gerencia nenhuma entidade").
-- Um 401 do backend leva a `/login` sem encerrar a sessão do Supabase.
+- Um 401 do backend (e o botão "Sair") passa por `sair()` em
+  [`lib/sessao.ts`](../lib/sessao.ts): apaga o cache offline e os dados do
+  usuário, desregistra o aparelho e encerra a sessão do Supabase; a porta
+  então leva a `/login`.
 - `(main)/_layout.tsx` monta o `Chrome` (gaveta, comunicados), registra o
   aparelho para push e trata o toque em notificação.
 
@@ -223,22 +263,33 @@ de rotas e deep links em [contratos.md](contratos.md#deep-links-e-rotas).
   O que o app toca no Supabase, com o RLS de que depende, está em
   [contratos.md](contratos.md#acesso-direto-ao-supabase).
 - **Sessão:** `lib/supabase.ts` cria o cliente (PKCE, sessão no AsyncStorage,
-  `detectSessionInUrl` desligado para fragmentos). Todo pedido ao backend pega
-  o token na hora com `sessaoAtual()`.
-- **Conversas:** `lib/conversations.ts` (`conversas`, `mensagens`), com turno
-  pendente idempotente e conclusão que nunca sobrescreve. Favoritas: no máximo
+  `detectSessionInUrl` desligado para fragmentos), que liga e desliga a
+  renovação automática do token conforme o `AppState` (só com o app ativo).
+  Todo pedido ao backend pega o token na hora com `sessaoAtual()`, dentro de
+  `pedir()`.
+- **Conversas:** `lib/conversations.ts` (`conversas`, `mensagens`): o app lê
+  (`lerHistorico`, `lerConversa`), renomeia, favorita e apaga; quem cria
+  conversa e turno é o backend. `anexarMensagem` é só a reserva (inserções
+  idempotentes e conclusão que nunca sobrescreve). Favoritas: no máximo
   5, regra no banco.
 - **Cache offline** ([`lib/cache.ts`](../lib/cache.ts)): só leitura, 30
   conversas por usuário em `uspapo:conversas:<userId>`. A gaveta grava a
   lista a cada leitura bem-sucedida e a usa se a leitura falha; `useChat` cai
   nele se o Supabase falha. Não há fila de escrita: offline, dá para abrir o
-  histórico mas não perguntar (o `fetch` falha com "Sem conexão"). O cache só
-  é limpo em Configurações, não ao sair da conta.
+  histórico mas não perguntar (o `fetch` falha com "Sem conexão"). O cache é
+  limpo em Configurações e ao sair da conta (`sair()`).
+- **Chaves locais** ([`lib/armazenamento.ts`](../lib/armazenamento.ts)):
+  registro de todas as chaves do AsyncStorage (e a `sessionStorage` da
+  primeira pergunta na web) com formato e escopo (`usuario` ou `aparelho`);
+  ao sair só as do usuário são apagadas. Tabela em
+  [contratos.md](contratos.md#armazenamento-local).
 - **Exclusão com desfazer** (`lib/exclusoes.ts`): a exclusão fica pendente no
   módulo por 6 s; efetiva ao fechar a gaveta, ao agendar outra ou quando o app
   vai para segundo plano.
-- **Widgets:** `buscarDadosDoWidget` guarda a promessa por `rota?consulta`
-  até o app fechar (também o 404, como `null`); só `onibus` busca sem cache.
+- **Widgets:** `buscarWidget` guarda a promessa por caminho por 5 min, até
+  64 entradas; 404 e falhas não são guardados; `onibus` busca sem cache
+  (`validadeMs: 0`). Registro e regras em
+  [contratos.md](contratos.md#widgets-busca-comum).
 
 ## Notificações
 
@@ -253,7 +304,7 @@ Mesma API, dois arquivos: [`lib/notificacoes.ts`](../lib/notificacoes.ts)
 | Permissão | pedida uma vez na primeira pergunta (`notificacoes:perguntado`) ou em Configurações | pedida dentro do clique de enviar (`aoPerguntar`) |
 | Foco | banner escondido se a conversa do push está na tela | não notifica com a aba visível |
 | Toque | abre `/chat/<conversa>` (`useLastNotificationResponse`, uma vez por notificação) | foca a janela e navega |
-| Sair | `esquecerAparelho` apaga a linha de `dispositivos` antes do `signOut` | nada |
+| Sair | `sair()` chama `esquecerAparelho` (apaga a linha de `dispositivos`) antes do `signOut` | nada |
 
 Chat temporário nunca notifica. Configurações liga e desliga
 (`notificacoes:ativas`); desligar no nativo apaga o token. Firebase e o
@@ -275,10 +326,13 @@ o desenho do vidro e da pílula: [interface.md](interface.md).
 
 [`lib/memoria.ts`](../lib/memoria.ts) lê e edita a linha do aluno em `memorias`
 (`ativa`, `fatos`). O backend grava os fatos (hoje só `observacoes`, lista de
-frases; as outras chaves são legado). O app lê, liga e desliga (`upsert` só de
-`user_id, ativa`), esquece um fato (lê, remove e regrava o objeto inteiro) ou
-tudo (`{}`). O cartão em Configurações some se a tabela não existe ou a leitura
-falha. Como o app e o backend gravam `fatos`, quem gravar por último vence.
+frases; as outras chaves são legado). O app **lê direto** a tabela e **escreve
+só por RPC**, atômicas no servidor: `memoria_ativar(p_ativa)`
+(`definirMemoriaAtiva`), `memoria_esquecer(textos)` (`removerFatos`, por texto,
+nunca por posição: um fato que o backend gravou depois de a tela abrir
+sobrevive) e `memoria_limpar()` (`limparMemoria`). As RPCs devolvem os fatos
+novos; falha devolve `null`. O cartão em Configurações
+some se a tabela não existe ou a leitura falha.
 
 ## Patrocínio
 
@@ -321,7 +375,7 @@ Como cadastrar entidades: [fluxos.md](fluxos.md#publicar-calendários-de-uma-ent
   estiver em `connect-src`.
 - `/api` é sempre relativo; em desenvolvimento o Metro o encaminha ao backend
   ([`scripts/dev-proxy.cjs`](../scripts/dev-proxy.cjs), repassa só
-  `authorization`, `content-type`, `content-length`, `accept`, `x-admin-key`).
+  `authorization`, `content-type`, `content-length`, `accept`).
 - O código do painel admin vai no bundle web para todos; a barreira é o
   backend.
 - Recuperação de senha termina sempre no site (o link traz os tokens no
@@ -334,9 +388,5 @@ Como cadastrar entidades: [fluxos.md](fluxos.md#publicar-calendários-de-uma-ent
 ## Limitações conhecidas
 
 - Sem reconexão automática do stream; a retomada acontece ao reabrir a conversa.
-- O cache offline não é apagado ao sair da conta (as chaves são por usuário).
-- Um 401 do backend não encerra a sessão do Supabase.
-- O cache de widgets não expira e guarda 404 até reiniciar o app.
-- `retryAfter` do 429 é lido, mas nenhuma tela mostra o tempo de espera.
-- O app não chama `startAutoRefresh`/`stopAutoRefresh` do Supabase; a renovação
-  do token ocorre quando `getSession()` é chamado com o token vencido.
+- O cache de widgets é por sessão do app (5 min por referência, 64 entradas);
+  não há cache em disco.

@@ -1,17 +1,12 @@
 /**
- * The ```uspapo-avaliacao``` widget's data: a professor's grades on USP Avalia (GET /api/avaliacao),
+ * The ```uspapo-avaliacao``` widget's data: a professor's grades on USP Avalia (GET /api/widget/avaliacao),
  * a site run by students, not an official source. Each graded course comes with its five quesitos
  * (0 to 10, mean and spread); Dificuldade measures how demanding the course is, not a flaw.
  */
-import { buscarDadosDoWidget } from './widgets';
 
 export type Quesito = { nome: string; media: number; desvio: number | null; votos: number };
 export type DisciplinaAvaliada = { ficha: number; nome: string; nota: number; votos: number | null; comentarios: number; quesitos: Quesito[] };
 export type DadosDaAvaliacao = { id: number; nome: string; unidade: string; disciplinas: DisciplinaAvaliada[]; sem_avaliacao: number; fonte: string };
-
-export function buscarAvaliacao(campos: Record<string, string>): Promise<DadosDaAvaliacao | null> {
-  return buscarDadosDoWidget<DadosDaAvaliacao>('/api/avaliacao', `professor=${encodeURIComponent(campos.professor ?? '')}`);
-}
 
 export const DIFICULDADE = 'Dificuldade';
 

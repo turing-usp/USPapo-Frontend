@@ -2,14 +2,15 @@
  * Small opaque-glass menus anchored to what opened them: the kebab button of a conversation in the
  * drawer, or a finger's long press (a conversation, a message). They pop out of that point.
  */
-import React, { useEffect, useRef, useState } from 'react';
-import { BackHandler, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Reanimated from 'react-native-reanimated';
 
 import Glass from './Glass';
 import { Icone, type NomeIcone } from './icons';
 import { useSurgimento } from './Movimento';
-import { ItemDeMenu, tintaDoToque } from './ui';
+import { ItemDeMenu, LinhaTocavel } from './ui';
+import { useFecharComVoltar } from '../lib/voltar';
 import { useTheme } from '../theme';
 
 const LARGURA = 220;
@@ -28,16 +29,16 @@ export const ancoraDoToque = (x: number, y: number): Ancora => ({ direita: x + L
 export function BotaoAcoes({ rotulo, aoAbrir, aoSobrevoar, aberto = false }: {
   rotulo: string; aoAbrir: (ancora: Ancora) => void; aoSobrevoar?: (sobre: boolean) => void; aberto?: boolean;
 }) {
-  const { colors, radius } = useTheme();
+  const { colors } = useTheme();
   const botao = useRef<View>(null);
   return (
-    <Pressable ref={botao} accessibilityRole="button" accessibilityLabel={rotulo} aria-expanded={aberto} hitSlop={6}
+    <LinhaTocavel ref={botao} accessibilityLabel={rotulo} aria-expanded={aberto} hitSlop={6}
       {...(Platform.OS === 'web' ? { dataSet: { 'acoes-conversa': '', aberto: String(aberto) } } : {})}
       onPress={() => botao.current?.measureInWindow((x, y, w, h) => aoAbrir({ direita: x + w, topo: y, base: y + h }))}
       onHoverIn={() => aoSobrevoar?.(true)} onHoverOut={() => aoSobrevoar?.(false)}
-      style={(estado) => ({ padding: 6, borderRadius: radius.md, backgroundColor: tintaDoToque(estado, colors.foreground) })}>
+      style={{ padding: 6 }}>
       <Icone nome="kebab" cor={colors.mutedForeground} tamanho={18} />
-    </Pressable>
+    </LinhaTocavel>
   );
 }
 
@@ -53,20 +54,7 @@ export function MenuAncorado({ aberto, aoFechar }: { aberto: MenuAberto | null; 
   const visivel = !!aberto;
   const { montado, movimento, conteudo } = useSurgimento(visivel, { de: 0.8 });
 
-  // Back (Android) and Escape (web) close it, as they closed the Modal.
-  useEffect(() => {
-    if (!visivel) return;
-    if (Platform.OS === 'web') {
-      const tecla = (e: KeyboardEvent) => e.key === 'Escape' && aoFechar();
-      window.addEventListener('keydown', tecla);
-      return () => window.removeEventListener('keydown', tecla);
-    }
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      aoFechar();
-      return true;
-    });
-    return () => sub.remove();
-  }, [visivel, aoFechar]);
+  useFecharComVoltar(visivel, aoFechar);
 
   const menu = aberto ?? ultimo;
   if (!menu || !montado) return null;

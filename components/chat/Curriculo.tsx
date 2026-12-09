@@ -15,10 +15,11 @@ import React, { memo, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { Carregando, Moldura, useDadosDoWidget } from './Moldura';
+import { WidgetDeDados, useDadosDoWidget } from './WidgetDeDados';
+import type { PropsDoWidget } from './widgets';
 import { BotaoDeIcone, Texto, type EstadoDoToque } from '../ui';
 import {
-  ROTULO, ROTULO_DO_TIPO, buscarCurriculo, buscarRequisitos, creditosDe, curva, montarCurriculo, ponta, relacoes,
+  ROTULO, ROTULO_DO_TIPO, creditosDe, curva, montarCurriculo, ponta, relacoes,
   type Cartao, type DadosDoCurriculo, type Requisito,
 } from '../../lib/curriculo';
 import { alfa, useTheme } from '../../theme';
@@ -150,36 +151,28 @@ function Conteudo({ dados, arestas, estadoRequisitos, largura, selecionada, aoSe
   );
 }
 
-/** `pronto`: the block is complete. A course JupiterWeb no longer has leaves no trace. */
-export const Curriculo = memo(function Curriculo({ campos, pronto }: { campos: Record<string, string>; pronto: boolean }) {
-  const { layout, spacing } = useTheme();
-  const estado = useDadosDoWidget(buscarCurriculo, campos, pronto);
-  const requisitos = useDadosDoWidget(buscarRequisitos, campos, pronto && estado.tipo === 'pronto');
-  const [largura, setLargura] = useState(0);
-  const [selecionada, setSelecionada] = useState<string | null>(null);
-  if (estado.tipo === 'sumiu') return null;
-  const dados = estado.tipo === 'pronto' ? estado.dados : null;
+/** The grid with its requirements, which come a moment after it (and may be none). */
+function ComRequisitos({ campos, dados, largura, selecionada, aoSelecionar }: {
+  campos: Record<string, string>; dados: DadosDoCurriculo; largura: number; selecionada: string | null; aoSelecionar: (sigla: string | null) => void;
+}) {
+  const requisitos = useDadosDoWidget<Requisito[]>('requisitos', campos, true);
   const arestas = requisitos.tipo === 'pronto' ? requisitos.dados : [];
-  const estadoRequisitos: EstadoDosRequisitos = requisitos.tipo === 'pronto' || requisitos.tipo === 'sumiu' ? 'pronto'
+  const estado: EstadoDosRequisitos = requisitos.tipo === 'pronto' || requisitos.tipo === 'sumiu' ? 'pronto'
     : requisitos.tipo === 'falhou' ? 'falhou' : 'carregando';
+  return <Conteudo dados={dados} arestas={arestas} estadoRequisitos={estado} largura={largura} selecionada={selecionada} aoSelecionar={aoSelecionar} />;
+}
+
+/** A course JupiterWeb no longer has leaves no trace. */
+export const Curriculo = memo(function Curriculo({ campos, pronto }: PropsDoWidget) {
+  const { layout } = useTheme();
+  const [selecionada, setSelecionada] = useState<string | null>(null);
   return (
-    <Moldura titulo="Grade curricular" detalhe={dados ? `${dados.semestres.length} semestres` : undefined}
-      fonte={`JupiterWeb${dados?.desde ? ` · currículo desde ${dados.desde}` : ''}`}
-      arquivo={`uspapo-curriculo-${campos.curso ?? ''}`} pronto={!!dados && largura > 0}
-      ampliado={(l) => (dados ? (
-        <Conteudo dados={dados} arestas={arestas} estadoRequisitos={estadoRequisitos} largura={Math.min(l, layout.containerMaxWidth)}
-          selecionada={selecionada} aoSelecionar={setSelecionada} />
-      ) : null)}>
-      <View onLayout={(e) => setLargura(Math.floor(e.nativeEvent.layout.width))} style={{ minHeight: dados ? undefined : 160, paddingTop: spacing.xs }}>
-        {dados && largura ? (
-          <Conteudo dados={dados} arestas={arestas} estadoRequisitos={estadoRequisitos} largura={largura}
-            selecionada={selecionada} aoSelecionar={setSelecionada} />
-        ) : estado.tipo === 'falhou' ? (
-          <View style={{ flex: 1, minHeight: 160, alignItems: 'center', justifyContent: 'center' }}>
-            <Texto v="legenda">Não consegui consultar o JupiterWeb agora.</Texto>
-          </View>
-        ) : <Carregando altura={160} />}
-      </View>
-    </Moldura>
+    <WidgetDeDados<DadosDoCurriculo> tipo="curriculo" campos={campos} pronto={pronto} falha="Não consegui consultar o JupiterWeb agora."
+      altura={160} larguraAmpliada={layout.containerMaxWidth}
+      quadro={(dados) => ({
+        titulo: 'Grade curricular', detalhe: dados ? `${dados.semestres.length} semestres` : undefined,
+        fonte: `JupiterWeb${dados?.desde ? ` · currículo desde ${dados.desde}` : ''}`, arquivo: `uspapo-curriculo-${campos.curso ?? ''}`,
+      })}
+      desenhar={(dados, largura) => <ComRequisitos campos={campos} dados={dados} largura={largura} selecionada={selecionada} aoSelecionar={setSelecionada} />} />
   );
 });

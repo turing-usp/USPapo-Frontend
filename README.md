@@ -16,13 +16,13 @@ app/                 rotas (expo-router)
   (auth)/            login, cadastro, redefinir senha, auth/callback
   (main)/            início, chat/[id], configurações, patrocínio
   (admin)/           painel de métricas (só web; o backend confere o papel)
-components/          interface (ui, Glass, Movimento, Chrome, Composer, chat/ e widgets)
-lib/                 dados e regras: api (SSE), chat, auth, conversations, cache,
+components/          interface (ui/, Glass, Movimento, Chrome, Composer, chat/ e widgets)
+lib/                 dados e regras: api (SSE), chat (barril: useChat, redutor, pendentes), auth (barril), conversations, cache,
                      widgets e seus dados, notificações, comunicados, memória, patrocínio
 theme/               paleta do manual, papéis de cor por tema, fontes
 assets/              fontes, imagens do app, base do mapa do campus (campus.json)
 public/              favicon, ícones e manifest do site
-scripts/             KaTeX (postinstall), cabeçalho do HTML web, proxy de dev, update.sh, mapa do campus
+scripts/             KaTeX (postinstall: public/katex e lib/katex-css.generated.ts), cabeçalho do HTML web, proxy de dev, update.sh, mapa do campus
 tests/               jest (lib, hooks e proxy de dev)
 docs/                documentação
 ```
@@ -36,7 +36,7 @@ Pré-requisitos: Node 22 e o backend rodando (veja o README do backend, que
 também sobe o Supabase local e cria as contas de teste).
 
 ```bash
-npm ci
+npm ci                 # postinstall gera public/katex e lib/katex-css.generated.ts (preciso para typecheck e jest)
 cp .env.example .env    # para dev local: Supabase local + EXPO_PUBLIC_BACKEND_URL=http://127.0.0.1:8000
 npm run web             # http://localhost:8081
 npm run android         # compila e instala num emulador/aparelho (precisa do Android SDK)
@@ -65,7 +65,9 @@ O CI (`.github/workflows/testes.yml`) roda as três em todo push e PR.
 
 Mudanças só de JavaScript chegam aos apps por atualização OTA, sem
 reinstalar. Mudanças nativas (dependência nativa, plugin, ícone, campos
-nativos do `app.json`) mudam o *fingerprint* e exigem um binário novo.
+nativos do `app.json`) mudam o *fingerprint* e exigem um binário novo. Se o
+app passa a depender de rota ou campo novo do backend, publique o backend
+**antes** do OTA ([docs/fluxos.md](docs/fluxos.md#atualizações-ota-expo-updates)).
 
 Fluxo de branches: pessoal → `dev` → `homolog` → `main`. Commits em inglês,
 no padrão *conventional commits*.

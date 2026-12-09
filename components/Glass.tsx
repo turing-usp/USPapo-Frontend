@@ -28,8 +28,7 @@ import { PixelRatio, Platform, StyleSheet, View, type StyleProp, type ViewStyle 
 import Reanimated from 'react-native-reanimated';
 
 import { Backdrop } from './Cena';
-import { Pressionavel, useEstiloDoMovimento, type Movimento } from './Movimento';
-import type { EstadoDoToque } from './ui';
+import { Pressionavel, useEstiloDoMovimento, type EstadoDoToque, type Movimento } from './Movimento';
 import { alfa, useTheme, type GlassVariant } from '../theme';
 
 const Alvo = createContext<RefObject<View | null> | null>(null);

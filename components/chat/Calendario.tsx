@@ -14,17 +14,20 @@
  * alert mark (the palette has no red). The legend names each group, and says when it is sponsored.
  * Static Views, cheap in a scrolling chat; the frame (Moldura) expands it and saves it as an image.
  */
-import React, { memo, useEffect, useMemo, useState } from 'react';
-import { Animated, Easing, Linking, View } from 'react-native';
+import React, { memo, useMemo } from 'react';
+import { View } from 'react-native';
 
-import { Carregando, Moldura, useDadosDoWidget } from './Moldura';
+import { WidgetDeDados } from './WidgetDeDados';
+import type { PropsDoWidget } from './widgets';
 import { Icone } from '../icons';
 import { Erro, Texto } from '../ui';
 import {
-  buscarCalendario, camposDoCalendario, descreverSemana, hojeIso, horarioDe, montarAgenda, montarMes, montarSemana,
+  descreverSemana, hojeIso, horarioDe, montarAgenda, montarMes, montarSemana,
   nomeDaColuna, tituloDoCalendario, tituloDoDia, visaoDe, type DadosDoCalendario, type Semana,
 } from '../../lib/calendario';
 import { duracao, hora, rotuloDasTurmas } from '../../lib/grade';
+import { abrirLink, urlWeb } from '../../lib/links';
+import { camposDaConsulta } from '../../lib/widgets';
 import { alfa, paleta, useTheme } from '../../theme';
 
 /**
@@ -220,6 +223,7 @@ function ListaDaAgenda({ dados, largura }: { dados: DadosDoCalendario; largura: 
           <Texto style={{ fontFamily: fonts.title, ...typography.sm, color: data === hoje ? colors.accent : colors.foreground }}>{tituloDoDia(data)}</Texto>
           {itens.map((item) => {
             const { borda } = tinta(cor(item.grupo));
+            const endereco = item.url ? urlWeb(item.url) : null;
             const lugar = [item.local, item.tipo === 'evento' ? item.detalhe : null].filter(Boolean).join(' · ');
             return (
               <View key={`${item.id}${item.inicio}`} style={{ flexDirection: 'row', gap: spacing.sm }}>
@@ -228,10 +232,8 @@ function ListaDaAgenda({ dados, largura }: { dados: DadosDoCalendario; largura: 
                   <Texto v="detalhe" style={{ color: colors.foreground }}>{horarioDe(item)}</Texto>
                   <Texto style={{ ...typography.sm }}>{item.tipo === 'aula' ? `${item.rotulo} ${item.titulo}` : item.titulo}</Texto>
                   {lugar ? <Texto v="legenda">{lugar}</Texto> : null}
-                  {item.url ? (
-                    <Texto v="link" accessibilityRole="link" onPress={() => void Linking.openURL(item.url as string)}>
-                      {new URL(item.url).hostname}
-                    </Texto>
+                  {endereco ? (
+                    <Texto v="link" accessibilityRole="link" onPress={() => abrirLink(endereco.href)}>{endereco.hostname}</Texto>
                   ) : null}
                 </View>
               </View>
@@ -297,42 +299,35 @@ function detalheDe(dados: DadosDoCalendario, semana: Semana | null): string | un
   return [aulas, quantos ? `${quantos} evento${quantos > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ') || undefined;
 }
 
-/**
- * `tipo`: 'calendario', or 'grade' for the older timetable fences. `pronto`: the block is complete.
- * A reference whose items no longer exist leaves no trace; until they arrive the box holds a
- * placeholder height.
- */
-export const Calendario = memo(function Calendario({ tipo, campos, pronto }: { tipo: string; campos: Record<string, string>; pronto: boolean }) {
-  const { layout, spacing } = useTheme();
-  const consulta = useMemo(() => camposDoCalendario(tipo, campos), [tipo, campos]);
-  const estado = useDadosDoWidget(buscarCalendario, consulta, pronto);
-  const dados = estado.tipo === 'pronto' ? estado.dados : null;
-  const semana = useMemo(() => (dados && dados.visao === 'semana' ? montarSemana(dados) : null), [dados]);
-  const [largura, setLargura] = useState(0);
-  const [entrada] = useState(() => new Animated.Value(0));
-  const vazio = !!dados && (semana ? !semana.altura && !semana.diaInteiro.length : !dados.itens.length);
-  const desenhado = !!dados && !vazio && largura > 0;
-  useEffect(() => {
-    if (desenhado) Animated.timing(entrada, { toValue: 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [desenhado, entrada]);
-  if (estado.tipo === 'sumiu' || vazio) return null;
+const semanas = new WeakMap<DadosDoCalendario, Semana | null>();
+/** The week layout of the data (null for a month or an agenda), computed once per data. */
+function semanaDe(dados: DadosDoCalendario): Semana | null {
+  if (!semanas.has(dados)) semanas.set(dados, dados.visao === 'semana' ? montarSemana(dados) : null);
+  return semanas.get(dados) ?? null;
+}
 
-  const titulo = dados ? tituloDoCalendario(dados) : visaoDe(consulta) === 'mes' ? 'Mês' : visaoDe(consulta) === 'agenda' ? 'Agenda' : 'Semana';
+/**
+ * `tipo`: 'calendario', or 'grade' for the older timetable fences. A reference whose items no
+ * longer exist leaves no trace; until they arrive the box holds a placeholder height.
+ */
+export const Calendario = memo(function Calendario({ tipo, campos, pronto }: PropsDoWidget) {
+  const { layout } = useTheme();
+  const visao = visaoDe(camposDaConsulta(tipo, campos));
   return (
-    <Moldura titulo={titulo} detalhe={dados ? detalheDe(dados, semana) : undefined} fonte={dados?.fontes.join(' · ')}
-      arquivo={`uspapo-${dados?.de ? `${dados.visao}-${dados.de}` : 'grade'}`} pronto={desenhado}
+    <WidgetDeDados<DadosDoCalendario> tipo={tipo} campos={campos} pronto={pronto} falha="Não consegui carregar o calendário agora."
+      altura={160}
       // Full screen it keeps the chat's width (time runs at a fixed scale: wider would only stretch
       // the blocks); the viewer scales it up evenly.
-      ampliado={(l) => (dados ? <Conteudo dados={dados} semana={semana} largura={Math.min(l, layout.chatMaxWidth)} /> : null)}>
-      <View onLayout={(e) => setLargura(Math.floor(e.nativeEvent.layout.width))} style={{ minHeight: desenhado ? undefined : 160 }}>
-        {desenhado && dados ? (
-          <Animated.View style={{ opacity: entrada, paddingTop: spacing.xs }}><Conteudo dados={dados} semana={semana} largura={largura} /></Animated.View>
-        ) : estado.tipo === 'falhou' ? (
-          <View style={{ flex: 1, minHeight: 160, alignItems: 'center', justifyContent: 'center' }}>
-            <Texto v="legenda">Não consegui carregar o calendário agora.</Texto>
-          </View>
-        ) : <Carregando altura={160} />}
-      </View>
-    </Moldura>
+      larguraAmpliada={layout.chatMaxWidth}
+      vazio={(dados) => {
+        const semana = semanaDe(dados);
+        return semana ? !semana.altura && !semana.diaInteiro.length : !dados.itens.length;
+      }}
+      quadro={(dados) => ({
+        titulo: dados ? tituloDoCalendario(dados) : visao === 'mes' ? 'Mês' : visao === 'agenda' ? 'Agenda' : 'Semana',
+        detalhe: dados ? detalheDe(dados, semanaDe(dados)) : undefined, fonte: dados?.fontes.join(' · '),
+        arquivo: `uspapo-${dados?.de ? `${dados.visao}-${dados.de}` : 'grade'}`,
+      })}
+      desenhar={(dados, largura) => <Conteudo dados={dados} semana={semanaDe(dados)} largura={largura} />} />
   );
 });

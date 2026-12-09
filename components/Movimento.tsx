@@ -15,12 +15,18 @@ import Reanimated, {
 } from 'react-native-reanimated';
 
 /** The pop: ~0.35 s, its top a quarter of the travel past the end (0.85 -> 1.04 -> 1). */
-export const MOLA = { damping: 14, stiffness: 420, mass: 0.7 } as const;
+const MOLA = { damping: 14, stiffness: 420, mass: 0.7 } as const;
 /** Back from a press: livelier, ~1% past full size. */
 const SOLTURA = { damping: 12, stiffness: 520, mass: 0.6 } as const;
 const APERTO = { duration: 90, easing: Easing.out(Easing.quad) };
 const SAIDA = { duration: 120, easing: Easing.in(Easing.quad) };
 const FADE = { duration: 140, easing: Easing.out(Easing.quad) };
+
+/**
+ * A pressable's state. On the web, react-native-web adds `hovered` (the mouse is over it); Android
+ * and iOS report only `pressed`.
+ */
+export type EstadoDoToque = { pressed: boolean; hovered?: boolean };
 
 /** What moves a pane: a Glass applies it to the pane itself (on the web a wrapper's fade would cut its blur off). */
 export type Movimento = { opacidade?: SharedValue<number>; escala?: SharedValue<number>; y?: SharedValue<number> };
@@ -101,6 +107,23 @@ export function Surgir({ children, animar = true, de = 0.85, atraso, origem, des
     return { opacity: opacidade.value, transform: [{ translateY: (1 - p) * deslocamento }, { scale: escala.value }] };
   }, [de, deslocamento]);
   return <Reanimated.View style={[style, origem ? { transformOrigin: origem } : null, estilo]}>{children}</Reanimated.View>;
+}
+
+const ENTRADA = { easing: Easing.out(Easing.cubic) };
+
+/**
+ * A fade-in (and a small rise from below) once, when it mounts: the one entrance for what arrives
+ * in the chat (an answer's blocks, its footer, a widget). `animar` false shows it as is.
+ */
+export function Entrada({ children, animar = true, duracao = 280, subida = 0, style }: {
+  children: ReactNode; animar?: boolean; duracao?: number; subida?: number; style?: StyleProp<ViewStyle>;
+}) {
+  const progresso = useSharedValue(animar ? 0 : 1);
+  useEffect(() => {
+    if (animar) progresso.set(withTiming(1, { ...ENTRADA, duration: duracao }));
+  }, [animar, duracao, progresso]);
+  const estilo = useAnimatedStyle(() => ({ opacity: progresso.get(), transform: [{ translateY: (1 - progresso.get()) * subida }] }));
+  return <Reanimated.View style={[style, estilo]}>{children}</Reanimated.View>;
 }
 
 const PressavelAnimado = Reanimated.createAnimatedComponent(Pressable);

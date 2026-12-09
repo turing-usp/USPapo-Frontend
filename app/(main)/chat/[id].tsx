@@ -1,16 +1,9 @@
 /**
  * A conversation: the thinking mark, streamed answers, sources, Copiar/Compartilhar and feedback, and
- * the composer floating over the list.
- *
- * Scrolling: each turn (a question and all that follows it) is a group, and the last one is at least
- * as tall as the room between the chrome and the composer, so the end of the list is the last
- * question at the top of the screen with room below it. A question just sent scrolls up there and
- * its answer is written into that room: nothing moves while it fits, and a longer one goes on under
- * the composer. The list follows the end only while a conversation opens and once the user has
- * scrolled down to it (or tapped the arrow that shows while there is more below).
+ * the composer floating over the list (its scrolling is lib/useScrollDoChat).
  */
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import React, { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -27,19 +20,9 @@ import { Coluna, Estado, Texto } from '../../../components/ui';
 import { chatTemporario, useChat, type Linha } from '../../../lib/chat';
 import { useAlturaDoTeclado } from '../../../lib/device';
 import { feedbacksDaConversa, type Feedback as Salvo } from '../../../lib/feedback';
+import { useScrollDoChat } from '../../../lib/useScrollDoChat';
 import { focarConversa } from '../../../lib/notificacoes';
 import { useTheme } from '../../../theme';
-
-/** Closer to the end than this, the list is at its end (it follows it from there). */
-const PERTO = 80;
-/** Further from the end than this, the arrow to the end shows. */
-const LONGE = 240;
-/** Our own animated scroll is over by then: until then its scroll events are not the user's. */
-const ROLAGEM_MS = 700;
-/** For this long after a send, the last turn's next layout scrolls its question up (the same turn: a retry)... */
-const MESMO_TURNO_MS = 600;
-/** ...and a new turn's first layout, for this long. */
-const FIXAR_MS = 4000;
 
 /** The arrow to the end: glass that pops in over the composer while there is more below. */
 function IrAoFim({ visivel, base, aoTocar }: { visivel: boolean; base: number; aoTocar: () => void }) {
@@ -84,55 +67,17 @@ function Conversa({ id }: { id: string }) {
   const { layout, spacing } = useTheme();
   const insets = useSafeAreaInsets();
   const teclado = useAlturaDoTeclado();
-  const lista = useRef<ScrollView>(null);
-  // `seguindo`: the list keeps to its end. `auto`: our own animated scroll is under way. `fixar`: a
-  // question was just sent (`antes`: the key of the turn that was last then), until its turn scrolls up.
-  const rolagem = useRef({
-    seguindo: true, y: 0, conteudo: 0, janela: 0, auto: false, fixar: null as { antes: string; mesmo: boolean } | null,
-  });
-  const relogios = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(() => () => relogios.current.forEach(clearTimeout), []);
-  const depois = (ms: number, fazer: () => void) => {
-    relogios.current.push(setTimeout(fazer, ms));
-  };
-  const [janela, setJanela] = useState(0);
-  const [longe, setLonge] = useState(false);
-  /**
-   * How far the end is; the arrow shows when it is far. Not while the list moves by itself: a
-   * question going up to the top (its turn first grows the room below) or the arrow's own scroll.
-   */
-  const medirDistancia = () => {
-    const r = rolagem.current;
-    const distancia = r.conteudo - r.y - r.janela;
-    setLonge(r.janela > 0 && !r.auto && !r.fixar && distancia > LONGE);
-    return distancia;
-  };
-  /** Our own animated scroll: its scroll events do not change whether the list follows the end. */
-  const rolarSozinho = (rolar: () => void) => {
-    rolagem.current.auto = true;
-    depois(ROLAGEM_MS, () => {
-      rolagem.current.auto = false;
-      medirDistancia();
-    });
-    rolar();
-  };
   const [texto, setTexto] = useState('');
   const [alturaComposer, setAlturaComposer] = useState(120);
   const [feedbacks, setFeedbacks] = useState<Record<number, Salvo>>({});
   const topo = insets.top + ALTURA_CHROME + spacing.xl + (chatTemporario(String(id)) ? 32 : 0);
   const fundo = alturaComposer + spacing.lg;
-
-  // Now and again next frame: the new size reaches JS before the native content grows, so the first
-  // scroll can stop short (streamed text, tool tags) and only the second one lands on the real end.
-  const irAoFim = () => {
-    lista.current?.scrollToEnd({ animated: false });
-    requestAnimationFrame(() => lista.current?.scrollToEnd({ animated: false }));
-  };
+  const rolagem = useScrollDoChat(topo);
+  const { janela, longe } = rolagem;
 
   const chat = useChat(String(id), {
     aoSessaoExpirada: () => router.replace('/login'),
-    // The end of the answer is on screen (no "finished" buzz then).
-    pertoDoFim: () => rolagem.current.conteudo - rolagem.current.y - rolagem.current.janela < PERTO,
+    pertoDoFim: rolagem.pertoDoFim,
   });
   const respondendo = chat.status === 'respondendo';
   // The live turn: its progress line stands in for the answer until the mark has become its cursor.
@@ -144,9 +89,10 @@ function Conversa({ id }: { id: string }) {
   if (pensando && cursor === vivo) setCursor(null); // a new attempt at the same turn collapses again
   // The question asked on the home is live from the start: it stays at the top like one sent here.
   const [veioDoInicio] = useState(respondendo);
+  const { deixarDeSeguir } = rolagem;
   useEffect(() => {
-    if (veioDoInicio) rolagem.current.seguindo = false;
-  }, [veioDoInicio]);
+    if (veioDoInicio) deixarDeSeguir();
+  }, [veioDoInicio, deixarDeSeguir]);
 
   useEffect(() => {
     if (!chat.temporario && chat.userId && chat.status === 'idle') void feedbacksDaConversa(chat.userId, String(id)).then(setFeedbacks);
@@ -200,34 +146,9 @@ function Conversa({ id }: { id: string }) {
 
   function enviar() {
     if (!texto.trim()) return;
-    const r = rolagem.current;
-    const fixar = { antes: turnos[turnos.length - 1]?.chave ?? '', mesmo: true };
-    r.seguindo = false;
-    r.fixar = fixar;
-    setLonge(false);
-    depois(MESMO_TURNO_MS, () => {
-      fixar.mesmo = false;
-    });
-    depois(FIXAR_MS, () => {
-      if (rolagem.current.fixar !== fixar) return;
-      rolagem.current.fixar = null;
-      medirDistancia();
-    });
+    rolagem.aoEnviar(turnos[turnos.length - 1]?.chave ?? '');
     chat.send(texto);
     setTexto('');
-  }
-
-  /** The last turn laid out: a question just sent scrolls up under the chrome (that is the end now). */
-  function aoMedirTurno(chave: string, y: number) {
-    const r = rolagem.current;
-    if (!r.fixar || (chave === r.fixar.antes && !r.fixar.mesmo)) return;
-    r.fixar = null;
-    rolarSozinho(() => requestAnimationFrame(() => lista.current?.scrollTo({ y: Math.max(0, y - topo), animated: true })));
-  }
-
-  function aoTocarFim() {
-    rolagem.current.seguindo = true;
-    rolarSozinho(() => lista.current?.scrollToEnd({ animated: true }));
   }
 
   if (chat.carregou && !chat.linhas.length && chat.status === 'idle') {
@@ -250,32 +171,9 @@ function Conversa({ id }: { id: string }) {
           // A ScrollView, not a FlatList: a conversation is short, and scrollToEnd must reach the real end
           // (a virtualized list estimates the unmeasured rows and stops short).
           <ScrollView
-            ref={lista}
+            {...rolagem.propsDaLista}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
-            scrollEventThrottle={32}
-            onLayout={(e) => {
-              rolagem.current.janela = e.nativeEvent.layout.height;
-              setJanela(e.nativeEvent.layout.height);
-            }}
-            onScrollBeginDrag={() => {
-              rolagem.current.auto = false;
-            }}
-            onScroll={({ nativeEvent: n }) => {
-              const r = rolagem.current;
-              const perto = n.contentSize.height - n.contentOffset.y - n.layoutMeasurement.height < PERTO;
-              // Follow the end again once the user is back at it; stop when they scroll up.
-              if (!r.auto) r.seguindo = perto || (r.seguindo && n.contentOffset.y >= r.y - 1);
-              r.y = n.contentOffset.y;
-              r.conteudo = n.contentSize.height;
-              r.janela = n.layoutMeasurement.height;
-              medirDistancia();
-            }}
-            onContentSizeChange={(_w, h) => {
-              rolagem.current.conteudo = h;
-              if (rolagem.current.seguindo) irAoFim();
-              medirDistancia();
-            }}
             contentContainerStyle={{
               alignSelf: 'center', width: '100%', maxWidth: layout.chatMaxWidth, gap: spacing.lg,
               paddingHorizontal: spacing.lg, paddingTop: topo, paddingBottom: fundo,
@@ -285,7 +183,7 @@ function Conversa({ id }: { id: string }) {
               const ultimo = i === turnos.length - 1;
               return (
                 <View key={turno.chave} style={{ gap: spacing.lg, minHeight: ultimo ? minimoDoUltimo : undefined }}
-                  onLayout={ultimo ? (e) => aoMedirTurno(turno.chave, e.nativeEvent.layout.y) : undefined}>
+                  onLayout={ultimo ? (e) => rolagem.aoMedirTurno(turno.chave, e.nativeEvent.layout.y) : undefined}>
                   {turno.itens}
                 </View>
               );
@@ -297,7 +195,7 @@ function Conversa({ id }: { id: string }) {
           // and stay reachable around it.
           <>
             {chat.temporario ? <PilulaTemporaria /> : null}
-            <IrAoFim visivel={longe} base={alturaComposer + spacing.sm} aoTocar={aoTocarFim} />
+            <IrAoFim visivel={longe} base={alturaComposer + spacing.sm} aoTocar={rolagem.aoTocarFim} />
             <View onLayout={(e) => setAlturaComposer(e.nativeEvent.layout.height)} pointerEvents="box-none"
               style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: spacing.sm,
                 paddingBottom: insets.bottom + (teclado ? teclado + spacing.sm : spacing.md) }}>

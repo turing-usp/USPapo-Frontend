@@ -1,13 +1,11 @@
 /**
  * The ```uspapo-curriculo``` widget's data and layout: a course's required disciplines by ideal
- * semester (GET /api/curriculo) and the requirements JupiterWeb lists for that very course
- * (GET /api/curriculo/requisitos, slower: it may come a moment later). Each semester is a row: its
+ * semester (GET /api/widget/curriculo) and the requirements JupiterWeb lists for that very course
+ * (GET /api/widget/requisitos, slower: it may come a moment later). Each semester is a row: its
  * number and credits on the left, its disciplines as cards wrapping to the right; with the room, a
  * card also shows the name. Tapping a card draws arrows from what it requires and to what it
  * unlocks. No React Native here, so the tests cover the layout.
  */
-import { buscarDadosDoWidget } from './widgets';
-
 export type DisciplinaDoCurriculo = { sigla: string; nome: string; aula: number; trabalho: number; anual: boolean };
 export type Semestre = { numero: number; creditos: number; disciplinas: DisciplinaDoCurriculo[] };
 export type DadosDoCurriculo = {
@@ -19,14 +17,6 @@ export type DadosDoCurriculo = {
 /** `de` is required by `para`; `alternativa`: one of an 'A ou B' group. */
 export type Requisito = { de: string; para: string; tipo: 'forte' | 'fraco' | 'conjunto'; alternativa: boolean };
 
-export function buscarCurriculo(campos: Record<string, string>): Promise<DadosDoCurriculo | null> {
-  return buscarDadosDoWidget<DadosDoCurriculo>('/api/curriculo', `curso=${encodeURIComponent(campos.curso ?? '')}`);
-}
-
-export function buscarRequisitos(campos: Record<string, string>): Promise<Requisito[] | null> {
-  return buscarDadosDoWidget<Requisito[]>('/api/curriculo/requisitos', `curso=${encodeURIComponent(campos.curso ?? '')}`);
-}
-
 export type Cartao = DisciplinaDoCurriculo & { semestre: number; x: number; y: number; largura: number; altura: number };
 export type LinhaDoSemestre = { numero: number; creditos: number; y: number; altura: number };
 export type LayoutDoCurriculo = { cartoes: Cartao[]; semestres: LinhaDoSemestre[]; largura: number; altura: number; comNomes: boolean };
@@ -34,7 +24,7 @@ export type LayoutDoCurriculo = { cartoes: Cartao[]; semestres: LinhaDoSemestre[
 /** The semester column, the gap between cards, and between semesters. */
 export const ROTULO = 44;
 export const VAO = 6;
-export const ENTRE_SEMESTRES = 14;
+const ENTRE_SEMESTRES = 14;
 /** From this card width on there is room for the name under the sigla. */
 const LARGURA_COM_NOME = 148;
 const MINIMA = 88;

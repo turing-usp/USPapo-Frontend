@@ -2,12 +2,13 @@ import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { AppState } from 'react-native';
 
-import { buscarOnibus, fonteDosOnibus, type DadosDoOnibus } from '../lib/onibus';
+import { fonteDosOnibus, type DadosDoOnibus } from '../lib/onibus';
 import { useOnibus } from '../lib/useOnibus';
+import { buscarWidget } from '../lib/widgets';
 
 jest.mock('../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../lib/auth', () => ({ sessaoAtual: async () => ({ token: 'test' }) }));
-jest.mock('../lib/onibus', () => ({ ...jest.requireActual('../lib/onibus'), buscarOnibus: jest.fn() }));
+jest.mock('../lib/widgets', () => ({ ...jest.requireActual('../lib/widgets'), buscarWidget: jest.fn() }));
 
 const NOW = Date.parse('2026-10-22T17:30:00-03:00');
 const CAMPOS = { linhas: '8084-10', paradas: '120010357' };
@@ -35,7 +36,7 @@ async function montar(children: React.ReactElement) {
 beforeEach(() => {
   jest.useFakeTimers();
   jest.setSystemTime(NOW);
-  jest.mocked(buscarOnibus).mockReset().mockResolvedValue(dados(true));
+  jest.mocked(buscarWidget).mockReset().mockResolvedValue(dados(true));
 });
 afterEach(async () => {
   await act(async () => { telas.splice(0).forEach((t) => t.unmount()); });
@@ -45,18 +46,18 @@ afterEach(async () => {
 
 test('duplicate cards use one request, the same snapshot and the same clock', async () => {
   await montar(<><Harness id="a" /><Harness id="b" /></>);
-  expect(buscarOnibus).toHaveBeenCalledTimes(1);
+  expect(buscarWidget).toHaveBeenCalledTimes(1);
   expect(estados.a.estado).toBe(estados.b.estado);
   await act(async () => { jest.advanceTimersByTime(15_000); });
   expect(estados.a.agora).toBe(NOW + 15_000);
   expect(estados.a.agora).toBe(estados.b.agora);
-  expect(buscarOnibus).toHaveBeenCalledTimes(1);
+  expect(buscarWidget).toHaveBeenCalledTimes(1);
 });
 
 test.each([[true, false], [false, true]])('refresh changes every copy from live=%s to live=%s', async (antes, depois) => {
-  jest.mocked(buscarOnibus).mockResolvedValueOnce(dados(antes));
+  jest.mocked(buscarWidget).mockResolvedValueOnce(dados(antes));
   await montar(<><Harness id="a" /><Harness id="b" /></>);
-  jest.mocked(buscarOnibus).mockResolvedValueOnce(dados(depois));
+  jest.mocked(buscarWidget).mockResolvedValueOnce(dados(depois));
   await act(async () => { await estados.a.atualizar(); });
   for (const id of ['a', 'b']) expect(estados[id].estado).toMatchObject({ tipo: 'pronto', buscando: false, dados: { ao_vivo: depois } });
   expect(estados.a.estado).toBe(estados.b.estado);
@@ -65,11 +66,11 @@ test.each([[true, false], [false, true]])('refresh changes every copy from live=
 test('overlapping refreshes share the pending request and publish its current condition', async () => {
   await montar(<><Harness id="a" /><Harness id="b" /></>);
   let resolver!: (v: DadosDoOnibus) => void;
-  jest.mocked(buscarOnibus).mockImplementationOnce(() => new Promise((r) => { resolver = r; }));
+  jest.mocked(buscarWidget).mockImplementationOnce(() => new Promise((r) => { resolver = r; }));
   let a!: Promise<void>, b!: Promise<void>;
   act(() => { a = estados.a.atualizar(); b = estados.b.atualizar(); });
   expect(a).toBe(b);
-  expect(buscarOnibus).toHaveBeenCalledTimes(2);
+  expect(buscarWidget).toHaveBeenCalledTimes(2);
   expect(estados.a.estado.buscando).toBe(true);
   await act(async () => { resolver(dados(false)); await a; });
   expect(estados.b.estado).toMatchObject({ tipo: 'pronto', buscando: false, dados: { ao_vivo: false } });
@@ -77,7 +78,7 @@ test('overlapping refreshes share the pending request and publish its current co
 
 test('a failed refresh removes the previously live snapshot from all cards; retry recovers', async () => {
   await montar(<><Harness id="a" /><Harness id="b" /></>);
-  jest.mocked(buscarOnibus).mockRejectedValueOnce(new Error('offline'));
+  jest.mocked(buscarWidget).mockRejectedValueOnce(new Error('offline'));
   await act(async () => { await estados.a.atualizar(); });
   expect(estados.a.estado).toEqual({ tipo: 'falhou', buscando: false });
   expect(estados.b.estado).toBe(estados.a.estado);
@@ -87,16 +88,16 @@ test('a failed refresh removes the previously live snapshot from all cards; retr
 
 test('an automatic refresh can also replace live data with the schedule', async () => {
   await montar(<Harness id="auto" />);
-  jest.mocked(buscarOnibus).mockResolvedValueOnce(dados(false));
+  jest.mocked(buscarWidget).mockResolvedValueOnce(dados(false));
   await act(async () => { await jest.advanceTimersByTimeAsync(30_000); });
   expect(estados.auto.estado).toMatchObject({ tipo: 'pronto', dados: { ao_vivo: false } });
-  expect(buscarOnibus).toHaveBeenCalledTimes(2);
+  expect(buscarWidget).toHaveBeenCalledTimes(2);
 });
 
 test('different stops remain separate queries and do not overwrite each other', async () => {
-  jest.mocked(buscarOnibus).mockResolvedValueOnce(dados(true)).mockResolvedValueOnce(dados(false));
+  jest.mocked(buscarWidget).mockResolvedValueOnce(dados(true)).mockResolvedValueOnce(dados(false));
   await montar(<><Harness id="bienio" /><Harness id="terminal" campos={{ ...CAMPOS, paradas: '1211391' }} /></>);
-  expect(buscarOnibus).toHaveBeenCalledTimes(2);
+  expect(buscarWidget).toHaveBeenCalledTimes(2);
   expect(estados.bienio.estado).toMatchObject({ tipo: 'pronto', dados: { ao_vivo: true } });
   expect(estados.terminal.estado).toMatchObject({ tipo: 'pronto', dados: { ao_vivo: false } });
 });
@@ -104,25 +105,27 @@ test('different stops remain separate queries and do not overwrite each other', 
 test('equivalent lists with spaces, duplicates or a different order share one query', async () => {
   await montar(<><Harness id="a" campos={{ linhas: '8084-10,8085-10', paradas: '120010357' }} />
     <Harness id="b" campos={{ linhas: ' 8085-10, 8084-10,8085-10 ', paradas: '120010357' }} /></>);
-  expect(buscarOnibus).toHaveBeenCalledTimes(1);
+  expect(buscarWidget).toHaveBeenCalledTimes(1);
   expect(estados.a.estado).toBe(estados.b.estado);
 });
 
 test('an unfinished widget does not fetch; completing it starts the query', async () => {
   const tela = await montar(<Harness id="stream" pronto={false} />);
-  expect(buscarOnibus).not.toHaveBeenCalled();
+  expect(buscarWidget).not.toHaveBeenCalled();
   await act(async () => { tela.update(<Harness id="stream" pronto />); });
-  expect(buscarOnibus).toHaveBeenCalledTimes(1);
+  expect(buscarWidget).toHaveBeenCalledTimes(1);
 });
 
 test('unmounting cancels its request, and a late result cannot overwrite a new mount', async () => {
   let resolver!: (v: DadosDoOnibus) => void;
-  jest.mocked(buscarOnibus).mockImplementationOnce(() => new Promise((r) => { resolver = r; }));
+  jest.mocked(buscarWidget).mockImplementationOnce(() => new Promise((r) => { resolver = r; }));
   const tela = await montar(<Harness id="old" />);
-  const signal = jest.mocked(buscarOnibus).mock.calls[0][1]!;
+  const [tipo, , opcoes] = jest.mocked(buscarWidget).mock.calls[0];
+  const signal = opcoes!.signal!;
+  expect([tipo, opcoes!.validadeMs]).toEqual(['onibus', 0]);
   await act(async () => { tela.unmount(); });
   expect(signal.aborted).toBe(true);
-  jest.mocked(buscarOnibus).mockResolvedValueOnce(dados(false));
+  jest.mocked(buscarWidget).mockResolvedValueOnce(dados(false));
   await montar(<Harness id="new" />);
   await act(async () => { resolver(dados(true)); });
   expect(estados.new.estado).toMatchObject({ tipo: 'pronto', dados: { ao_vivo: false } });
@@ -138,7 +141,7 @@ test('after the refresh window, old arrivals are paused rather than advertised a
 
 test('a missing reference clears all matching cards', async () => {
   await montar(<><Harness id="a" /><Harness id="b" /></>);
-  jest.mocked(buscarOnibus).mockResolvedValueOnce(null);
+  jest.mocked(buscarWidget).mockResolvedValueOnce(null);
   await act(async () => { await estados.a.atualizar(); });
   expect(estados.a.estado).toEqual({ tipo: 'sumiu', buscando: false });
   expect(estados.b.estado).toBe(estados.a.estado);
