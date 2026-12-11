@@ -32,7 +32,7 @@ function IrAoFim({ visivel, base, aoTocar }: { visivel: boolean; base: number; a
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: base, alignItems: 'center' }}>
       <Glass desfoque radius={radius.full} movimento={movimento} aperto={0.88} onPress={aoTocar} accessibilityLabel="Ir para o fim da conversa"
-        style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+        style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
         <Icone nome="descer" cor={colors.foreground} tamanho={20} traco={2} />
       </Glass>
     </View>

@@ -1,21 +1,23 @@
-/** Root: fonts, gestures, theme, and the session gate (no session outside (auth) -> /login). */
+/** Root: the opening screen, fonts, gestures, theme, and the session gate (no session outside (auth) -> /login). */
 import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Redirect, Stack, ThemeProvider as NavTheme, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Platform, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import Abertura, { SAIDA_DA_SPLASH_MS } from '../components/Abertura';
 import { Backdrop } from '../components/Cena';
-import { LogoUSPapo } from '../components/icons';
 import { Botao, Texto } from '../components/ui';
 import { aplicarLinkDeRecuperacao } from '../lib/auth';
 import { carregarHaptics } from '../lib/device';
 import { supabase } from '../lib/supabase';
 import { ThemeProvider, paleta, useTheme } from '../theme';
 
+// The native splash stays until the opening screen (the same mark, same place) is drawn, then fades.
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+SplashScreen.setOptions({ duration: SAIDA_DA_SPLASH_MS, fade: true });
 
 // Web: keyboard focus rings every control in the brand orange (fields light their own edge).
 // Desktop scrollbars share the theme's neutral ink; touch devices keep their native indicators.
@@ -97,8 +99,8 @@ function Centro({ children }: { children: ReactNode }) {
   );
 }
 
-function PortaDeSessao({ children }: { children: ReactNode }) {
-  const { colors } = useTheme();
+/** `aoCarregar(false)` while the session is being read (at start and on a retry), `true` once known. */
+function PortaDeSessao({ aoCarregar, children }: { aoCarregar: (carregada: boolean) => void; children: ReactNode }) {
   const [estado, setEstado] = useState<'carregando' | 'falhou' | 'pronta'>('carregando');
   const [logado, setLogado] = useState(false);
   const [tentativa, setTentativa] = useState(0);
@@ -128,21 +130,27 @@ function PortaDeSessao({ children }: { children: ReactNode }) {
   const naRedefinicao = segmentos.at(-1) === 'reset';
   if (recuperar && naRedefinicao) setRecuperar(false);
 
-  if (estado === 'carregando') {
-    return <Centro><LogoUSPapo size={64} /><ActivityIndicator color={colors.brand} /></Centro>;
-  }
+  const carregada = estado !== 'carregando';
+  useEffect(() => aoCarregar(carregada), [aoCarregar, carregada]);
+
+  let tela: ReactNode = null;
   if (estado === 'falhou') {
-    return (
+    tela = (
       <Centro>
         <Texto v="subtitulo" centro>Não foi possível carregar sua sessão</Texto>
         <Texto v="suave" centro>Verifique sua conexão e tente de novo.</Texto>
-        <Botao rotulo="Tentar de novo" onPress={() => { setEstado('carregando'); setTentativa((n) => n + 1); }} />
+        <Botao rotulo="Tentar de novo" onPress={() => {
+          setEstado('carregando');
+          setTentativa((n) => n + 1);
+        }} />
       </Centro>
     );
+  } else if (estado === 'pronta') {
+    if (recuperar && !naRedefinicao) tela = <Redirect href="/reset" />;
+    else if (!logado && !publico) tela = <Redirect href="/login" />;
+    else tela = children;
   }
-  if (recuperar && !naRedefinicao) return <Redirect href="/reset" />;
-  if (!logado && !publico) return <Redirect href="/login" />;
-  return <>{children}</>;
+  return tela;
 }
 
 function Pilha() {
@@ -170,17 +178,25 @@ export default function Raiz() {
   useEffect(() => {
     void carregarHaptics();
   }, []);
-  useEffect(() => {
-    if (fontes || erro) void SplashScreen.hideAsync().catch(() => undefined);
-  }, [fontes, erro]);
-  if (!fontes && !erro) return null;
+  const prontas = !!(fontes || erro);
+  // The opening screen covers the app from the native splash until fonts and session are in (and
+  // again while a failed session is retried).
+  const [carregada, setCarregada] = useState(false);
+  const [abertura, setAbertura] = useState(true);
+  if (!carregada && !abertura) setAbertura(true);
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <ThemeProvider>
-        <PortaDeSessao>
-          <Pilha />
-        </PortaDeSessao>
-      </ThemeProvider>
+      {prontas ? (
+        <ThemeProvider>
+          <PortaDeSessao aoCarregar={setCarregada}>
+            <Pilha />
+          </PortaDeSessao>
+        </ThemeProvider>
+      ) : null}
+      {abertura ? (
+        <Abertura pronta={prontas && carregada} aoSair={() => setAbertura(false)}
+          aoAparecer={() => void SplashScreen.hideAsync().catch(() => undefined)} />
+      ) : null}
     </GestureHandlerRootView>
   );
 }

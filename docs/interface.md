@@ -33,7 +33,11 @@ flowchart TD
   Tela --> Composer["Composer.tsx"]
   Linhas --> Resp
   Linhas --> Acoes["chat/AcoesDaMensagem.tsx"]
-  Andamento --> Logo["lib/logo.ts"]
+  Andamento --> MarcaAn["MarcaAnimada.tsx"]
+  Raiz["app/_layout"] --> Abertura["Abertura.tsx"]
+  Abertura --> MarcaAn
+  MarcaAn --> Logo["lib/logo.ts"]
+  Icons --> Logo
   Resp --> Reg["chat/widgets.tsx: WidgetRegistrado"]
   Resp --> Mat["Matematica e Matematica.web"]
   Reg --> Widgets["Mapa Onibus Calendario Lugar Curriculo Sala Avaliacao"]
@@ -55,6 +59,9 @@ cada componente:
 | `Glass`, `CamadaDeVidro`, `CongelamentoDaTela` | `(main)/_layout.tsx`, `chat/[id].tsx` (camada própria para o blur do composer), `index.tsx`, `(admin)/analytics.tsx`, `Visualizador` |
 | `Cena` (`Tela`, `Backdrop`) | `app/_layout.tsx`, `(auth)/_layout.tsx`, `(main)/_layout.tsx`, `(admin)/_layout.tsx` |
 | `Linhas`, `Andamento`, `Feedback`, `AcoesDaMensagem` | só `chat/[id].tsx` |
+| `Abertura` | só `app/_layout.tsx` (`Raiz`: tela de abertura, enquanto fontes e sessão carregam) |
+| `MarcaAnimada` | `Andamento` e `Abertura` |
+| `NaFrente` (de `Glass.tsx`) | `MenuAncorado` (menus da conversa e das mensagens) e o menu da conta (`BarraLateral`) |
 | `Resposta` | `Linhas`, `Andamento` (constante `CURSOR`) e `Comunicados` (Markdown dos avisos) |
 | `Moldura`, `Visualizador` e os widgets | só pelos blocos de código da `Resposta` |
 | `charts` | só `(admin)/analytics.tsx` |
@@ -96,7 +103,10 @@ Arquivos: `Texto.tsx`, `Toque.tsx` (`tintaDoToque`, `tintaDoDestaque`,
 
 - `Glass`: `variante` (`surface` \| `vidro`; padrão `vidro` com `desfoque` ou `opaco`), `desfoque`, `opaco`, `radius`, `semBorda`, `semSombra`, `borda`, `style`, `movimento`, `origem`, `aperto`, `onPress`, `onLongPress`, `disabled`, `accessibilityLabel`, `testID`, `pointerEvents`.
 - Três ramos de renderização: `Pressionavel` (quando tocável), `PainelMovel` (quando há `movimento`) e `View` simples. Camadas, todas com `zIndex -1`: blur opcional, fundo da tela (`opaco`), tinta, tom de toque/mouse (cor do texto a 0,10 / 0,06); por cima, o filete de borda e os filhos.
-- `CamadaDeVidro {fundo, frente}`: no Android, embrulha o `fundo` num `BlurTargetView` que transborda a tela em `MARGEM_ANDROID = 56` dp e entrega o alvo pelo contexto `Alvo`; nas outras plataformas renderiza `Backdrop` + `fundo`. A `frente` fica por cima como irmã.
+- `CamadaDeVidro {fundo, frente, painel=false}`: no Android, embrulha o `fundo` num `BlurTargetView` que transborda a tela em `MARGEM_ANDROID = 56` dp e entrega o alvo pelo contexto `Alvo`; nas outras plataformas renderiza `Backdrop` + `fundo`. A `frente` fica por cima como irmã, e por cima dela (`zIndex 35`: acima da barra do chrome, 30, abaixo da gaveta, 40, e do vidro gigante, 50) o que as `NaFrente` de dentro da camada mandaram. `painel`: a camada de um painel `opaco` (a gaveta): o alvo tem exatamente o tamanho do painel, pintado como vidro opaco (fundo, tinta `vidro` e filete), e nunca congela.
+- `useAreaDaCamada()`: o tamanho (`{largura, altura}`) da `CamadaDeVidro` mais próxima, medido no layout (`null` fora de uma camada ou antes da primeira medida). Um popup na frente da camada fica dentro dela: além da borda (a da gaveta, sobre o véu) o blur do Android não tem o que amostrar e o painel ficaria translúcido.
+- `NaFrente {children}`: mostra os filhos na frente da `CamadaDeVidro` mais próxima, nas coordenadas dela (canto superior esquerdo), por cima de tudo o que ela tem; fora de uma camada, renderiza no lugar. É como um popup aberto de dentro do `fundo` (menu de uma mensagem, de uma conversa da gaveta) fica irmão do que borra, como o blur do Android exige. Os filhos levam as props, não os contextos do caminho.
+- `Glass desfoque` sem alvo no Android (fora de qualquer `CamadaDeVidro`) pinta a cor de fundo por baixo da tinta, como um `opaco`, em vez de ficar transparente sem blur.
 - `CongelamentoDaTela` / `useCongelarTela(motivo, ativo)`: conta motivos; enquanto houver um ativo, a tela do Android vira textura de GPU.
 
 ### `Movimento.tsx`
@@ -117,16 +127,24 @@ Arquivos: `Texto.tsx`, `Toque.tsx` (`tintaDoToque`, `tintaDoDestaque`,
 | `ALTURA_CHROME` | 56 |
 | `BarraLateral` | `{conta: PerfilDaBarra{nome,email,foto,admin}, aberta, pesquisaAberta, aoAlternarPesquisa, aoMinimizar, aoNavegar('/' \| '/settings' \| '/analytics'), aoSair, children}`. Conteúdo: marca (abre novo chat), lupa e minimizar; Novo chat; Painel de métricas (só admin, só web); histórico; linha do perfil com menu (abre para cima) e Configurações |
 | `Conversas` | `{aberta, assentada, aoAbrir(destino), pesquisaAberta, aoFecharPesquisa}`. Grupos por dia (meia-noite local, campo `atualizada_em`), busca, favoritar, renomear, apagar com desfazer de 6 s, cache offline. Só atualiza a lista depois que a gaveta termina de abrir |
-| `MenuAncorado` | `{aberto: {itens: {icone,rotulo,acao}[], ancora:{direita,topo,base}} \| null, aoFechar}`; fecha com Escape/Voltar (`useFecharComVoltar`); largura 220, linha 44. O pai precisa começar na origem da janela. `BotaoAcoes {rotulo, aoAbrir(ancora), aoSobrevoar, aberto}` e `ancoraDoToque(x, y)` |
-| `Comunicados` | `useComunicados`, `PilulaAviso`, `VidroGigante` |
+| `MenuAncorado` | `{aberto: {itens: {icone,rotulo,acao}[], ancora:{direita,topo,base}} \| null, aoFechar}`; vidro com blur (`radius.lg`, linhas `md`: concêntricas com o recuo de 4), aberto na frente da camada de vidro (`NaFrente`); fecha com Escape/Voltar (`useFecharComVoltar`); largura 220, linha 44. A camada precisa começar na origem da janela (a das telas e a da gaveta aberta começam); o menu fica dentro dela, a 8 da borda (`posicaoDoMenu(ancora, linhas, area)`, com `useAreaDaCamada`), então o menu de toque longo perto da borda da gaveta não passa para o véu. `BotaoAcoes {rotulo, aoAbrir(ancora), aoSobrevoar, aberto}` e `ancoraDoToque(x, y)` |
+| `Comunicados` | `useComunicados`, `PilulaAviso` (pílula de vidro com blur, altura 44, só o título; sem ponto; incha a cada 15 s), `VidroGigante` |
 
 ### `Composer.tsx`
 
-`{value, onChange, onSubmit, placeholder='Pergunte sobre a USP', respondendo, onStop, desfoque}`. Limites: `maxLength` 4000, altura máxima de 6 linhas, guarda de 800 ms contra envio duplo. Na web, Enter envia e Shift+Enter quebra linha. Ditado por `useDitado` (`lib/device.ts`); o botão de ditado some enquanto `respondendo`. Rótulos: "Pergunta", "Ditar pergunta" / "Parar ditado", "Enviar pergunta" / "Parar".
+`{value, onChange, onSubmit, placeholder='Pergunte sobre a USP', respondendo, onStop, desfoque}`. Pílula com raio concêntrico ao disco de enviar (`RAIO = ALVO/2 + RECUO` = 22 + 8). Limites: `maxLength` 4000, altura máxima de 6 linhas, guarda de 800 ms contra envio duplo. Na web, Enter envia e Shift+Enter quebra linha. Ditado por `useDitado` (`lib/device.ts`); o botão de ditado some enquanto `respondendo`. Rótulos: "Pergunta", "Ditar pergunta" / "Parar ditado", "Enviar pergunta" / "Parar".
 
 ### `icons.tsx`
 
-`Icone {nome: NomeIcone, cor, tamanho=20, traco=1,8}` com 42 ícones de traço (`kebab` são três círculos; `dislike` é `like` espelhado), `LogoUSPapo` (sempre traço laranja de 25), `TuringWordmark`, `GoogleG`.
+`Icone {nome: NomeIcone, cor, tamanho=20, traco=1,8}` com 42 ícones de traço (`kebab` são três círculos; `dislike` é `like` espelhado), `LogoUSPapo {size=40, cor=laranja}` (o símbolo parado, `MARCA` de `lib/logo.ts`, preenchido), `TuringWordmark`, `GoogleG`.
+
+### Marca do USPapo: `lib/logo.ts`, `MarcaAnimada.tsx`, `Abertura.tsx`
+
+- O símbolo são as duas lâminas da Torre do Relógio na malha isométrica do manual do Turing (conceito "Lâminas", desenhado com `data-manual/malha`; assets em `data-manual/assets/uspapo/`). [`lib/logo.ts`](../lib/logo.ts) monta tudo no plano das lâminas com retângulos e projeta na tela: um caminho só, preenchido. `MARCA {d, caixa}` é o símbolo parado (ícone, `LogoUSPapo`, `scripts/icones.mjs`); `quadro(fase, repouso, colapso, cursor)` é uma pose (worklet); `CAIXA` contém todas as poses; `cursorNaMarca(escala, cursor)` leva o cursor da resposta para as coordenadas da marca.
+- O laço: as lâminas dão a volta num quadrado (na tela), a partir de cantos opostos, um passo de cada vez, e trocam de lugar (a torre girando). Os tiques são do símbolo parado: entram sob o vão quando o laço sai do repouso e voltam quando ele assenta. De qualquer ponto do laço a marca assenta (`repouso`) ou colapsa até o cursor (`colapso`), misturando-se ao laço que continua; no colapso a projeção endireita e as lâminas terminam como a barra do cursor.
+- [`MarcaAnimada.tsx`](../components/MarcaAnimada.tsx) `{altura, pose: {fase, repouso, colapso}, cursor, tom?, cor?}`: a marca em SVG com `d` e cor animados (`interpolateColor(tom, [laranja, cor])`). O preenchimento é `currentColor`: o react-native-svg na web descarta um `fill` animado em string. `larguraDaMarca(altura)`.
+- [`Abertura.tsx`](../components/Abertura.tsx) `{pronta, aoAparecer?, aoSair}`: a tela de abertura, montada pela `Raiz` antes das fontes e do tema. Continua a splash nativa sem emenda: mesma marca, mesmo lugar, mesmo tamanho (`LADO_DA_ABERTURA = 120` dp = `imageWidth` do `app.json`, porque o `expo-splash-screen` encaixa a imagem num quadrado desse lado) e as mesmas cores, as do **sistema** (claro `#ededf5`, escuro `#272830`), não as do tema do app, que a splash não conhece. No primeiro layout chama `aoAparecer` (a `Raiz` esconde a splash, que some em `SAIDA_DA_SPLASH_MS = 200`); aí o laço começa (passo de 520 ms) e roda pelo menos dois passos (`MINIMO_MS`), para a abertura sempre mostrar a torre girando. Com `pronta` (fontes e sessão) e o mínimo cumprido, assenta no símbolo em 480 ms, some em 220 ms sobre a primeira tela e chama `aoSair`. Com movimento reduzido: o símbolo parado e o fade, sem mínimo. `testID="abertura"`.
+
 
 ### `charts.tsx` e `auth.tsx`
 
@@ -148,18 +166,18 @@ Arquivos: `Texto.tsx`, `Toque.tsx` (`tintaDoToque`, `tintaDoDestaque`,
 
 ### Andamento (loader)
 
-[`Andamento.tsx`](../components/chat/Andamento.tsx) `{estado: pensando | escrevendo | erro | parado, texto, aoTentar?, aoConcluir?}`. Substitui o "digitando": a marca do USPapo (altura 28 px) desenhada pelas páginas animadas de [`lib/logo.ts`](../lib/logo.ts) (`tracados(fase, repouso, colapso, cursorPagina)` devolve os caminhos SVG `{verso, frente}`, calculados em worklets no UI thread por `useDerivedValue`), com a linha de status ao lado.
+[`Andamento.tsx`](../components/chat/Andamento.tsx) `{estado: pensando | escrevendo | erro | parado, texto, aoTentar?, aoConcluir?}`. Substitui o "digitando": a marca do USPapo (altura 28 px da `CAIXA`) em `MarcaAnimada`, com a pose calculada em worklets no UI thread a cada quadro, e a linha de status ao lado.
 
 | Estado | O que acontece |
 |---|---|
-| `pensando` | relógio ligado, tom laranja; a marca "folheia" |
-| `escrevendo` | a marca colapsa em 380 ms até o cursor da resposta (`paginaDoCursor(ESCALA, CURSOR)`); o status some deslizando 10 px; depois de 380 ms (0 com movimento reduzido) o relógio para e chama `aoConcluir()` |
+| `pensando` | relógio ligado, tom laranja; as lâminas giram (o laço da marca) |
+| `escrevendo` | a marca colapsa em 380 ms até o cursor da resposta (`cursorNaMarca(ALTURA / CAIXA.altura, CURSOR)`); o status some deslizando 10 px; depois de 380 ms (0 com movimento reduzido) o relógio para e chama `aoConcluir()` |
 | `erro` / `parado` | assenta na marca em 480 ms; tom na cor do texto (erro) ou apagado; "Tentar de novo" só em `erro` com `aoTentar` |
 
 - Ritmo: passo do laço 400 ms (uma volta = 1,6 s), a "respiração" percorre 0,78 da volta; troca do texto de status com saída de 110 ms e entrada de 160 ms.
 - O texto de status vem do backend (evento `status` do SSE; o app guarda só o último, até 60 caracteres). Não há tabela de rótulos de ferramentas no app.
 - A "respiração" é uma cópia laranja do status cortada em fatias de 8 px sobre o texto apagado (um único layout de texto, glifos alinhados): o número de `Animated.View` cresce com o comprimento do status.
-- O traço usa `currentColor` (a cor vem da prop `color`): o react-native-svg na web descarta um `stroke` animado em string.
+- A cor vem de `MarcaAnimada` (`currentColor`, veja a seção da marca).
 - Acessibilidade: o contêiner é `accessibilityLiveRegion="polite"` com `testID="andamento"`; a marca é `aria-hidden`. Com "reduzir movimento", lê `useReducedMotion`: o relógio para e o colapso é imediato.
 
 ## Widgets da resposta
@@ -196,7 +214,9 @@ Notas por widget:
 
 ## Vidro fosco (`components/Glass.tsx`)
 
-Os controles flutuantes pequenos (botão de menu, botão de chat temporário, pílula de aviso, composer do chat, barras do visualizador e, na web, a faixa da status bar) usam o mesmo vidro com blur (tinta `vidro`, um pouco mais densa que a dos cartões, para o texto passar no AA do WCAG no ponto mais movimentado de cada tema). O composer do início não tem blur (só tinta). Os painéis grandes (gaveta, menu da conta, vidro gigante, menus de ações) são `opaco`: a mesma tinta e as mesmas bordas sobre a cor de fundo, sem blur. O composer tem só a borda laranja a mais.
+Os controles flutuantes pequenos (botão de menu, botão de chat temporário, pílula de aviso, composer do chat, barras do visualizador e, na web, a faixa da status bar) e todos os popups (menus de ações da conversa, Copiar/Compartilhar das mensagens, menu da conta) usam o mesmo vidro com blur (tinta `vidro`, um pouco mais densa que a dos cartões, para o texto passar no AA do WCAG no ponto mais movimentado de cada tema). O composer do início não tem blur (só tinta). Os painéis grandes (gaveta, vidro gigante) são `opaco`: a mesma tinta e as mesmas bordas sobre a cor de fundo, sem blur. O composer tem só a borda laranja a mais.
+
+Raios: o que flutua sobre a tela e tem uma linha só é pílula (botão de menu, chat temporário, pílula de aviso, seta "ir para o fim", botões); o composer é pílula concêntrica ao disco de enviar; menus `radius.lg` com linhas `md` (16 − recuo 4 = 12); cartões e balões seguem a escala do tema. Raios menores dentro dos widgets (barras, rótulos, blocos do calendário) são do desenho do conteúdo.
 
 As tintas são cores da paleta com opacidade: branco no claro (0,55 `surface` / 0,60 `vidro`), o cinza `#494c56` no escuro (0,40 / 0,50) e no OLED (0,25 / 0,30). O blur é puro, sem saturação, igual nas plataformas: saturar o que está atrás tiraria as cores da paleta. Uma cor de borda passada em `borda` (a laranja do composer, o anel de foco) vai para os quatro lados, porque a cor por lado do filete venceria um `borderColor`. Superfícies dentro do conteúdo (balões, cartões) usam só tinta translúcida, que é barata.
 
@@ -208,7 +228,7 @@ As tintas são cores da paleta com opacidade: branco no claro (0,55 `surface` / 
 
 - **Web:** nunca embrulhe um vidro com blur num elemento com `opacity < 1`: isola o painel do que está atrás e o Chrome mantém o painel sem blur mesmo depois do fade. Use o `movimento` do próprio vidro.
 - **Android 12+:** `RenderEffect` (acelerado por hardware). Abaixo disso, o comportamento é o da biblioteca (a documentação do projeto diz: só translúcido; não verificado no código).
-- Um `BlurView` não borra o que está dentro dele; por isso `CamadaDeVidro` separa o `fundo` (conteúdo que rola, dentro do `BlurTargetView`) da `frente` (menu, composer). O chat tem a própria camada para o composer. Um `Glass desfoque` fora de qualquer `CamadaDeVidro` não desenha blur no Android, sem aviso.
+- Um `BlurView` não borra o que está dentro dele; por isso `CamadaDeVidro` separa o `fundo` (conteúdo que rola, dentro do `BlurTargetView`) da `frente` (menu, composer). O chat tem a própria camada para o composer. Um popup aberto de dentro do `fundo` vai para a frente com `NaFrente`; a gaveta é uma camada `painel`, então o menu da conta e o das conversas borram a própria gaveta. Um `Glass desfoque` fora de qualquer `CamadaDeVidro` não tem o que borrar no Android: fica opaco (cor de fundo + tinta).
 - **Raio igual ao do web:** o CSS usa `blur(σ)`; o `RenderEffect` usa raio com σ = 0,57735·raio + 0,5 em pixels do aparelho, e a BlurView da Dimezis ainda multiplica o raio por 4. `Desfoque` compensa as duas coisas (σ = 18 · `PixelRatio`).
 - **Borda do alvo:** o desfoque replica os pixels da borda (`CLAMP`); se o alvo terminasse na borda da tela, o texto que passa ali pulsaria na status bar e no composer ao rolar. Por isso o alvo transborda a tela em 56 dp (pouco mais de 3σ), preenchido pela cor de fundo (`Backdrop`).
 - **Custo (Android):** cada vidro com blur renderiza o alvo inteiro (a tela mais a sobra) numa camada fora da tela e refaz o blur a cada quadro, seja qual for o tamanho do vidro (medido: camadas de 1530x2790 px no Galaxy S22). O custo cresce com o número de vidros, não com a área: mantenha poucos. Por isso a faixa da status bar é um degradê do fundo (no iOS também: lá era um vidro de borda dura, visível como faixa sobre o fundo vazio).
@@ -232,7 +252,8 @@ As animações "bubbly" rodam no Reanimated, no UI thread, a cada quadro, desde 
 | `Interruptor` | mola 20 / 420 / 0,7 |
 | Gaveta | abrir 280 ms, fechar 220 ms, bezier(0,3; 0,7; 0,4; 1); ao soltar o arrasto, duração `max(120, 2330·resto/|v|)` limitada à do toque. Largura: >= 768 px, 320; senão `min(304, largura-56)` |
 | Vidro gigante | opacidade 200 ms out-cubic e escala em mola 16/380/0,8 a partir de 0,94 com subida de 12 pt; saída 180 ms in-cubic até 0,97; começa um quadro depois do primeiro layout |
-| Pílula de aviso | surge `de 0,7`; o ponto respira (0,35 a 1, 900 ms cada) ao aparecer e depois a cada 20 s (`ENTRE_RESPIROS_MS`); a pílula incha 1,06 e volta com a mola quando ele reacende |
+| Pílula de aviso | surge `de 0,7`; a cada 15 s (`ENTRE_INCHACOS_MS`) incha 1,06 e volta com a mola (`pulsar`); parada entre um e outro |
+| Abertura | veja "Marca do USPapo" (splash some em 200 ms, passo de 520 ms, ao menos 2 passos, assentar 480 ms, saída 220 ms) |
 | `Tela` (entrada de tela) | Reanimated, 220 ms out-cubic, subida de 10 px, repete a cada foco; a primeira entrada espera o primeiro layout |
 | Blocos da resposta, cursor | veja "Resposta na tela" |
 | Botões da barra lateral | engrenagem gira 90° em 500 ms; Novo chat amplia a 1,1x; os demais 180 ms in-out-quad (mouse, foco e toque), adaptado do frontend legado para Reanimated |
@@ -242,8 +263,8 @@ As animações "bubbly" rodam no Reanimated, no UI thread, a cada quadro, desde 
 
 - **Surgir:** menus (ações da conversa, Copiar/Compartilhar, conta), a seta "ir para o fim", a pílula de aviso e o vidro gigante crescem a partir de onde nasceram (o ⋮, o dedo, o avatar): o vidro primeiro, o conteúdo um instante depois, e saem mais rápido. A pergunta enviada, as fontes, o formulário de feedback, o "Conversa apagada", as perguntas frequentes e o botão de enviar/parar surgem com a mesma mola; o check de Copiar e o polegar escolhido saltam. `useSurgimento` controla mostrar/esconder; `Surgir` anima uma vez, ao montar.
 - **Pressionar:** todo vidro tocável, o botão laranja, o disco de enviar e o avatar cedem sob o dedo (aperto entre 0,86 e 0,98 conforme o controle) e voltam com a mola (`Pressionavel`); o laranja também perde um pouco de opacidade, porque a paleta não tem laranja mais claro.
-- **Laços:** nada deveria ficar em laço com a tela parada, porque cada quadro redesenha os blurs no Android. Exceções hoje: o relógio do `Andamento` enquanto `pensando` e o ponto "ao vivo" do widget de ônibus enquanto montado.
-- **Movimento reduzido:** o Reanimated pula direto para o fim de cada animação; `Andamento` lê `useReducedMotion`.
+- **Laços:** nada deveria ficar em laço com a tela parada, porque cada quadro redesenha os blurs no Android. Exceções hoje: o relógio do `Andamento` enquanto `pensando`, o da `Abertura` enquanto a sessão carrega e o ponto "ao vivo" do widget de ônibus enquanto montado.
+- **Movimento reduzido:** o Reanimated pula direto para o fim de cada animação; `Andamento` e `Abertura` leem `useReducedMotion`.
 - Não resta `Animated` do React Native no app: tudo roda no Reanimated (`Cena.Tela`, o cursor e os blocos de `Resposta` e de `Linhas` pela `Entrada`, `Calendario`, `Mapa` e o ponto de `Onibus`).
 
 ## Gestos e botões equivalentes
@@ -326,7 +347,10 @@ O ícone do app é a marca branca sobre o laranja da paleta `#f1863d` (arte da m
 | Web | `public/apple-touch-icon.png` (180), `public/icon-192.png`, `public/icon-512.png` (também `maskable` no manifesto), `public/favicon.svg`, `public/favicon.ico` (16, 32, 48), `assets/images/favicon.png` (48) | ícones de tela inicial sem recorte; os de aba são um ladrilho laranja de cantos arredondados (raio 0,18) com a marca a 0,8 |
 | SVGs da marca | `assets/marca/uspapo-icone.svg` (ladrilho laranja), `uspapo-icone-mono-preto.svg` (ladrilho preto, marca branca), `uspapo-icone-mono-branco.svg` (ladrilho branco, marca preta), `uspapo-marca-laranja.svg`, `uspapo-marca-branca.svg`, `uspapo-marca-preta.svg` (só a marca, recortada) | para documentos, apresentações e o site |
 
-- A splash (marca laranja sobre o fundo do tema, `splash-icon.png`) e o ícone de notificação (`notificacao.png`, silhueta) não são desenhados por esse script e não mudaram.
+| Splash | `assets/images/splash-icon.png` (480x480; `expo-splash-screen` com `imageWidth` 120 e fundo do sistema, claro `#ededf5` / escuro `#272830`) | marca laranja parada, com a caixa de todas as poses animadas (`CAIXA_ANIMADA` = `CAIXA` de `lib/logo.ts`) centrada num quadrado: a `Abertura` desenha a marca animada exatamente por cima |
+| Notificação (Android) | `assets/images/notificacao.png` (96x96) | silhueta branca da marca, altura 0,84 |
+
+- `tests/logo.test.ts` confere que o caminho do script é o `MARCA.d` de `lib/logo.ts`, que `CAIXA_ANIMADA` é a `CAIXA` e que o `imageWidth` da splash no `app.json` é o `LADO_DA_ABERTURA`.
 - Trocar ícone, splash ou o bloco `ios.icon`/`adaptiveIcon` muda o fingerprint nativo: exige binário novo, não vai por OTA (veja [`fluxos.md`](fluxos.md)).
 
 ## Limitações conhecidas

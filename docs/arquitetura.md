@@ -237,7 +237,11 @@ de rotas e deep links em [contratos.md](contratos.md#deep-links-e-rotas).
 - `PortaDeSessao` em [`app/_layout.tsx`](../app/_layout.tsx): aplica o link de
   recuperação (lido do fragmento da URL na carga do módulo, só web), consulta
   `supabase.auth.getSession()` e acompanha `onAuthStateChange`. Estados:
-  carregando (logo e spinner), falhou (botão de tentar de novo), recuperação
+  carregando (nada; a `Raiz` mostra por cima a tela de abertura, `Abertura`:
+  a marca animada que continua a splash nativa, antes mesmo das fontes, e
+  assenta no símbolo quando fontes e sessão chegam; a porta avisa com
+  `aoCarregar`), falhou (botão de tentar de novo, que volta a mostrar a
+  abertura), recuperação
   pendente (redireciona para `/reset`), sem sessão fora de `(auth)`
   (redireciona para `/login`), senão renderiza as rotas.
 - A porta não tira um usuário logado das rotas de `(auth)`; só o login faz

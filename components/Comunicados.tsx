@@ -8,7 +8,7 @@ import {
   AppState, Image, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions,
 } from 'react-native';
 import Reanimated, {
-  Easing, cancelAnimation, runOnJS, useAnimatedStyle, useDerivedValue, useSharedValue, withSequence, withSpring, withTiming,
+  Easing, cancelAnimation, runOnJS, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -85,45 +85,33 @@ export function useComunicados() {
   return { aviso, aberto: visivel, abrir: setAberto, fechar: () => setAberto(null), ocultarAviso };
 }
 
-const ENTRE_RESPIROS_MS = 20_000;
-const RESPIRO = { duration: 900, easing: Easing.inOut(Easing.ease) };
+/** How often the pill swells to call for attention. */
+const ENTRE_INCHACOS_MS = 15_000;
 
 /**
- * The aviso pill, in the same glass as the menu button beside it: it pops in when it appears. Its
- * dot breathes once then and again every 20 s, and the pill swells and bounces back as the dot
- * lights up again; it rests in between: each frame of the breath redraws every blurred pane on
- * Android, and a nonstop loop kept a still screen redrawing at ~60 fps.
+ * The aviso pill: the chrome's glass and height (the menu button beside it), a pill like every
+ * control there. It pops in when it appears, then every 15 s swells and bounces back; it rests in
+ * between: each frame of a moving pane redraws every blurred pane on Android, so nothing loops.
  */
 export function PilulaAviso({ aviso, aoAbrir }: { aviso: Comunicado; aoAbrir: () => void }) {
   const { colors, radius, spacing } = useTheme();
-  const ponto = useSharedValue(1);
-  const inchaco = useSharedValue(1);
   const surgimento = useSurgimento(true, { de: 0.7 });
   const entrada = surgimento.movimento.escala;
+  const inchaco = useSharedValue(1);
   const escala = useDerivedValue(() => (entrada?.value ?? 1) * inchaco.value);
   const [movimento] = useState<Movimento>(() => ({ opacidade: surgimento.movimento.opacidade, escala }));
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const respirar = () => {
-      ponto.set(withSequence(withTiming(0.35, RESPIRO), withTiming(1, RESPIRO)));
-      pulsar(inchaco, 1.06, RESPIRO.duration);
-      timer = setTimeout(respirar, 2 * RESPIRO.duration + ENTRE_RESPIROS_MS);
-    };
-    respirar();
+    const timer = setInterval(() => pulsar(inchaco), ENTRE_INCHACOS_MS);
     return () => {
-      clearTimeout(timer);
-      cancelAnimation(ponto);
+      clearInterval(timer);
       cancelAnimation(inchaco);
-      ponto.set(1);
       inchaco.set(1);
     };
-  }, [ponto, inchaco, aviso.id]);
-  const brilho = useAnimatedStyle(() => ({ opacity: ponto.value }));
+  }, [inchaco, aviso.id]);
   return (
     <Glass desfoque radius={radius.full} movimento={movimento} aperto={0.95}
       onPress={() => { void haptics.selection(); aoAbrir(); }} accessibilityLabel={`Aviso: ${aviso.pilula}. Toque para saber mais.`}
-      style={[styles.pilula, { gap: spacing.sm, paddingHorizontal: spacing.md }]}>
-      <Reanimated.View style={[styles.ponto, { backgroundColor: colors.brand }, brilho]} />
+      style={[styles.pilula, { paddingHorizontal: spacing.lg }]}>
       <Texto v="suave" cor={colors.foreground} numberOfLines={1} style={{ flexShrink: 1 }}>{aviso.pilula}</Texto>
     </Glass>
   );
@@ -239,8 +227,7 @@ export function VidroGigante({ comunicado, aoFechar, aoOcultar }: {
 }
 
 const styles = StyleSheet.create({
-  pilula: { flexDirection: 'row', alignItems: 'center', height: 40, maxWidth: '100%' },
-  ponto: { width: 8, height: 8, borderRadius: 4 },
+  pilula: { flexDirection: 'row', alignItems: 'center', height: 44, maxWidth: '100%' },
   camada: { zIndex: 50 },
   centro: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
 });

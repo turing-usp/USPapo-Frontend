@@ -2,6 +2,7 @@
 import React from 'react';
 import { Circle, Path, Svg } from 'react-native-svg';
 
+import { MARCA } from '../lib/logo';
 import { paleta } from '../theme';
 
 const PATHS = {
@@ -87,16 +88,12 @@ export function Icone({ nome, cor, tamanho = 20, traco = 1.8 }: { nome: NomeIcon
   );
 }
 
-/** The USPapo mark (an open book/screen), always in the brand orange. */
-export function LogoUSPapo({ size = 40 }: { size?: number }) {
+/** The USPapo mark (the Torre do Relógio's two blades, lib/logo.ts), in the brand orange unless `cor` says otherwise. */
+export function LogoUSPapo({ size = 40, cor = paleta.laranja }: { size?: number; cor?: string }) {
+  const { x, y, largura, altura } = MARCA.caixa;
   return (
-    <Svg width={size} height={size} viewBox="131.297 24.502 249.939 453.875">
-      <Path
-        fill="none"
-        stroke={paleta.laranja}
-        strokeWidth={25}
-        d="m 228.1516,306.48441 h -39.14196 m 39.1358,-77.8353 h -39.1358 m 39.12939,-77.92258 H 189.00964 M 227.99942,94.767333 143.79671,46.152882 V 374.86912 l 141.78215,81.85796 V 404.10032 M 228.13173,55.371627 368.70639,137.28661 367.44383,451.80426 228.15668,370.63953 Z"
-      />
+    <Svg width={size} height={size} viewBox={`${x} ${y} ${largura} ${altura}`}>
+      <Path fill={cor} d={MARCA.d} />
     </Svg>
   );
 }

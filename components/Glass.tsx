@@ -1,17 +1,16 @@
 /**
  * Glass surfaces.
  *
- * `desfoque` panes (the small floating controls: menu button, aviso pill, composer,
- * menus) blur EVERYTHING behind them, content included, all with the same glass: the
- * pane's own CSS backdrop-filter on web, the native blur on iOS and, on
- * Android, a hardware RenderEffect blur of the nearest <CamadaDeVidro>
- * background (a BlurView can never sample a target it lives inside, so
- * floating panes are rendered as siblings of what they blur). Large panes (drawer,
- * announcements, menus) are `opaco` instead: the same tint and edges over the canvas, so
- * they look like the glass over the empty (flat) background and cost no blur. Other panes
- * (bubbles, cards, pills inside scrolling content) are a cheap translucent tint. A pressable pane
- * gives under the finger and springs back, and a pane with a `movimento` pops in and out with its
- * blur (components/Movimento).
+ * `desfoque` panes (the small floating controls: menu button, aviso pill, composer, and every
+ * popup menu) blur EVERYTHING behind them, content included, all with the same glass: the pane's
+ * own CSS backdrop-filter on web, the native blur on iOS and, on Android, a hardware RenderEffect
+ * blur of the nearest <CamadaDeVidro> background (a BlurView can never sample a target it lives
+ * inside, so floating panes are rendered as siblings of what they blur: a popup opened from inside
+ * the background goes to the layer's front with <NaFrente>). Large panes (drawer, announcements)
+ * are `opaco` instead: the same tint and edges over the canvas, so they look like the glass over
+ * the empty (flat) background and cost no blur. Other panes (bubbles, cards, pills inside scrolling
+ * content) are a cheap translucent tint. A pressable pane gives under the finger and springs back,
+ * and a pane with a `movimento` pops in and out with its blur (components/Movimento).
  *
  * On Android each blurred pane re-renders the whole screen into an offscreen layer every frame
  * anything moves, and the screen itself is re-drawn view by view: while the drawer slid over the
@@ -22,9 +21,10 @@
  */
 import { BlurTargetView, BlurView } from 'expo-blur';
 import React, {
-  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject,
+  createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
+  type ReactNode, type RefObject,
 } from 'react';
-import { PixelRatio, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { PixelRatio, Platform, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated from 'react-native-reanimated';
 
 import { Backdrop } from './Cena';
@@ -50,30 +50,126 @@ const MARGEM_ANDROID = 56;
  */
 const ESCALA_ANDROID = 4;
 
+/** What a layer shows in its front for <NaFrente>, in mount order. */
+type Hospedagem = {
+  por: (id: string, no: ReactNode | null) => void;
+  assinar: (aviso: () => void) => () => void;
+  ler: () => ReadonlyMap<string, ReactNode>;
+};
+
+function criarHospedagem(): Hospedagem {
+  let nos: ReadonlyMap<string, ReactNode> = new Map();
+  const avisos = new Set<() => void>();
+  return {
+    por: (id, no) => {
+      if (no === null ? !nos.has(id) : nos.get(id) === no) return;
+      const novos = new Map(nos);
+      if (no === null) novos.delete(id);
+      else novos.set(id, no);
+      nos = novos;
+      avisos.forEach((aviso) => aviso());
+    },
+    assinar: (aviso) => {
+      avisos.add(aviso);
+      return () => avisos.delete(aviso);
+    },
+    ler: () => nos,
+  };
+}
+
+const Frente = createContext<Hospedagem | null>(null);
+/** A layer's size, in its own coordinates. */
+export type AreaDaCamada = { largura: number; altura: number };
+const Area = createContext<AreaDaCamada | null>(null);
+
 /**
- * `fundo` (over the canvas) is what the floating glass in `frente` blurs. The canvas
- * lives inside the target so the blurred copy is opaque and fully covers the sharp
- * content underneath.
+ * The size of the nearest <CamadaDeVidro> (null outside one, or before its first layout). A popup
+ * shown with <NaFrente> keeps inside it: past the layer's edge (the drawer's, over the scrim) its
+ * blur has nothing to sample and the pane would show through on Android.
  */
-export function CamadaDeVidro({ fundo, frente }: { fundo: ReactNode; frente: ReactNode }) {
-  const alvo = useRef<View | null>(null);
-  // Frozen, the screen sits still under the scrim while a large pane slides over it: one GPU
-  // texture, drawn once, instead of re-issuing every icon, text and shadow of it each frame.
-  const congelada = useContext(Congelada);
+export function useAreaDaCamada(): AreaDaCamada | null {
+  return useContext(Area);
+}
+/** The front of a layer: over the chrome's bar (30), under the drawer (40) and the giant glass (50). */
+const Z_FRENTE = 35;
+
+function Hospede({ hospedagem }: { hospedagem: Hospedagem }) {
+  const nos = useSyncExternalStore(hospedagem.assinar, hospedagem.ler, hospedagem.ler);
+  if (!nos.size) return null;
   return (
-    <View style={styles.flex}>
-      {Platform.OS === 'android' ? (
-        <BlurTargetView ref={alvo} style={styles.alvo}>
-          <View style={StyleSheet.absoluteFill} renderToHardwareTextureAndroid={congelada}>
-            <Backdrop />
-            <View style={styles.tela}>{fundo}</View>
-          </View>
-        </BlurTargetView>
-      ) : (
-        <View style={styles.flex}><Backdrop />{fundo}</View>
-      )}
-      <Alvo.Provider value={alvo}>{frente}</Alvo.Provider>
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: Z_FRENTE }]}>
+      {Array.from(nos, ([id, no]) => <React.Fragment key={id}>{no}</React.Fragment>)}
     </View>
+  );
+}
+
+/**
+ * Shows its children in the front of the nearest <CamadaDeVidro>, over everything in it and in
+ * that layer's coordinates (its top left): a popup opened from the background (a menu in a
+ * message or in the drawer's list) floats over what it blurs, as Android's blur needs. Outside a
+ * layer it renders in place. Children keep the props they were given, not the contexts between.
+ */
+export function NaFrente({ children }: { children: ReactNode }) {
+  const hospedagem = useContext(Frente);
+  const id = useId();
+  useLayoutEffect(() => {
+    hospedagem?.por(id, children);
+  });
+  useLayoutEffect(() => () => hospedagem?.por(id, null), [hospedagem, id]);
+  return hospedagem ? null : <>{children}</>;
+}
+
+/** An opaque pane's own background, inside its blur target (see CamadaDeVidro's `painel`). */
+function FundoDoPainel() {
+  const { colors, glass } = useTheme();
+  return (
+    <>
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: glass.tint.vidro }]} />
+      <View style={[StyleSheet.absoluteFill, glass.hairline]} />
+    </>
+  );
+}
+
+/**
+ * `fundo` (over the canvas) is what the floating glass in `frente` and in its <NaFrente> popups
+ * blurs. The canvas lives inside the target so the blurred copy is opaque and fully covers the
+ * sharp content underneath. `painel`: the layer of an opaque pane (the drawer), painted as `opaco`
+ * glass and exactly its size, so its popups blur the pane.
+ */
+export function CamadaDeVidro({ fundo, frente, painel = false }: { fundo: ReactNode; frente?: ReactNode; painel?: boolean }) {
+  const alvo = useRef<View | null>(null);
+  const [hospedagem] = useState(criarHospedagem);
+  const [area, setArea] = useState<AreaDaCamada | null>(null);
+  // Frozen, the screen sits still under the scrim while a large pane slides over it: one GPU
+  // texture, drawn once, instead of re-issuing every icon, text and shadow of it each frame. A
+  // pane's own layer is the pane in use: never frozen.
+  const congelada = useContext(Congelada) && !painel;
+  const base = painel ? <FundoDoPainel /> : <Backdrop />;
+  const medir = ({ nativeEvent: { layout } }: LayoutChangeEvent) => setArea((atual) => (
+    atual?.largura === layout.width && atual.altura === layout.height ? atual : { largura: layout.width, altura: layout.height }
+  ));
+  return (
+    <Frente.Provider value={hospedagem}>
+      <Area.Provider value={area}>
+        <View style={styles.flex} onLayout={medir}>
+          {Platform.OS === 'android' ? (
+            <BlurTargetView ref={alvo} style={painel ? StyleSheet.absoluteFill : styles.alvo}>
+              <View style={StyleSheet.absoluteFill} renderToHardwareTextureAndroid={congelada}>
+                {base}
+                <View style={painel ? StyleSheet.absoluteFill : styles.tela}>{fundo}</View>
+              </View>
+            </BlurTargetView>
+          ) : (
+            <View style={styles.flex}>{base}{fundo}</View>
+          )}
+          <Alvo.Provider value={alvo}>
+            {frente}
+            <Hospede hospedagem={hospedagem} />
+          </Alvo.Provider>
+        </View>
+      </Area.Provider>
+    </Frente.Provider>
   );
 }
 
@@ -165,6 +261,10 @@ export default function Glass({
   movimento, origem, aperto, onPress, onLongPress, disabled, accessibilityLabel, testID, pointerEvents,
 }: GlassProps) {
   const { colors, glass } = useTheme();
+  // Android blurs only a layer's background: a blurred pane outside a layer's front gets the
+  // opaque glass instead, so sharp content never shows through it.
+  const alvo = useContext(Alvo);
+  const semAlvo = desfoque && Platform.OS === 'android' && !alvo;
   const plano = StyleSheet.flatten(style) ?? {};
   const raio = radius ?? (plano.borderRadius as number | undefined) ?? 0;
   const sombra = semSombra ? null : glass.shadow;
@@ -189,7 +289,7 @@ export default function Glass({
     <>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.atras, { borderRadius: raio, overflow: 'hidden' }]}>
         {desfoque && Platform.OS !== 'web' ? <Desfoque intensidade={INTENSIDADE} /> : null}
-        {opaco ? <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }]} /> : null}
+        {opaco || semAlvo ? <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }]} /> : null}
         <View style={[StyleSheet.absoluteFill, { backgroundColor: glass.tint[variante] }]} />
         {estado?.pressed || estado?.hovered ? (
           <View style={[StyleSheet.absoluteFill, { backgroundColor: alfa(colors.foreground, estado.pressed ? 0.1 : 0.06) }]} />

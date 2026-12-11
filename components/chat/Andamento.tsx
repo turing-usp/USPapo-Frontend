@@ -1,7 +1,7 @@
 /**
  * A turn's progress line: the animated USPapo mark (lib/logo.ts) with a status beside it.
  *
- * - pensando: the pages go around their square and the status (the last tool's label, or
+ * - pensando: the blades go around their square and the status (the last tool's label, or
  *   "Pensando") breathes left to right in the brand orange.
  * - escrevendo: the answer has started; the status fades into the mark and the mark collapses into
  *   the answer's cursor, then `aoConcluir` hands over to Resposta, whose cursor is in that same spot.
@@ -14,14 +14,13 @@
 import React, { useEffect, useEffectEvent, useState } from 'react';
 import { Text, View, type TextStyle } from 'react-native';
 import Animated, {
-  Easing, interpolateColor, useAnimatedProps, useAnimatedStyle, useDerivedValue, useFrameCallback, useReducedMotion,
-  useSharedValue, withTiming, type SharedValue,
+  Easing, useAnimatedStyle, useFrameCallback, useReducedMotion, useSharedValue, withTiming, type SharedValue,
 } from 'react-native-reanimated';
-import Svg, { Path } from 'react-native-svg';
 
 import { CURSOR } from './Resposta';
+import { MarcaAnimada } from '../MarcaAnimada';
 import { Botao } from '../ui';
-import { CAIXA, TRACO, paginaDoCursor, tracados } from '../../lib/logo';
+import { CAIXA, cursorNaMarca } from '../../lib/logo';
 import { paleta, useTheme } from '../../theme';
 
 /** The mark's own color while it moves (the brand orange, like the still logo). */
@@ -31,9 +30,7 @@ export type EstadoAndamento = 'pensando' | 'escrevendo' | 'erro' | 'parado';
 
 /** Height of the mark; the answer's cursor fits inside it, so the mark collapses in place. */
 const ALTURA = 28;
-const ESCALA = ALTURA / CAIXA.altura;
-const LARGURA = Math.ceil(CAIXA.largura * ESCALA);
-const ALVO = paginaDoCursor(ESCALA, CURSOR);
+const ALVO = cursorNaMarca(ALTURA / CAIXA.altura, CURSOR);
 /** One step of the loop (a rest on a corner, then a move); a full turn is four. */
 const PASSO_MS = 400;
 /** The status breathes once per turn of the loop: a sweep over most of it, then a rest. */
@@ -45,24 +42,6 @@ const TROCA_MS = 110;
 /** Width of each slice of the status overlay, and half the width of the breath across it. */
 const FATIA = 8;
 const BANDA = 36;
-
-const Caminho = Animated.createAnimatedComponent(Path);
-
-function Marca({ fase, repouso, colapso, tom, cor }: {
-  fase: SharedValue<number>; repouso: SharedValue<number>; colapso: SharedValue<number>; tom: SharedValue<number>; cor: string;
-}) {
-  const quadro = useDerivedValue(() => tracados(fase.value, repouso.value, colapso.value, ALVO));
-  // The stroke follows `color` (currentColor): react-native-svg's web shapes drop an animated `stroke` string.
-  const verso = useAnimatedProps(() => ({ d: quadro.value.verso, color: interpolateColor(tom.value, [0, 1], [LARANJA, cor]) }), [cor]);
-  const frente = useAnimatedProps(() => ({ d: quadro.value.frente, color: interpolateColor(tom.value, [0, 1], [LARANJA, cor]) }), [cor]);
-  const [inicial] = useState(() => tracados(fase.get(), repouso.get(), colapso.get(), ALVO));
-  return (
-    <Svg width={LARGURA} height={ALTURA} viewBox={`${CAIXA.x} ${CAIXA.y} ${LARGURA / ESCALA} ${CAIXA.altura}`} aria-hidden>
-      <Caminho d={inicial.verso} animatedProps={verso} fill="none" stroke="currentColor" strokeWidth={TRACO} />
-      <Caminho d={inicial.frente} animatedProps={frente} fill="none" stroke="currentColor" strokeWidth={TRACO} />
-    </Svg>
-  );
-}
 
 /**
  * One slice of the orange copy of the status, lit while the breath passes over it. The copy keeps
@@ -186,7 +165,8 @@ export default function Andamento({ estado, texto, aoTentar, aoConcluir }: {
 
   return (
     <Animated.View testID="andamento" accessibilityLiveRegion="polite" style={[{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }, linha]}>
-      <Marca fase={fase} repouso={repouso} colapso={colapso} tom={tom} cor={estado === 'erro' ? colors.foreground : colors.mutedForeground} />
+      <MarcaAnimada altura={ALTURA} pose={{ fase, repouso, colapso }} cursor={ALVO} tom={tom}
+        cor={estado === 'erro' ? colors.foreground : colors.mutedForeground} />
       <Animated.View style={[{ flex: 1, gap: spacing.sm, paddingTop: (ALTURA - typography.base.lineHeight) / 2 }, lado]}>
         {mostrado.estado === 'pensando' || mostrado.estado === 'escrevendo'
           ? <Respiro texto={mostrado.texto} estilo={estilo} cor={corDoTexto} onda={onda} />

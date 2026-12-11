@@ -4,7 +4,7 @@ import { Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import Glass from './Glass';
+import Glass, { CamadaDeVidro, NaFrente } from './Glass';
 import { Icone, type NomeIcone } from './icons';
 import { Pressionavel, useSurgimento } from './Movimento';
 import { BotaoDeIcone, ItemDeMenu, LinhaTocavel, Marca, Texto, tintaDoDestaque, tintaDoToque, type EstadoDoToque } from './ui';
@@ -55,68 +55,74 @@ export default function BarraLateral({ conta, aberta, pesquisaAberta, aoAlternar
   const perfilVisivel = perfilAberto && aberta;
   const menu = useSurgimento(perfilVisivel, { de: 0.94 });
   useFecharComVoltar(perfilVisivel, () => setPerfilAberto(false));
+  const rodape = insets.bottom + spacing.md;
+  // The pane is its own glass layer: its popups (this account menu, a conversation's menu) blur it.
   return (
-    <Glass opaco semSombra style={{ flex: 1, gap: spacing.md, paddingTop: insets.top + spacing.md,
-      paddingBottom: insets.bottom + spacing.md, paddingHorizontal: spacing.md }}>
-      <View style={[styles.linha, { justifyContent: 'space-between', minHeight: 44, paddingLeft: spacing.xs }]}>
-        <Pressionavel accessibilityRole="link" accessibilityLabel="USPapo — novo chat" onPress={() => aoNavegar('/')} aperto={0.96}>
-          <Marca logo={24} fonte={22} />
-        </Pressionavel>
-        <View style={[styles.linha, { gap: spacing.xs }]}>
-          <BotaoDeIcone icone="busca" rotulo={pesquisaAberta ? 'Fechar pesquisa' : 'Pesquisar conversas'}
-            ativo={pesquisaAberta} animar={false} onPress={aoAlternarPesquisa} tamanho={19} lado={36} />
-          <BotaoDeIcone icone="painel" rotulo="Minimizar barra lateral" onPress={aoMinimizar} tamanho={21} lado={36} />
-        </View>
-      </View>
-      <View style={{ gap: spacing.xs }}>
-        <BotaoDaBarra icone="novo" rotulo="Novo chat" aoTocar={() => aoNavegar('/')} destaque />
-        {conta.admin && Platform.OS === 'web'
-          ? <BotaoDaBarra icone="grafico" rotulo="Painel de métricas" aoTocar={() => aoNavegar('/analytics')} /> : null}
-      </View>
-      {/* History fills the remaining space; its anchored menu shares the panel's origin. */}
-      {children}
-      {perfilVisivel ? <Pressable accessibilityLabel="Fechar menu do perfil" onPress={() => setPerfilAberto(false)}
-        style={[StyleSheet.absoluteFill, { zIndex: 2 }]} /> : null}
-      <View style={{ zIndex: 3, borderTopWidth: 1, borderTopColor: alfa(colors.foreground, 0.1), paddingTop: spacing.sm }}>
-        <View style={[styles.linha, { gap: spacing.xs }]}>
-          {/* Its style is static (it gives under the finger), so the row's tint is a layer behind it. */}
-          <Pressionavel accessibilityRole="button" accessibilityLabel="Menu do perfil" aria-expanded={perfilVisivel}
-            onPress={() => setPerfilAberto((v) => !v)} aperto={0.98}
-            style={{ flex: 1, minWidth: 0, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
-              paddingHorizontal: spacing.sm, borderRadius: radius.md }}>
-            {(estado: EstadoDoToque) => (
-              <>
-                <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.md,
-                  backgroundColor: perfilVisivel ? tintaDoDestaque(estado, colors.foreground) : tintaDoToque(estado, colors.foreground) }]} />
-                <View style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center',
-                  backgroundColor: colors.brand, borderRadius: radius.full, overflow: 'hidden' }}>
-                  {conta.foto ? <Image source={{ uri: conta.foto }} style={StyleSheet.absoluteFill} />
-                    : <Texto cor={colors.brandForeground} style={{ fontFamily: fonts.title, ...typography.lg }}>{(conta.nome || 'U')[0].toUpperCase()}</Texto>}
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Texto cor={colors.foreground} numberOfLines={1} style={{ fontFamily: fonts.title, ...typography.sm }}>{conta.nome || 'Minha conta'}</Texto>
-                  <Texto v="legenda" numberOfLines={1}>{conta.email || 'USPapo'}</Texto>
-                </View>
-              </>
-            )}
+    <CamadaDeVidro painel fundo={
+      <View style={{ flex: 1, gap: spacing.md, paddingTop: insets.top + spacing.md, paddingBottom: rodape, paddingHorizontal: spacing.md }}>
+        <View style={[styles.linha, { justifyContent: 'space-between', minHeight: 44, paddingLeft: spacing.xs }]}>
+          <Pressionavel accessibilityRole="link" accessibilityLabel="USPapo — novo chat" onPress={() => aoNavegar('/')} aperto={0.96}>
+            <Marca logo={24} fonte={22} />
           </Pressionavel>
-          <BotaoDaBarra icone="ajustes" rotulo="Configurações" aoTocar={() => aoNavegar('/settings')} compacto />
+          <View style={[styles.linha, { gap: spacing.xs }]}>
+            <BotaoDeIcone icone="busca" rotulo={pesquisaAberta ? 'Fechar pesquisa' : 'Pesquisar conversas'}
+              ativo={pesquisaAberta} animar={false} onPress={aoAlternarPesquisa} tamanho={19} lado={36} />
+            <BotaoDeIcone icone="painel" rotulo="Minimizar barra lateral" onPress={aoMinimizar} tamanho={21} lado={36} />
+          </View>
+        </View>
+        <View style={{ gap: spacing.xs }}>
+          <BotaoDaBarra icone="novo" rotulo="Novo chat" aoTocar={() => aoNavegar('/')} destaque />
+          {conta.admin && Platform.OS === 'web'
+            ? <BotaoDaBarra icone="grafico" rotulo="Painel de métricas" aoTocar={() => aoNavegar('/analytics')} /> : null}
+        </View>
+        {/* History fills the remaining space; its anchored menu shares the panel's origin. */}
+        {children}
+        {perfilVisivel ? <Pressable accessibilityLabel="Fechar menu do perfil" onPress={() => setPerfilAberto(false)}
+          style={[StyleSheet.absoluteFill, { zIndex: 2 }]} /> : null}
+        <View style={{ zIndex: 3, borderTopWidth: 1, borderTopColor: alfa(colors.foreground, 0.1), paddingTop: spacing.sm }}>
+          <View style={[styles.linha, { gap: spacing.xs }]}>
+            {/* Its style is static (it gives under the finger), so the row's tint is a layer behind it. */}
+            <Pressionavel accessibilityRole="button" accessibilityLabel="Menu do perfil" aria-expanded={perfilVisivel}
+              onPress={() => setPerfilAberto((v) => !v)} aperto={0.98}
+              style={{ flex: 1, minWidth: 0, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
+                paddingHorizontal: spacing.sm, borderRadius: radius.md }}>
+              {(estado: EstadoDoToque) => (
+                <>
+                  <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.md,
+                    backgroundColor: perfilVisivel ? tintaDoDestaque(estado, colors.foreground) : tintaDoToque(estado, colors.foreground) }]} />
+                  <View style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center',
+                    backgroundColor: colors.brand, borderRadius: radius.full, overflow: 'hidden' }}>
+                    {conta.foto ? <Image source={{ uri: conta.foto }} style={StyleSheet.absoluteFill} />
+                      : <Texto cor={colors.brandForeground} style={{ fontFamily: fonts.title, ...typography.lg }}>{(conta.nome || 'U')[0].toUpperCase()}</Texto>}
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Texto cor={colors.foreground} numberOfLines={1} style={{ fontFamily: fonts.title, ...typography.sm }}>{conta.nome || 'Minha conta'}</Texto>
+                    <Texto v="legenda" numberOfLines={1}>{conta.email || 'USPapo'}</Texto>
+                  </View>
+                </>
+              )}
+            </Pressionavel>
+            <BotaoDaBarra icone="ajustes" rotulo="Configurações" aoTocar={() => aoNavegar('/settings')} compacto />
+          </View>
         </View>
         {menu.montado ? (
-          <Glass opaco radius={radius.lg} movimento={menu.movimento} origem="left bottom" pointerEvents={perfilVisivel ? 'auto' : 'none'}
-            style={{ position: 'absolute', left: 0, right: 0, bottom: 64, padding: spacing.xs }}>
-            <Reanimated.View style={menu.conteudo}>
-              <View style={{ paddingHorizontal: spacing.md, paddingVertical: spacing.sm }}>
-                <Texto cor={colors.foreground} numberOfLines={1}>{conta.nome || 'Minha conta'}</Texto>
-                <Texto v="legenda" numberOfLines={1}>{conta.email}</Texto>
-              </View>
-              <View style={{ borderTopWidth: 1, borderTopColor: alfa(colors.foreground, 0.1), marginVertical: spacing.xs }} />
-              <ItemDeMenu icone="sair" rotulo="Sair" onPress={() => { setPerfilAberto(false); aoSair(); }} />
-            </Reanimated.View>
-          </Glass>
+          <NaFrente>
+            {/* 64 above the footer's bottom: just over its top edge. */}
+            <Glass desfoque radius={radius.lg} movimento={menu.movimento} origem="left bottom" pointerEvents={perfilVisivel ? 'auto' : 'none'}
+              style={{ position: 'absolute', left: spacing.md, right: spacing.md, bottom: rodape + 64, padding: spacing.xs }}>
+              <Reanimated.View style={menu.conteudo}>
+                <View style={{ paddingHorizontal: spacing.md, paddingVertical: spacing.sm }}>
+                  <Texto cor={colors.foreground} numberOfLines={1}>{conta.nome || 'Minha conta'}</Texto>
+                  <Texto v="legenda" numberOfLines={1}>{conta.email}</Texto>
+                </View>
+                <View style={{ borderTopWidth: 1, borderTopColor: alfa(colors.foreground, 0.1), marginVertical: spacing.xs }} />
+                <ItemDeMenu icone="sair" rotulo="Sair" onPress={() => { setPerfilAberto(false); aoSair(); }} />
+              </Reanimated.View>
+            </Glass>
+          </NaFrente>
         ) : null}
       </View>
-    </Glass>
+    } />
   );
 }
 

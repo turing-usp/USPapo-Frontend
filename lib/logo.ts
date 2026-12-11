@@ -1,65 +1,67 @@
 /**
- * The animated USPapo mark (components/chat/Andamento.tsx), in the units of LogoUSPapo's viewBox.
+ * The USPapo mark, still (LogoUSPapo, the icons) and animated (components/MarcaAnimada.tsx).
  *
- * The logo's two pages are parallelograms: the back one (upper left, with three text lines) and the
- * front one (lower right), which always hides the part of the back page that lies under it. While
- * loading, the pages go around one square counterclockwise from opposite corners, a step at a time,
- * starting from the logo itself (each page sits halfway along a side of the square). From any point
- * of that loop the mark can settle back into the logo (`repouso`) or collapse into the answer's
- * cursor (`colapso`): both blend away from the loop as it keeps moving, so nothing stops short.
- * The back page's text lines belong to the still logo: they slide under the front page as the loop
- * leaves it and come back out when the mark settles.
+ * The mark is the Torre do Relógio's two blades, drawn on the Turing manual's grid in 30° isometry
+ * (data-manual/malha, "Lâminas"): two frames one module thick in the blades' plane, the front one
+ * four modules nearer and two higher (a pure horizontal shift on screen), hiding the back one plus a
+ * one-module gap; three ticks on the back blade; the two acute outer corners rounded (0.78 module).
+ *
+ * Everything is built in the blades' own plane ("face" coordinates i, j, in modules: i grows away
+ * from the viewer, j down) out of axis-aligned rectangles, then projected to the screen. One path,
+ * filled nonzero: overlapping rectangles merge with no seams.
+ *
+ * While loading, the blades go around one square (on screen) counterclockwise from opposite corners,
+ * a step at a time, and swap places: the tower turning. From any point of that loop the mark can
+ * settle back into the logo (`repouso`) or collapse into the answer's cursor (`colapso`); both blend
+ * away from the loop as it keeps moving, so nothing stops short. Collapsing also turns the
+ * projection upright, so the blades end as the cursor's plain bar. The ticks belong to the still
+ * logo: they slide under the gap as the loop leaves it and come back out when the mark settles.
  *
  * The pose functions are worklets: Reanimated runs them on the UI thread every frame.
  */
 
 export type Vetor = [number, number];
-/** A parallelogram: its top-left corner, its top edge and its left edge. */
-export type Pagina = { o: Vetor; u: Vetor; v: Vetor };
+/** A rectangle on screen, in modules. */
+export type Retangulo = { x: number; y: number; largura: number; altura: number };
+/** A rectangle in the blades' plane: i0 < i1, j0 < j1. */
+type Ret = { i0: number; j0: number; i1: number; j1: number };
 
-export const VERSO: Pagina = { o: [143.79671, 46.152882], u: [141.78215, 81.85796], v: [0, 328.716238] };
-export const FRENTE: Pagina = { o: [228.13173, 55.371627], u: [140.57466, 81.914983], v: [0.02495, 315.267903] };
-/** Stroke width of both pages. */
-export const TRACO = 25;
-/** Half the side of the square: how far each page moves up or down from its place in the logo. */
-const MEIO_LADO = 42;
-/** Fraction of each step a page rests on its corner before moving on. */
+const COS30 = Math.sqrt(3) / 2;
+/** Width and height of a blade, and where the front one sits from the back one. */
+const LARGURA = 6;
+const ALTURA = 14;
+const FRENTE: Vetor = [-4, -2];
+const ESPESSURA = 1;
+const VAO = 1;
+/** The manual's rounding of an outer corner (data-manual/manual-idv-turing.md, p.7). */
+const RAIO = 0.78;
+/** The back blade's ticks: cells at i = 3, rows 3, 6 and 9. */
+const TIQUE_I = 3;
+const TIQUES = [3, 6, 9];
+/** Half the loop's side, along j (vertical on screen): the square is as tall as the blades' shift is wide. */
+const MEIO = 2 * COS30;
+/** Fraction of each step a blade rests on its corner before moving on. */
 const PAUSA = 0.18;
-/** Every pose fits in this box, strokes and miter tips included. */
-export const CAIXA = { x: 131.3, y: -17.6, largura: 251.3, altura: 538.2 };
+/**
+ * Every pose fits in this box: the loop moves the blades MEIO up and down, and turning upright while
+ * collapsing widens them a little.
+ */
+export const CAIXA: Retangulo = { x: -5.3, y: -3 - MEIO - 0.05, largura: 8.77, altura: 17 + 2 * MEIO + 0.1 };
 
-/** A logo point in the back page's own coordinates (fractions of its edges). */
-function local(p: Pagina, [x, y]: Vetor): Vetor {
-  const s = (x - p.o[0]) / p.u[0];
-  return [s, (y - p.o[1] - s * p.u[1]) / p.v[1]];
-}
-
-/** The back page's text lines, which run on under the front page's left edge. */
-const LINHAS: [Vetor, Vetor][] = [150.72653, 228.6491, 306.48441].map((y) => [local(VERSO, [189.00964, y]), local(VERSO, [228.1516, y])]);
-
-/** Corners of the square for a page's top-left corner, counterclockwise: top left, bottom left, bottom right, top right. */
-const CANTOS: Vetor[] = [
-  [VERSO.o[0], VERSO.o[1] - MEIO_LADO],
-  [VERSO.o[0], VERSO.o[1] + MEIO_LADO],
-  [FRENTE.o[0], FRENTE.o[1] + MEIO_LADO],
-  [FRENTE.o[0], FRENTE.o[1] - MEIO_LADO],
-];
-/** The corner each page reaches first: the back page goes down, the front page goes up. */
+/** Corners of the loop, for a blade's origin, counterclockwise on screen: top left, bottom left, bottom right, top right. */
+const CANTOS: Vetor[] = [[0, -MEIO], [0, MEIO], [FRENTE[0], FRENTE[1] + MEIO], [FRENTE[0], FRENTE[1] - MEIO]];
+/** The corner each blade reaches first: the back one goes down, the front one goes up. */
 const PRIMEIRO_VERSO = 1;
 const PRIMEIRO_FRENTE = 3;
 
-/** The answer's cursor as a page: a bar whose stroke fills it, `escala` px per unit. */
-export function paginaDoCursor(escala: number, cursor: { x: number; y: number; largura: number; altura: number }): Pagina {
-  return {
-    o: [CAIXA.x + cursor.x / escala + TRACO / 2, CAIXA.y + cursor.y / escala + TRACO / 2],
-    u: [Math.max(1, cursor.largura / escala - TRACO), 0],
-    v: [0, Math.max(1, cursor.altura / escala - TRACO)],
-  };
+function misturar(a: number, b: number, t: number): number {
+  'worklet';
+  return a + (b - a) * t;
 }
 
-function misturar(a: Vetor, b: Vetor, t: number): Vetor {
+function misturarV(a: Vetor, b: Vetor, t: number): Vetor {
   'worklet';
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  return [misturar(a[0], b[0], t), misturar(a[1], b[1], t)];
 }
 
 function suave(t: number): number {
@@ -68,125 +70,129 @@ function suave(t: number): number {
 }
 
 /**
- * Where a page's top-left corner is at `fase` (in steps). Over the first half step the page leaves
- * its place in the logo (the middle of a side) for its first corner; then it moves corner to corner.
+ * Where a blade's origin is at `fase` (in steps). Over the first half step it leaves its place in
+ * the logo (the middle of a side) for its first corner; then it moves corner to corner.
  */
 function canto(fase: number, primeiro: number): Vetor {
   'worklet';
   if (fase < 0.5) {
     const antes = CANTOS[(primeiro + 3) % 4];
     const depois = CANTOS[primeiro];
-    return misturar(misturar(antes, depois, 0.5), depois, suave(Math.max(0, fase) / 0.5));
+    return misturarV(misturarV(antes, depois, 0.5), depois, suave(Math.max(0, fase) / 0.5));
   }
   const passo = Math.floor(fase - 0.5);
   const f = Math.min(1, Math.max(0, (fase - 0.5 - passo - PAUSA) / (1 - PAUSA)));
-  return misturar(CANTOS[(primeiro + passo) % 4], CANTOS[(primeiro + passo + 1) % 4], suave(f));
+  return misturarV(CANTOS[(primeiro + passo) % 4], CANTOS[(primeiro + passo + 1) % 4], suave(f));
 }
 
-function pagina(base: Pagina, primeiro: number, fase: number, repouso: number, colapso: number, cursor: Pagina): Pagina {
+/** The four bars of a frame `t` thick (a thick enough frame is the whole rectangle). They overlap at the corners. */
+function barras(r: Ret, t: number): Ret[] {
   'worklet';
-  const o = misturar(canto(fase, primeiro), base.o, repouso);
-  return { o: misturar(o, cursor.o, colapso), u: misturar(base.u, cursor.u, colapso), v: misturar(base.v, cursor.v, colapso) };
+  const e = Math.min(t, (r.i1 - r.i0) / 2, (r.j1 - r.j0) / 2);
+  return [
+    { i0: r.i0, j0: r.j0, i1: r.i1, j1: r.j0 + e },
+    { i0: r.i0, j0: r.j1 - e, i1: r.i1, j1: r.j1 },
+    { i0: r.i0, j0: r.j0, i1: r.i0 + e, j1: r.j1 },
+    { i0: r.i1 - e, j0: r.j0, i1: r.i1, j1: r.j1 },
+  ];
 }
 
-function ponto(p: Pagina, s: number, t: number): Vetor {
+/** `r` minus `h`, as up to four overlapping rectangles that keep r's outer edges. */
+function menos(r: Ret, h: Ret): Ret[] {
   'worklet';
-  return [p.o[0] + s * p.u[0] + t * p.v[0], p.o[1] + s * p.u[1] + t * p.v[1]];
-}
-
-function vertices(p: Pagina): Vetor[] {
-  'worklet';
-  return [ponto(p, 0, 0), ponto(p, 1, 0), ponto(p, 1, 1), ponto(p, 0, 1)];
-}
-
-/** The stretch [entra, sai] of segment a-b inside the convex page `p` (Cyrus-Beck), or null. */
-function dentro(a: Vetor, b: Vetor, p: Vetor[]): Vetor | null {
-  'worklet';
-  let entra = 0;
-  let sai = 1;
-  const d: Vetor = [b[0] - a[0], b[1] - a[1]];
-  for (let i = 0; i < 4; i++) {
-    const q = p[i];
-    const r = p[(i + 1) % 4];
-    // Corners run clockwise on screen (y down), so (-dy, dx) of each edge points inward.
-    const n: Vetor = [q[1] - r[1], r[0] - q[0]];
-    const num = n[0] * (q[0] - a[0]) + n[1] * (q[1] - a[1]);
-    const den = n[0] * d[0] + n[1] * d[1];
-    if (Math.abs(den) < 1e-9) {
-      if (num > 0) return null;
-    } else if (den > 0) entra = Math.max(entra, num / den);
-    else sai = Math.min(sai, num / den);
-    if (entra >= sai) return null;
-  }
-  return [entra, sai];
-}
-
-/** The parts of segment a-b outside `frente`, as [from, to] fractions. */
-function fora(a: Vetor, b: Vetor, frente: Vetor[]): Vetor[] {
-  'worklet';
-  const coberto = dentro(a, b, frente);
-  if (!coberto) return [[0, 1]];
-  const partes: Vetor[] = [];
-  if (coberto[0] > 1e-6) partes.push([0, coberto[0]]);
-  if (coberto[1] < 1 - 1e-6) partes.push([coberto[1], 1]);
+  if (r.i1 <= h.i0 || r.i0 >= h.i1 || r.j1 <= h.j0 || r.j0 >= h.j1) return [r];
+  const partes: Ret[] = [];
+  if (h.i0 > r.i0) partes.push({ i0: r.i0, j0: r.j0, i1: h.i0, j1: r.j1 });
+  if (h.i1 < r.i1) partes.push({ i0: h.i1, j0: r.j0, i1: r.i1, j1: r.j1 });
+  if (h.j0 > r.j0) partes.push({ i0: r.i0, j0: r.j0, i1: r.i1, j1: h.j0 });
+  if (h.j1 < r.j1) partes.push({ i0: r.i0, j0: h.j1, i1: r.i1, j1: r.j1 });
   return partes;
 }
 
-const n1 = (x: number) => {
+const n2 = (x: number) => {
   'worklet';
-  return Math.round(x * 10) / 10;
+  return Math.round(x * 100) / 100;
 };
 
 /**
- * The SVG paths of one frame: the front page, and what shows of the back page (its outline and
- * lines minus the front page). Contiguous visible stretches of the outline stay one subpath, so
- * their corners keep the logo's mitered joins.
+ * One rectangle as a closed subpath on screen. `a` is the projection's i column (j maps straight
+ * down); a corner listed in `redondos` gets the manual's quarter circle (a cubic, which the
+ * projection turns into the right ellipse arc).
  */
-export function tracados(fase: number, repouso: number, colapso: number, cursor: Pagina): { verso: string; frente: string } {
+function subcaminho(r: Ret, a: Vetor, redondos: Vetor[], raio: number): string {
   'worklet';
-  const verso = pagina(VERSO, PRIMEIRO_VERSO, fase, repouso, colapso, cursor);
-  const frente = vertices(pagina(FRENTE, PRIMEIRO_FRENTE, fase, repouso, colapso, cursor));
-  const contorno = vertices(verso);
-
-  // Visible stretches of the back outline in drawing order: [edge, from, to].
-  const trechos: number[][] = [];
-  for (let i = 0; i < 4; i++) {
-    for (const [de, ate] of fora(contorno[i], contorno[(i + 1) % 4], frente)) trechos.push([i, de, ate]);
-  }
-  const emenda = (a: number[], b: number[]) => a[2] > 1 - 1e-6 && b[1] < 1e-6 && (a[0] + 1) % 4 === b[0];
+  const w = r.i1 - r.i0;
+  const h = r.j1 - r.j0;
+  if (w < 1e-3 || h < 1e-3) return '';
+  const cantos: Vetor[] = [[r.i0, r.j0], [r.i1, r.j0], [r.i1, r.j1], [r.i0, r.j1]];
+  const marcado = cantos.map((c) => redondos.some((p) => Math.abs(p[0] - c[0]) < 1e-6 && Math.abs(p[1] - c[1]) < 1e-6));
+  const quantos = marcado.filter(Boolean).length;
+  const rr = Math.min(raio, w, h) / (quantos > 1 ? 2 : 1);
+  const tela = (p: Vetor) => `${n2(a[0] * p[0])} ${n2(a[1] * p[0] + p[1])}`;
   let d = '';
-  if (trechos.length === 4 && trechos.every((t) => t[1] < 1e-6 && t[2] > 1 - 1e-6)) {
-    d = `M${n1(contorno[0][0])} ${n1(contorno[0][1])}L${n1(contorno[1][0])} ${n1(contorno[1][1])}L${n1(contorno[2][0])} ${n1(contorno[2][1])}L${n1(contorno[3][0])} ${n1(contorno[3][1])}Z`;
-  } else if (trechos.length) {
-    // Start right after a break, so no stretch is split at the first corner.
-    let inicio = 0;
-    for (let i = 0; i < trechos.length; i++) {
-      if (!emenda(trechos[(i + trechos.length - 1) % trechos.length], trechos[i])) {
-        inicio = i;
-        break;
-      }
+  for (let k = 0; k < 4; k++) {
+    const c = cantos[k];
+    if (!marcado[k] || rr < 1e-3) {
+      d += `${k ? 'L' : 'M'}${tela(c)}`;
+      continue;
     }
-    for (let k = 0; k < trechos.length; k++) {
-      const atual = trechos[(inicio + k) % trechos.length];
-      const a = contorno[atual[0]];
-      const b = contorno[(atual[0] + 1) % 4];
-      const de = misturar(a, b, atual[1]);
-      const ate = misturar(a, b, atual[2]);
-      const continua = k > 0 && emenda(trechos[(inicio + k - 1) % trechos.length], atual);
-      d += `${continua ? '' : `M${n1(de[0])} ${n1(de[1])}`}L${n1(ate[0])} ${n1(ate[1])}`;
-    }
+    const antes = cantos[(k + 3) % 4];
+    const depois = cantos[(k + 1) % 4];
+    const ua: Vetor = [Math.sign(c[0] - antes[0]), Math.sign(c[1] - antes[1])];
+    const ub: Vetor = [Math.sign(depois[0] - c[0]), Math.sign(depois[1] - c[1])];
+    const K = 0.5523;
+    const p: Vetor = [c[0] - rr * ua[0], c[1] - rr * ua[1]];
+    const c1: Vetor = [c[0] - rr * (1 - K) * ua[0], c[1] - rr * (1 - K) * ua[1]];
+    const c2: Vetor = [c[0] + rr * (1 - K) * ub[0], c[1] + rr * (1 - K) * ub[1]];
+    const q: Vetor = [c[0] + rr * ub[0], c[1] + rr * ub[1]];
+    d += `${k ? 'L' : 'M'}${tela(p)}C${tela(c1)} ${tela(c2)} ${tela(q)}`;
   }
-  // How much of the text lines shows: all of it in the logo, none once the loop is under way.
-  const linhas = Math.max(repouso, 1 - suave(Math.min(1, Math.max(0, fase) / 0.5)));
-  for (const [s, t] of linhas > 1e-3 ? LINHAS : []) {
-    const a = ponto(verso, t[0] + (s[0] - t[0]) * linhas, t[1] + (s[1] - t[1]) * linhas);
-    const b = ponto(verso, t[0], t[1]);
-    for (const [de, ate] of fora(a, b, frente)) {
-      const p = misturar(a, b, de);
-      const q = misturar(a, b, ate);
-      d += `M${n1(p[0])} ${n1(p[1])}L${n1(q[0])} ${n1(q[1])}`;
-    }
-  }
-  const f = frente.map((p) => `${n1(p[0])} ${n1(p[1])}`);
-  return { verso: d || 'M0 0', frente: `M${f[0]}L${f[1]}L${f[2]}L${f[3]}Z` };
+  return `${d}Z`;
 }
+
+/** The answer's cursor (in px, from the top left of a mark `escala` px per module) on screen, in modules. */
+export function cursorNaMarca(escala: number, cursor: { x: number; y: number; largura: number; altura: number }): Retangulo {
+  return { x: CAIXA.x + cursor.x / escala, y: CAIXA.y + cursor.y / escala, largura: cursor.largura / escala, altura: cursor.altura / escala };
+}
+
+/** The mark's path for one frame, on screen, in modules (the still logo: `quadro(0, 1, 0, …)`). */
+export function quadro(fase: number, repouso: number, colapso: number, cursor: Retangulo): string {
+  'worklet';
+  // The projection's i column: isometric, turning upright (and mirrored, so i still runs left) as it collapses.
+  const a: Vetor = [misturar(-COS30, -1, colapso), misturar(-0.5, 0, colapso)];
+  // The cursor in the blades' plane, under the upright projection.
+  const alvo: Ret = { i0: -(cursor.x + cursor.largura), j0: cursor.y, i1: -cursor.x, j1: cursor.y + cursor.altura };
+  const blade = (o: Vetor): Ret => ({
+    i0: misturar(o[0], alvo.i0, colapso), j0: misturar(o[1], alvo.j0, colapso),
+    i1: misturar(o[0] + LARGURA, alvo.i1, colapso), j1: misturar(o[1] + ALTURA, alvo.j1, colapso),
+  });
+  const ov = misturarV(canto(fase, PRIMEIRO_VERSO), [0, 0], repouso);
+  const of = misturarV(canto(fase, PRIMEIRO_FRENTE), FRENTE, repouso);
+  const verso = blade(ov);
+  const frente = blade(of);
+  // Collapsing, the gap closes, and a frame narrower than two modules is solid: both end as the cursor's bar.
+  const vao = VAO * (1 - colapso);
+  const oculto: Ret = { i0: frente.i0 - vao, j0: frente.j0 - vao, i1: frente.i1 + vao, j1: frente.j1 + vao };
+  const redondos: Vetor[] = [[verso.i1, verso.j0], [frente.i0, frente.j1]];
+
+  let d = '';
+  for (const barra of barras(verso, ESPESSURA)) {
+    for (const parte of menos(barra, oculto)) d += subcaminho(parte, a, redondos, RAIO);
+  }
+  // How much of the ticks shows: all of it in the logo, none once the loop is under way.
+  const tiques = Math.max(repouso, 1 - suave(Math.min(1, Math.max(0, fase) / 0.5))) * (1 - colapso);
+  if (tiques > 1e-3) {
+    for (const j of TIQUES) {
+      const tique: Ret = { i0: ov[0] + TIQUE_I, j0: ov[1] + j, i1: ov[0] + TIQUE_I + tiques, j1: ov[1] + j + 1 };
+      for (const parte of menos(tique, oculto)) d += subcaminho(parte, a, [], 0);
+    }
+  }
+  for (const barra of barras(frente, ESPESSURA)) d += subcaminho(barra, a, redondos, RAIO);
+  return d || 'M0 0';
+}
+
+/** The still logo, cropped to its own box (LogoUSPapo, scripts/icones.mjs). */
+export const MARCA = {
+  d: quadro(0, 1, 0, { x: 0, y: 0, largura: 1, altura: 1 }),
+  caixa: { x: -3 * 2 * COS30, y: -3, largura: 10 * COS30, altura: 17 } satisfies Retangulo,
+};

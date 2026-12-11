@@ -38,7 +38,7 @@ function itensPara(texto: string): ItemDoMenu[] {
 
 const AbrirMenu = createContext<(texto: string, ancora: Ancora) => void>(() => undefined);
 
-/** One menu for every message of a screen; must start at the window's origin, like the menu itself. */
+/** One menu for every message of a screen; it opens in the front of the screens' glass layer (MenuAncorado). */
 export function MenuDasMensagens({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState<{ texto: string; ancora: Ancora } | null>(null);
   const abrir = useCallback((texto: string, ancora: Ancora) => setMenu({ texto, ancora }), []);

@@ -433,15 +433,18 @@ npm run icones     # scripts/icones.mjs; precisa do ImageMagick 7 com librsvg (c
 
 Redesenha todos os ícones e as marcas SVG a partir do caminho único da marca:
 `assets/images/` (`icon.png`, `ios-icon-dark.png`, `ios-icon-tinted.png`,
-`android-icon-foreground.png`, `android-icon-monochrome.png`, `favicon.png`),
-`public/` (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`,
-`favicon.svg`, `favicon.ico`) e `assets/marca/` (SVGs). Quais arquivos são
-quais e como são desenhados: "Ícone do app e marca" em
-[`interface.md`](interface.md). Rode depois de mudar a marca ou as cores da
-paleta e versione os arquivos gerados. A splash e o ícone de notificação não
-são gerados por ele.
+`android-icon-foreground.png`, `android-icon-monochrome.png`, `favicon.png`,
+`splash-icon.png`, `notificacao.png`), `public/` (`apple-touch-icon.png`,
+`icon-192.png`, `icon-512.png`, `favicon.svg`, `favicon.ico`) e
+`assets/marca/` (SVGs). Quais arquivos são quais e como são desenhados:
+"Ícone do app e marca" em [`interface.md`](interface.md). Rode depois de mudar
+a marca ou as cores da paleta e versione os arquivos gerados. A splash tem de
+continuar do tamanho da tela de abertura (`imageWidth` do `app.json` =
+`LADO_DA_ABERTURA` de `components/Abertura.tsx` e do script; o
+`expo-splash-screen` encaixa a imagem num quadrado desse lado, por isso a
+imagem é quadrada; `tests/logo.test.ts` confere).
 
-> Mudar ícones muda o fingerprint nativo: o resultado só chega ao app num
+> Mudar ícones ou a splash muda o fingerprint nativo: o resultado só chega ao app num
 > **binário novo** (`npm run apk:preview`, build do EAS ou Xcode), nunca por
 > OTA. O site pega os ícones novos no próximo deploy.
 

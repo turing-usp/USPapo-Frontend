@@ -1,12 +1,13 @@
 /**
- * Small opaque-glass menus anchored to what opened them: the kebab button of a conversation in the
- * drawer, or a finger's long press (a conversation, a message). They pop out of that point.
+ * Small glass menus anchored to what opened them: the kebab button of a conversation in the drawer,
+ * or a finger's long press (a conversation, a message). They pop out of that point, in the front of
+ * their glass layer (NaFrente), blurring what they float over.
  */
 import React, { useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Reanimated from 'react-native-reanimated';
 
-import Glass from './Glass';
+import Glass, { NaFrente, useAreaDaCamada, type AreaDaCamada } from './Glass';
 import { Icone, type NomeIcone } from './icons';
 import { useSurgimento } from './Movimento';
 import { ItemDeMenu, LinhaTocavel } from './ui';
@@ -24,6 +25,24 @@ export type MenuAberto = { itens: ItemDoMenu[]; ancora: Ancora };
 
 /** A long press at (x, y): the menu opens centered under the finger, or above it. */
 export const ancoraDoToque = (x: number, y: number): Ancora => ({ direita: x + LARGURA / 2, topo: y - 12, base: y + 12 });
+
+/** Gap kept between the menu and the edges of its area. */
+const MARGEM = 8;
+
+/**
+ * Where a menu of `linhas` rows opens for `ancora`, kept inside `area` (its glass layer: the screen,
+ * or the open drawer): below the anchor, or above it when the bottom would clip; right-aligned to it.
+ * `origem` is the point it grows from, in its own box (the anchor, clamped to the menu).
+ */
+export function posicaoDoMenu(ancora: Ancora, linhas: number, area: AreaDaCamada) {
+  const { direita, topo, base } = ancora;
+  const altura = linhas * LINHA + 8;
+  const left = Math.max(MARGEM, Math.min(direita - LARGURA, area.largura - LARGURA - MARGEM));
+  const abaixo = base + altura + MARGEM < area.altura;
+  const top = abaixo ? base + 4 : Math.max(MARGEM, topo - altura - 4);
+  const origem = `${Math.round(Math.min(LARGURA, Math.max(0, direita - left)))}px ${abaixo ? 0 : altura}px`;
+  return { left, top, origem };
+}
 
 /** The kebab button; `aoSobrevoar` tells its row whether the mouse is over it (web), so the row stays lit. */
 export function BotaoAcoes({ rotulo, aoAbrir, aoSobrevoar, aberto = false }: {
@@ -43,12 +62,15 @@ export function BotaoAcoes({ rotulo, aoAbrir, aoSobrevoar, aberto = false }: {
 }
 
 /**
- * Its parent must start at the window's origin (the anchor is in window coordinates). A new menu is
- * a new anchor; while it leaves it stays where it was. Choosing an item closes it.
+ * Its glass layer must start at the window's origin (the anchor is in window coordinates): the
+ * screens' layer and the open drawer's do. It stays inside that layer (`posicaoDoMenu`), so a menu
+ * opened in the drawer never spills over the scrim. A new menu is a new anchor; while it leaves it
+ * stays where it was. Choosing an item closes it.
  */
 export function MenuAncorado({ aberto, aoFechar }: { aberto: MenuAberto | null; aoFechar: () => void }) {
   const { radius, spacing } = useTheme();
-  const { width, height } = useWindowDimensions();
+  const janela = useWindowDimensions();
+  const area = useAreaDaCamada() ?? { largura: janela.width, altura: janela.height };
   const [ultimo, setUltimo] = useState(aberto);
   if (aberto && aberto.ancora !== ultimo?.ancora) setUltimo(aberto);
   const visivel = !!aberto;
@@ -58,28 +80,24 @@ export function MenuAncorado({ aberto, aoFechar }: { aberto: MenuAberto | null; 
 
   const menu = aberto ?? ultimo;
   if (!menu || !montado) return null;
-  const { direita, topo, base } = menu.ancora;
-  const altura = menu.itens.length * LINHA + 8;
-  const left = Math.max(8, Math.min(direita - LARGURA, width - LARGURA - 8));
-  const abaixo = base + altura + 8 < height;
-  const top = abaixo ? base + 4 : Math.max(8, topo - altura - 4);
-  // It grows from the anchor: the kebab's right edge, or the finger (clamped to the menu).
-  const origem = `${Math.round(Math.min(LARGURA, Math.max(0, direita - left)))}px ${abaixo ? 0 : altura}px`;
+  const { left, top, origem } = posicaoDoMenu(menu.ancora, menu.itens.length, area);
 
   return (
-    <View pointerEvents={visivel ? 'auto' : 'none'} style={[StyleSheet.absoluteFill, { zIndex: 10 }]}>
-      <Pressable accessibilityLabel="Fechar menu" onPress={aoFechar} style={StyleSheet.absoluteFill} />
-      <Glass opaco radius={radius.lg} movimento={movimento} origem={origem}
-        style={{ position: 'absolute', left, top, width: LARGURA, padding: spacing.xs }}>
-        <Reanimated.View style={conteudo}>
-          {menu.itens.map((item) => (
-            <ItemDeMenu key={item.rotulo} icone={item.icone} rotulo={item.rotulo} onPress={() => {
-              aoFechar();
-              item.acao();
-            }} />
-          ))}
-        </Reanimated.View>
-      </Glass>
-    </View>
+    <NaFrente>
+      <View pointerEvents={visivel ? 'auto' : 'none'} style={StyleSheet.absoluteFill}>
+        <Pressable accessibilityLabel="Fechar menu" onPress={aoFechar} style={StyleSheet.absoluteFill} />
+        <Glass desfoque radius={radius.lg} movimento={movimento} origem={origem}
+          style={{ position: 'absolute', left, top, width: LARGURA, padding: spacing.xs }}>
+          <Reanimated.View style={conteudo}>
+            {menu.itens.map((item) => (
+              <ItemDeMenu key={item.rotulo} icone={item.icone} rotulo={item.rotulo} onPress={() => {
+                aoFechar();
+                item.acao();
+              }} />
+            ))}
+          </Reanimated.View>
+        </Glass>
+      </View>
+    </NaFrente>
   );
 }

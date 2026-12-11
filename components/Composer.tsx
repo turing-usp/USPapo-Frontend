@@ -14,6 +14,9 @@ import { useDitado } from '../lib/device';
 import { alfa, useTheme } from '../theme';
 
 const ALVO = 44;
+/** The pill's padding; its corners are concentric with the round buttons inside (half a target plus this). */
+const RECUO = 8;
+const RAIO = ALVO / 2 + RECUO;
 const LINHA = 24;
 const PADDING_V = 10;
 const ALTURA_MAX = LINHA * 6 + PADDING_V * 2;
@@ -73,7 +76,7 @@ export default function Composer({ value, onChange, onSubmit, placeholder = 'Per
 
   return (
     <View>
-      <Glass desfoque={desfoque} radius={28} borda={{ borderColor: colors.brand, borderWidth: 1.5 }} style={styles.pilula}>
+      <Glass desfoque={desfoque} radius={RAIO} borda={{ borderColor: colors.brand, borderWidth: 1.5 }} style={styles.pilula}>
         <TextInput
           ref={entrada}
           {...(Platform.OS === 'web' ? { rows: 1 } : null)}
@@ -116,7 +119,7 @@ export default function Composer({ value, onChange, onSubmit, placeholder = 'Per
 }
 
 const styles = StyleSheet.create({
-  pilula: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 8, paddingLeft: 16, width: '100%' },
+  pilula: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: RECUO, paddingLeft: 2 * RECUO, width: '100%' },
   alvo: { width: ALVO, height: ALVO, alignItems: 'center', justifyContent: 'center' },
   disco: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   // position: relative lifts the web textarea above the glass layers.

@@ -236,10 +236,10 @@ function BotaoTemporario({ visivel }: { visivel: boolean }) {
   const { montado, movimento } = useSurgimento(visivel, { de: 0.7 });
   if (!montado) return <View pointerEvents="none" style={styles.alvo} />;
   return (
-    <Glass desfoque radius={radius.md} movimento={movimento} aperto={0.9} disabled={!visivel} style={styles.alvo}
+    <Glass desfoque radius={radius.full} movimento={movimento} aperto={0.9} disabled={!visivel} style={styles.alvo}
       onPress={() => { void haptics.selection(); definirTemporario(!ativo); }}
       accessibilityLabel={ativo ? 'Desativar chat temporário' : 'Ativar chat temporário'}>
-      {ativo ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.md, backgroundColor: alfa(colors.accent, 0.14) }]} /> : null}
+      {ativo ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.full, backgroundColor: alfa(colors.accent, 0.14) }]} /> : null}
       <Icone nome="temporario" cor={ativo ? colors.accent : colors.mutedForeground} tamanho={24} traco={2} />
     </Glass>
   );
@@ -263,7 +263,7 @@ export default function Chrome({ gaveta }: { gaveta: ControleDaGaveta }) {
           experimental_backgroundImage: `linear-gradient(to bottom, ${alfa(colors.canvas, 0.94)} 60%, ${alfa(colors.canvas, 0)})` }]} />
       ) : <Glass desfoque semBorda semSombra pointerEvents="none" style={[styles.status, { height: insets.top }]} />) : null}
       <View pointerEvents="box-none" style={[styles.barra, { paddingTop: insets.top + spacing.md, paddingHorizontal: spacing.lg }]}>
-        <Glass desfoque radius={radius.md} onPress={() => { gaveta.abrir(); void haptics.selection(); }}
+        <Glass desfoque radius={radius.full} onPress={() => { gaveta.abrir(); void haptics.selection(); }}
           accessibilityLabel="Abrir barra lateral" aperto={0.9} style={styles.alvo}>
           <Icone nome="painel" cor={colors.mutedForeground} tamanho={24} traco={2} />
         </Glass>
@@ -284,6 +284,6 @@ const styles = StyleSheet.create({
   status: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30 },
   barra: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   alvo: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  meio: { flex: 1, alignItems: 'center', marginTop: 2 },
+  meio: { flex: 1, alignItems: 'center' },
   gaveta: { position: 'absolute', top: 0, bottom: 0, left: 0 },
 });

@@ -1,55 +1,82 @@
-import { CAIXA, FRENTE, TRACO, VERSO, paginaDoCursor, tracados } from '../lib/logo';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { CAIXA, MARCA, cursorNaMarca, quadro } from '../lib/logo';
 
 const ESCALA = 28 / CAIXA.altura;
-const CURSOR = paginaDoCursor(ESCALA, { x: 0, y: 4, largura: 2, altura: 18 });
+const CURSOR = cursorNaMarca(ESCALA, { x: 0, y: 4, largura: 2, altura: 18 });
 const numeros = (d: string) => (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+const subcaminhos = (d: string) => (d.match(/M/g) ?? []).length;
+/** Box of a path's points (control points included: they lie inside the rounded corners' squares). */
+function caixa(d: string) {
+  const n = numeros(d);
+  const xs = n.filter((_, i) => i % 2 === 0);
+  const ys = n.filter((_, i) => i % 2 === 1);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+const raiz = (arquivo: string) => readFileSync(join(__dirname, '..', arquivo), 'utf8');
 
-test('at rest the mark is the logo: the back page cut where the front page covers it', () => {
-  const { verso, frente } = tracados(0, 0, 0, CURSOR);
-  expect(numeros(frente).slice(0, 2)).toEqual([228.1, 55.4]);
-  // LogoUSPapo's back page (the same polyline, drawn the other way round) and its three lines.
-  expect(verso).toBe('M285.6 404.1L285.6 456.7L143.8 374.9L143.8 46.2L228.1 94.8'
-    + 'M189 150.7L228.1 150.7M189 228.6L228.1 228.6M189 306.5L228.2 306.5');
+test('at rest the mark is the logo, and the icons draw that same path', () => {
+  expect(quadro(0, 0, 0, CURSOR)).toBe(MARCA.d);
+  const b = caixa(MARCA.d);
+  expect(b.x0).toBeCloseTo(MARCA.caixa.x, 1);
+  expect(b.y0).toBeCloseTo(MARCA.caixa.y, 1);
+  expect(b.x1).toBeCloseTo(MARCA.caixa.x + MARCA.caixa.largura, 1);
+  expect(b.y1).toBeCloseTo(MARCA.caixa.y + MARCA.caixa.altura, 1);
+  expect(raiz('scripts/icones.mjs')).toContain(`const CAMINHO = '${MARCA.d}';`);
 });
 
-test('the text lines slide under the front page as the loop starts and come back when it settles', () => {
-  const tracos = (d: string) => (d.match(/M/g) ?? []).length;
-  expect(tracos(tracados(0, 0, 0, CURSOR).verso)).toBe(4);
-  expect(tracos(tracados(0.5, 0, 0, CURSOR).verso)).toBe(1);
-  expect(tracos(tracados(2.2, 0, 0, CURSOR).verso)).toBeLessThanOrEqual(2);
-  expect(tracados(2.2, 1, 0, CURSOR).verso).toBe(tracados(0, 0, 0, CURSOR).verso);
+test('the splash image and the opening screen agree on the mark\'s size', () => {
+  // expo-splash-screen fits the image in an imageWidth square: the opening screen's square.
+  const lado = Number(/LADO_DA_ABERTURA = (\d+)/.exec(raiz('components/Abertura.tsx'))?.[1]);
+  expect(lado).toBeGreaterThan(0);
+  expect(JSON.parse(raiz('app.json')).expo.plugins.find((p: unknown) => Array.isArray(p) && p[0] === 'expo-splash-screen')[1].imageWidth).toBe(lado);
+  expect(raiz('scripts/icones.mjs')).toContain(`const LADO_DA_ABERTURA = ${lado};`);
+  // The splash image is the mark at rest in the box of every pose, as the opening screen draws it.
+  const animada = /const CAIXA_ANIMADA = \{ x: (\S+), y: (\S+), largura: (\S+), altura: (\S+) \}/.exec(raiz('scripts/icones.mjs'))!.slice(1).map(Number);
+  [CAIXA.x, CAIXA.y, CAIXA.largura, CAIXA.altura].forEach((v, i) => expect(animada[i]).toBeCloseTo(v, 3));
 });
 
-test('the pages swap corners counterclockwise and the loop is periodic', () => {
-  const canto = (fase: number) => numeros(tracados(fase, 0, 0, CURSOR).frente).slice(0, 2);
-  // The front page first goes up (top right), then left (top left), down, right.
-  expect(canto(0.5)).toEqual([228.1, 13.4]);
-  expect(canto(1.5)).toEqual([143.8, 4.2]);
-  expect(canto(2.5)).toEqual([143.8, 88.2]);
-  expect(canto(4.5)).toEqual(canto(0.5));
-  expect(tracados(7.3, 0, 0, CURSOR)).toEqual(tracados(3.3, 0, 0, CURSOR));
+test('the ticks slide under the gap as the loop starts and come back when it settles', () => {
+  const emRepouso = subcaminhos(quadro(0, 0, 0, CURSOR));
+  expect(subcaminhos(quadro(0.5, 0, 0, CURSOR))).toBeLessThanOrEqual(emRepouso - 3);
+  expect(quadro(2.2, 1, 0, CURSOR)).toBe(MARCA.d);
+});
+
+test('the blades swap places counterclockwise and the loop is periodic', () => {
+  // Halfway round, the front blade sits where the back one was: the mark is the logo's mirror in
+  // width, so its box still spans the logo's.
+  const meio = caixa(quadro(2.5, 0, 0, CURSOR));
+  expect(meio.x0).toBeCloseTo(MARCA.caixa.x, 1);
+  expect(meio.x1).toBeCloseTo(MARCA.caixa.x + MARCA.caixa.largura, 1);
+  expect(quadro(2.5, 0, 0, CURSOR)).not.toBe(MARCA.d);
+  expect(quadro(7.3, 0, 0, CURSOR)).toBe(quadro(3.3, 0, 0, CURSOR));
 });
 
 test('collapsing from any phase ends on the cursor, and settling ends on the logo', () => {
   for (const fase of [0.2, 1.7, 2.95, 3.4]) {
-    const fim = tracados(fase, 0, 1, CURSOR);
-    const [x, y] = numeros(fim.frente);
-    expect(x).toBeCloseTo(CAIXA.x + TRACO / 2, 0);
-    expect(y).toBeCloseTo(CAIXA.y + 4 / ESCALA + TRACO / 2, 0);
-    expect(tracados(fase, 1, 0, CURSOR)).toEqual(tracados(0, 0, 0, CURSOR));
+    const fim = caixa(quadro(fase, 0, 1, CURSOR));
+    expect(fim.x0).toBeCloseTo(CURSOR.x, 1);
+    expect(fim.y0).toBeCloseTo(CURSOR.y, 1);
+    expect(fim.x1).toBeCloseTo(CURSOR.x + CURSOR.largura, 1);
+    expect(fim.y1).toBeCloseTo(CURSOR.y + CURSOR.altura, 1);
+    expect(quadro(fase, 1, 0, CURSOR)).toBe(MARCA.d);
   }
 });
 
 test('every pose stays inside the box and moves smoothly', () => {
-  let antes = numeros(tracados(0, 0, 0, CURSOR).frente);
+  let antes = caixa(quadro(0, 0, 0, CURSOR));
   for (let fase = 0.01; fase < 4.5; fase += 0.01) {
-    const agora = numeros(tracados(fase, 0, 0, CURSOR).frente);
-    agora.forEach((v, i) => expect(Math.abs(v - antes[i])).toBeLessThan(4));
-    for (let i = 0; i < agora.length; i += 2) {
-      expect(agora[i]).toBeGreaterThanOrEqual(CAIXA.x + TRACO / 2);
-      expect(agora[i]).toBeLessThanOrEqual(CAIXA.x + CAIXA.largura - TRACO / 2);
+    for (const colapso of [0, 0.25, 0.5, 0.75, 1]) {
+      const agora = caixa(quadro(fase, 0, colapso, CURSOR));
+      expect(agora.x0).toBeGreaterThanOrEqual(CAIXA.x - 0.01);
+      expect(agora.y0).toBeGreaterThanOrEqual(CAIXA.y - 0.01);
+      expect(agora.x1).toBeLessThanOrEqual(CAIXA.x + CAIXA.largura + 0.01);
+      expect(agora.y1).toBeLessThanOrEqual(CAIXA.y + CAIXA.altura + 0.01);
+      if (colapso === 0) {
+        for (const k of ['x0', 'y0', 'x1', 'y1'] as const) expect(Math.abs(agora[k] - antes[k])).toBeLessThan(0.2);
+        antes = agora;
+      }
     }
-    antes = agora;
   }
-  expect(VERSO.o[1]).toBeLessThan(FRENTE.o[1]);
 });
