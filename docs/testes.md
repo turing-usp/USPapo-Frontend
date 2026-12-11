@@ -26,6 +26,12 @@ precisa de rede para instalar os pacotes. Num clone novo rode `npm ci` (ou
 `node scripts/katex.mjs`) antes de `typecheck` e `jest`: sem o arquivo gerado,
 `lib/katex-nativo.ts` não compila.
 
+Os tipos globais do Expo (o `hovered` do react-native-web no estado do
+`Pressable`, o `require` do Metro) entram por
+[`tipos-expo.d.ts`](../tipos-expo.d.ts), versionado. O `expo-env.d.ts` traz a
+mesma referência, mas é gerado pela CLI do Expo e ignorado pelo git: num clone
+novo (o CI) ele não existe, e sem `tipos-expo.d.ts` o typecheck falhava só lá.
+
 ## Convenções
 
 - **Configuração** ([`jest.config.js`](../jest.config.js)): preset `jest-expo`, `testMatch: <rootDir>/tests/**/*.test.ts?(x)`, `setupFiles: tests/setup.ts`. Todos os testes ficam planos em [`tests/`](../tests/) (não há pasta por módulo); um arquivo pode cobrir mais de uma `lib/` (`widgets-novos.test.ts` cobre currículo, ônibus, sala e avaliação).
