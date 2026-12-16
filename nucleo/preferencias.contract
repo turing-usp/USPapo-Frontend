@@ -12,7 +12,7 @@ members App
   task esquema mount:
     after(1, aplicarTema)
   task desmontarGaveta when !gavetaAberta && gavetaMontada key=fechamentos:
-    after(240, desmontar)
+    after(340, desmontar)
 
   action aplicarTema:
     let t = tema == "oled" ? "dark" : tema
@@ -33,7 +33,16 @@ members App
     gavetaMontada = true
     gavetaAberta = true
     tocar("impact-light")
+  // A swipe right on the screen opens it (only where the drawer is a layer: a phone, at a route
+  // with it). Every gesture has its button: the menu button in each screen's header. The gesture
+  // strings stay fixed while the app runs: on Android a node whose gesture is switched off loses
+  // its authored transform until it changes again.
+  action abrirGavetaDoGesto:
+    if !largo && !gavetaAberta && principal && entrou && folha == "" && ampliado == "":
+      abrirGaveta()
   action fecharGaveta:
+    if gavetaAberta:
+      tocar("selection")
     gavetaAberta = false
     fechamentos = fechamentos + 1
   action desmontar:

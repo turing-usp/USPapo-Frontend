@@ -13,6 +13,7 @@ ferramenta é compilada de um checkout próprio e fica na máquina de quem desen
 | Arquivo | Cobre |
 |---|---|
 | `tests/resposta.test.ts` | Markdown: links permitidos, imagens, `<br>`, qualquer prefixo de uma resposta, fórmulas, largura das colunas |
+| `tests/estilos.test.ts` | Nenhum estilo calcula porcentagem ou medida em texto fora de `porcento()`: o Android recusa uma fração longa e descarta a tela |
 | `tests/widgets.test.ts` | Referências dos widgets, cores e papéis aceitos na web, semana (e um dia por vez), mês, agenda, mapas e passos, currículo, ônibus, avaliação, sala, cardápio (a refeição servida, com e sem horário) |
 | `scripts/contraste.py` | 4,5 para texto e 3 para gráfico em cada par de papéis, nos dois temas, inclusive as tintas dos widgets |
 

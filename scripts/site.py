@@ -3,7 +3,8 @@
     python3 scripts/site.py <dist/web> <supabase-url> <backend-url>
 
 1. Every page gets the app's identity in its head (icons, manifest, theme color, description)
-   in place of Exact's empty icon, and public/'s icons and manifest are copied next to it.
+   in place of Exact's empty icon, and public/'s icons and manifest are copied next to it. Its
+   `:hover` rules apply only under a pointer that hovers.
 2. .vercel/output (Vercel's Build Output API v3) is written for `vercel deploy --prebuilt`: the
    files, the routes from routes.json (a page per pattern, Exact's redirects), /api proxied to the
    backend, the 404 page, and the security headers. The CSP allows the pages' inline scripts by
@@ -30,10 +31,19 @@ CABECA = (
     '<meta name="description" content="USPapo — assistente inteligente para navegar pela USP, do Turing USP.">'
 )
 
+
+
+def so_com_ponteiro(estilo: re.Match) -> str:
+    """Hover only where there is a pointer that hovers: after a tap, a phone keeps `:hover` on the
+    button it pressed, which stays highlighted over the next screen."""
+    return re.sub(r"([^{}]+:hover)\{([^{}]*)\}", r"@media (hover:hover){\1{\2}}", estilo.group(0))
+
+
 hashes = set()
 for pagina in site.rglob("*.html"):
     html = pagina.read_text(encoding="utf-8")
     html = re.sub(r'<link rel="icon"[^>]*>', "", html, count=1).replace("</title>", "</title>" + CABECA, 1)
+    html = re.sub(r"<style.*?</style>", so_com_ponteiro, html, flags=re.S)
     pagina.write_text(html, encoding="utf-8")
     for corpo in re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", html, re.S):
         hashes.add(base64.b64encode(hashlib.sha256(corpo.encode("utf-8")).digest()).decode())

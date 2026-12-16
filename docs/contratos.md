@@ -11,7 +11,7 @@ o endereço do backend. Todas levam `Authorization: Bearer <token do Supabase>`.
 
 | Fonte | Rota | Quando |
 |---|---|---|
-| `iniciarTurno` | `POST /api/chat/iniciar` | ao enviar; `conversa_id` e `ordem` são criados no app, também no chat temporário |
+| `iniciarTurno` | `POST /api/chat/iniciar` | ao enviar; `conversa_id` e `ordem` são criados no app, também no chat temporário. `historico`: os últimos 5 pares {pergunta, resposta} e, quando a pergunta parte de um aviso ou de um widget ampliado, um último par com o contexto (o texto do aviso; `[Widget <tipo> <campos> ampliado na tela do aluno: …]`). O backend troca cada fence do histórico por uma nota `[Widget <tipo> mostrado ao aluno: …]` |
 | `eventosDoTurno` | `GET /api/chat/eventos?conversa&ordem&desde` | a cada 350 ms enquanto responde |
 | `pararTurno` | `POST /api/chat/parar` | botão Parar |
 | `lerHoje` | `GET /api/hoje` | ao abrir o início e a cada 5 min enquanto ele está aberto |

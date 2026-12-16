@@ -4,7 +4,7 @@
 // Full screen (T10), the same widget laid out again for the room, with opaque controls; on a
 // large screen it is a 392 px panel on the right. A type this app does not know is left out,
 // never printed raw (docs/contratos.md).
-use BotaoDeIcone, BotaoRedondo, Erro, Legenda, Detalhe, Carregando from "./base.contract"
+use BotaoDeIcone, BotaoRedondo, Erro, Legenda, Detalhe, Carregando, porcento from "./base.contract"
 use Icone from "./desenhos.contract"
 use CampusDoMapa from "./campus.contract"
 use Riscos, Tocavel, TocavelTonal, TocavelProximo, TocavelPrincipal from "./plataforma.contract"
@@ -112,7 +112,7 @@ component CorpoDoWidget:
       elif quadro.tipo == "sala" || quadro.tipo == "calendario" || quadro.tipo == "cardapio":
         column gap=(10 * quadro.z):
           for f in quadro.filas key=f.id:
-            LinhaDeAgenda(fila=f, z=quadro.z, rotulo=(quadro.tipo == "cardapio" ? 72 : (quadro.tipo == "sala" ? 84 : 64)))
+            LinhaDeAgenda(fila=f, z=quadro.z, rotulo=(quadro.tipo == "cardapio" ? 88 : (quadro.tipo == "sala" ? 84 : 64)))
       if quadro.pergunta != "" || quadro.copia != "":
         AcoesDoLugar(quadro=quadro, abrir=abrir, perguntar=perguntar, copiar=copiar)
       if quadro.notas.length > 0 || (quadro.link != "" && quadro.tipo == "avaliacao"):
@@ -189,7 +189,7 @@ component ReguaDeOnibus:
           column position="absolute" top=(17 * z) left=0 right=0 height=2 border-radius=1 background-color="trilho":
           column position="absolute" top=0 bottom=0 left=(18 * z) right=(30 * z):
             for k in fila.quesitos key=k.id:
-              column position="absolute" top=0 left=`${k.barra * 100}%` width=(64 * z) margin-left=(-32 * z) align-items="center" gap=(4 * z):
+              column position="absolute" top=0 left=porcento(k.barra) width=(64 * z) margin-left=(-32 * z) align-items="center" gap=(4 * z):
                 if !k.neutra:
                   column width=(36 * z) height=(36 * z) border-radius=9999 align-items="center" justify-content="center" background-color="marca":
                     Icone(nome="onibus", cor="sobre-marca", tamanho=(18 * z), traco=1.8)
@@ -291,7 +291,7 @@ component Barra:
   view:
     column height=(altura + 4) justify-content="center":
       column height=altura border-radius=9999 background-color="trilho" width="100%":
-        column height=altura width=`${parte * 100}%` border-radius=9999 background-color=(forte ? "destaque" : "apoio"):
+        column height=altura width=porcento(parte) border-radius=9999 background-color=(forte ? "destaque" : "apoio"):
 
 // The agenda's row: a = the label in mono (a date, a time, a day; "destaque" when it is today), b = the
 // text beside it, c = under it, d = a site (link). A class has its group's bar between them.
@@ -318,6 +318,7 @@ component LinhaDeAgenda:
 component VisualizadorDeWidget:
   props:
     quadro: QuadroDoWidget
+    visivel: bool
     buscando: bool
     abrir: action(string)
     escolher: action(string, string)
@@ -330,8 +331,9 @@ component VisualizadorDeWidget:
     largura: number
     altura: number
     largo: bool
+    parado: bool
   view:
-    column position="absolute" top=(largo ? 12 : 0) right=(largo ? 12 : 0) bottom=(largo ? 12 : 0) left=(largo ? "auto" : "0px") width=(largo ? "392px" : "auto") z-index=55 background-color="folha" border-top-right-radius=(largo ? 30 : 0) border-bottom-right-radius=(largo ? 30 : 0) overflow="hidden" aria-label=quadro.titulo:
+    column opacity=(visivel ? 1 : 0.01) scale=(visivel ? 1 : 0.94) transition=(parado ? "none" : "opacity 180ms ease, scale 260ms cubic-bezier(0.2,0,0,1)") position="absolute" top=(largo ? 12 : 0) right=(largo ? 12 : 0) bottom=(largo ? 12 : 0) left=(largo ? "auto" : "0px") width=(largo ? "392px" : "auto") z-index=55 background-color="folha" border-top-right-radius=(largo ? 30 : 0) border-bottom-right-radius=(largo ? 30 : 0) overflow="hidden" aria-label=quadro.titulo:
       // One scroller an axis: Android pans a `scroll` in one direction.
       scroll width="100%" height="100%":
         column min-height="100%" justify-content="center" padding-top=(largo ? "76px" : "calc(env(safe-area-inset-top) + 76px)") padding-bottom=(largo ? "24px" : "calc(env(safe-area-inset-bottom) + 120px)") box-sizing="border-box":

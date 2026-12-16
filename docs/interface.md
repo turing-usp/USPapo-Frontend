@@ -76,11 +76,16 @@ do Turing, em desenho, e a marca do Turing não recebe efeito. Título de tela 3
 
 - **Folha de baixo** (C7, `telas/folha.contract`): uma só, para o menu da conversa, o "+", o aviso
   aberto, as fontes e o motivo do "não gostei". No celular sobe sobre a `janela` e a conversa recua
-  para 0,95 com raio 30; no computador é um painel de 392 px à direita. Fecha arrastando para baixo,
-  tocando fora, com Voltar ou Escape.
-- **Gaveta** (T5): a conversa desliza 300 px à direita, escala 0,92 e ganha raio 34. No computador é
-  fixa, e no início vira um trilho de 72 px.
-- **Confirmação com desfazer**: toma o lugar do campo por 5 s (aviso oculto) ou 6 s (conversa apagada).
+  para 0,95 com raio 30; no computador é um painel de 392 px à direita. Fecha arrastando para baixo
+  (no Android a folha inteira, na web pela alça; solta antes do meio, ela volta), tocando fora, na
+  alça, com Voltar ou Escape. Sobe e desce por transição, em todos os hosts.
+- **Gaveta** (T5): a conversa desliza 300 px à direita, escala 0,92 e ganha raio 34, enquanto a lista
+  entra da esquerda e aparece. Abre no botão da marca (no Android, também deslizando a tela para a
+  direita) e fecha deslizando para a esquerda, tocando na conversa recuada, com Voltar ou Escape. No celular ela fica
+  montada embaixo da tela, inerte enquanto fechada. No computador é fixa, e no início vira
+  um trilho de 72 px.
+- **Confirmação com desfazer**: toma o lugar do campo por 5 s (oculto do início) ou 6 s (conversa
+  apagada).
 
 ## Campo
 
@@ -90,7 +95,8 @@ conversa some em uma névoa antes do campo, e atrás dele fica a brasa: imagens 
 `assets/brasa/` a 0,45 de opacidade em repouso e cheias enquanto pensa, respirando em 6 s. A névoa do
 topo da conversa é a de baixo girada (`rotate="180deg"`).
 
-Enviar do início foca o campo da conversa. Sem isso, o Chrome mostrava o anel de foco em volta do quadro
+Um assunto do "+" ou "perguntar ao USPapo" abre o campo já com o começo da pergunta
+(`comecarPergunta`), com o foco e o cursor no fim. Enviar do início foca o campo da conversa. Sem isso, o Chrome mostrava o anel de foco em volta do quadro
 da rota, porque o foco anterior estava em um campo de texto.
 
 ## Início, avisos e Mural
@@ -104,9 +110,14 @@ três sugestões.
 No máximo um patrocínio por dia, amarelo, com maleta, trilhas discretas e **"patrocinado" sempre
 escrito**. Um aviso da equipe tem a mesma forma em `peca`, com sino. O patrocínio ocupa o cartão do
 início e a pílula da conversa; sem ele, um aviso. Abrir mostra a folha com o botão principal (link
-externo) e "perguntar ao USPapo". Fechar não oculta: só "Ocultar aviso", no fim da folha, oculta, e
-só neste aparelho. O Mural (`/mural`) mostra tudo o que está em vigor e não foi ocultado, com um
-contador amarelo dos não lidos na gaveta. Não há opção para desligar o patrocínio.
+externo) e "perguntar ao USPapo", que leva ao campo da conversa aberta ou do início (do Mural, volta
+ao início) com `Sobre o aviso "…": ` e manda o texto do aviso junto, como contexto para o modelo. O
+texto em Markdown da equipe aparece como escrito; só a lista de um patrocínio vira fileiras com
+ícone. Fechar não oculta: só "Ocultar do início", no fim da folha, tira o aviso do cartão do início
+e da pílula, neste aparelho; o Mural (`/mural`) continua mostrando tudo o que está em vigor, e lá o
+botão vira "Mostrar no início". A gaveta mostra um contador amarelo dos não lidos. Uma novidade
+ainda não vista neste aparelho abre sozinha uma vez, no início, logo depois de o app abrir. Não há
+opção para desligar o patrocínio.
 
 ## Sem internet
 
@@ -131,7 +142,7 @@ vai em cada campo da fila. As cores de fundo saem prontas de lá; texto e borda 
 | Avaliação (`avaliacao`) | nota grande, votos, barras finas |
 | Currículo (`curriculo`) | trilhas com dobras de 45° e ponto redondo; a disciplina da pergunta cheia |
 | Sala (`sala`) | lista no formato da agenda e o mapa do lugar |
-| Cardápio (`cardapio`) | almoço e jantar em dois ícones; prato, opção vegetal, acompanhamento, doce |
+| Cardápio (`cardapio`) | almoço e jantar em dois ícones; prato, opção vegetal, acompanhamento, sobremesa (pão e refresco ficam de fora) |
 
 **Ampliar** abre o widget na tela toda (no computador, no painel à direita), redesenhado para o espaço,
 com zoom de 100% a 400%; arraste para mover. O crédito © OpenStreetMap fica no canto do mapa.
@@ -141,15 +152,25 @@ dinheiro.
 
 ## Movimento
 
-Só `transform` e opacidade. Folha e gaveta: `cubic-bezier(.2,0,0,1)`, 280 a 320 ms. Ao abrir, a
-marca e o campo já estão no lugar e o resto sobe 16 px, um bloco depois do outro. As lâminas giram,
-dobram e viram o cursor laranja, que anda com o texto e some no fim. O toque tinge o botão (`trilho`)
-e vibra no Android; o botão não estica, porque o host web do Exact recusa uma escala de toque ao lado
-dos valores calculados que esses botões levam.
+Só `transform` e opacidade, sempre por `transition`, que o Android também desenha. Folha e gaveta:
+`cubic-bezier(.2,0,0,1)`, 320 a 380 ms, interrompíveis. Entradas (`nucleo/entradas.contract`): o que
+acabou de montar fica escondido por um instante e entra por transição. No celular, a tela nova cresce
+de 0,95, a mesma pose da tela recuada (e a que o Voltar do Android deixa), ou vem de onde a gaveta a
+deixou: nunca começa invisível, então não há quadro em branco. No início a marca e o campo já estão no
+lugar e o resto sobe 16 px, um bloco depois do outro; a pergunta enviada sobe e a conversa rola até
+ela; as ações embaixo da resposta aparecem quando ela termina; o widget ampliado cresce da conversa e
+volta a ela. No interruptor a bolinha desliza, e no tema uma pílula laranja corre entre os ícones. O status do pensamento troca
+com fade e fica ao menos 0,9 s; um brilho passa por ele a cada segundo. A brasa cresce e diminui em
+1,2 s. As lâminas giram, dobram e viram o cursor laranja, que anda com o texto e some no fim. O toque
+tinge o botão (`trilho`) e vibra no Android (`tocar`, desligável em Ajustes); o botão não estica,
+porque o host web do Exact recusa uma escala de toque ao lado dos valores calculados que esses botões
+levam. O Voltar preditivo do Android assenta em 300 ms (cancelar) e 280 ms (sair), com desaceleração,
+e a rolagem não estica a tela no fim (o campo nativo ficava para trás).
 
 "Reduzir movimento" (`prefersReducedMotion`; no Android, "Remover animações") troca deslize por troca
 direta, para a brasa, deixa as lâminas paradas e mostra a resposta inteira de uma vez. O Android não
-anima por quadros-chave: lá o movimento é `transition` ou um passo por temporizador.
+anima por quadros-chave (o build os tira): lá o movimento é `transition` ou um passo por temporizador,
+e por isso o app não depende deles; só o painel do computador e a respiração da brasa na web usam.
 
 ## Acessibilidade
 

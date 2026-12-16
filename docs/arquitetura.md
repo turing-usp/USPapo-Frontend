@@ -23,6 +23,7 @@ flowchart LR
 | `nucleo/sessao` | Entrar, cadastrar, recuperar, renovar, sair; o início sem tela de abertura |
 | `nucleo/conversa` | A conversa aberta: enviar (ou pôr na fila), acompanhar, revelar o texto, parar |
 | `nucleo/camadas` | O que abre sobre a tela: a folha de baixo, a confirmação com desfazer, o relógio das lâminas |
+| `nucleo/entradas` | Entradas por transição: a tela nova, a pergunta enviada, as ações da resposta, a linha do chat temporário |
 | `nucleo/hoje` | O grupo "Hoje na USP" do início (`/api/hoje`) |
 | `nucleo/toque`, `externo` | Vibração; compartilhar e abrir fora. Trocados por plataforma |
 | `nucleo/feedback` | Avaliação das respostas e o formulário do motivo |
@@ -84,6 +85,7 @@ tarefa `enviarFila` a manda quando a rede volta e a sessão é válida. No Andro
 1. `blocosDaResposta` separa os blocos ` ```uspapo-<tipo>` e marca quando o bloco terminou.
 2. `pedidosDeWidgets` transforma os blocos em pedidos, cada referência uma vez.
 3. A raiz lê um pedido por vez e guarda até 64 respostas, com estado `pronto`, `sumiu` (404) ou `falhou`.
+   Uma leitura sem resposta em 20 s conta como `falhou` (o widget oferece tentar de novo e a fila anda).
 4. `nucleo/widgets.ts` calcula o desenho: `pecas` em posição absoluta e `filas` que quebram linha.
 5. `ui/widgets.contract` desenha. Em tela cheia, o passo 4 roda de novo na largura e no zoom de lá.
 
@@ -106,7 +108,10 @@ hash de cada um. O programa Linux serve esse mesmo build em `127.0.0.1` (primeir
 | Sem gradiente, desfoque nem sombra | A brasa e a névoa são imagens (`assets/brasa/`), movidas por opacidade e `scale`; a névoa de cima é a de baixo com `rotate="180deg"` |
 | Vetores são preparados no build: só desenhos literais | `scripts/desenhos.py` e `mapa.py` geram a variante; rotas e setas viram pontos |
 | Um desenho escolhido por condição, ou um caminho calculado, é recusado | Ícones e os quadros das lâminas (`MarcaAnimada`) são glifos de `assets/fonts/Desenhos.ttf`, gerada por `scripts/fonte_dos_desenhos.py`: um nó de texto por uso |
-| Animações por quadros-chave não existem | `construir.sh` as remove |
+| Animações por quadros-chave não existem | `construir.sh` as remove; o app se move por `transition` (`nucleo/entradas.contract` para o que entra) |
+| Gestos só pela linguagem `gesture=` | Gaveta: `swipe` na tela e na lista; folha: `detents(translate, ...)`. O texto do gesto não muda com o app aberto: um nó que perde o gesto perde também a posição. Na web o motor desses gestos não acompanha um nó que o app move e pede WebAssembly na CSP; `construir.sh` os tira e a alça e o fundo da gaveta usam `pan` |
+| Um comprimento com fração longa (`11.666666666666666%`) é recusado, e com ele a atualização inteira: o widget ficava carregando para sempre | Toda porcentagem calculada passa por `porcento()` (`ui/base.contract`); `tests/estilos.test.ts` cobra |
+| Um nó some no instante em que a opacidade pedida é 0, sem transição | O que desaparece aos poucos vai até 0.01 |
 | `text-transform` é ignorado | Quem usa `Secao` passa o texto em maiúsculas |
 | Texto não tem trechos com estilos | `Linha` desenha palavra por palavra |
 | Só `scroll` rola de lado, um eixo por vez | Tabelas e tela cheia usam `scroll` aninhados |
@@ -118,8 +123,13 @@ aplica no checkout do Exact: guarda de `persist`, relógio e semente de `exactTi
 arredondadas com cores por lado, ícones da barra de status, Voltar com uma camada aberta na tela
 raiz, sem realce de foco sobre a tela, emoji com a fonte certa, o tema escuro e "remover animações"
 do sistema nas preferências da janela (`prefersColorScheme`, `prefersReducedMotion`) e a rede em
-`exactPage().onLine` (o motor passa a reler `onLine`). Cada item é candidato a ir para o projeto do
-Exact.
+`exactPage().onLine` (o motor passa a reler `onLine`). Para o movimento e o toque: as transições de
+opacidade, posição e cor de fundo (o host só animava `scale`); um nó com gesto começa na posição
+escrita; o campo nativo acompanha a tela que o contém e passa o teclado à próxima; `haptic`, `focus`,
+`blur` e `scrollIntoView`, que o host descartava; a onda do toque some quando o botão se move; a
+rolagem não estica a tela no fim; e o Voltar preditivo é mais lento e desacelerado. Uma mudança é do
+compilador da web, então o comando `exact` tem de ser instalado com o remendo aplicado: transições de
+`translate`. Cada item é candidato a ir para o projeto do Exact.
 
 Falta no Android: o tamanho de fonte do sistema não chega ao texto desenhado no canvas (o Exact só o
 passa ao texto nativo). Na web, o zoom do navegador amplia tudo.

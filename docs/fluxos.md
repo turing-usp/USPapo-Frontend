@@ -10,6 +10,7 @@ Uma vez por máquina. Só Linux foi testado.
 curl -fsSL https://bun.sh/install | bash          # bun
 git clone https://github.com/expo/exact && cd exact
 git checkout 1a938ab224b9c82ca812321c11fa2da48b9ca252   # a base do remendo
+git apply <USPapo-Frontend>/plataformas/android/exact-android.patch   # antes de instalar o `exact`
 bun install --frozen-lockfile
 cargo install --locked --path cli                 # o comando `exact`; mantenha o clone
 export EXACT_SRC=$PWD
@@ -43,7 +44,10 @@ ambiente: um login de teste feito nesse build vai para o Supabase de produção.
 e `adb reverse tcp:54321 tcp:54321`. `PACOTE=org.turingusp.uspapo.exact` instala ao lado do app atual.
 
 Na primeira vez, o build do Android aplica `plataformas/android/exact-android.patch` no checkout do
-Exact. Se o remendo do repositório mudou, desfaça o antigo antes:
+Exact. O remendo também muda o compilador da web (transições de `translate`, que movem a gaveta e a
+folha): o comando `exact` tem de ser instalado (`cargo install --locked --path cli`) com o remendo
+já aplicado, e reinstalado quando o remendo muda; sem isso, `exact check web` recusa
+`transition property "translate"`. Se o remendo do repositório mudou, desfaça o antigo antes:
 
 ```bash
 git -C "$EXACT_SRC" apply --reverse <versão antiga do remendo>
@@ -79,7 +83,8 @@ vercel deploy --prebuilt            # prévia; com --prod, produção
 
 **Publique o backend primeiro:** o app usa `/api/chat/iniciar`, `/api/chat/eventos`, `/api/memoria` e o
 campo `predios_lista`. `scripts/site.py` escreve os cabeçalhos, o encaminhamento de `/api` e a CSP, que
-muda a cada build com os scripts das páginas. Um domínio novo para imagem ou API entra lá.
+muda a cada build com os scripts das páginas. Ele também limita o realce de `:hover` a quem
+tem mouse: no celular, o botão tocado ficava realçado sobre a tela seguinte. Um domínio novo para imagem ou API entra lá.
 
 ## Publicar o Android
 
@@ -138,8 +143,8 @@ insira uma linha em `comunicados` (Table Editor):
 
 **Retirar:** `retirar` (ou `ativo = false`) tira o comunicado em até ~2
 minutos. O app relê a lista ao abrir, ao voltar para ele (se passaram mais de 30 s) e a cada 2 minutos
-enquanto está aberto: o cartão e a pílula somem, e a folha aberta fecha. Nada abre sozinho: uma
-novidade espera no Mural, com o contador.
+enquanto está aberto: o cartão e a pílula somem, e a folha aberta fecha. Uma novidade que a pessoa
+ainda não viu naquele aparelho abre sozinha uma vez, no início; depois fica no Mural.
 
 **Remover de vez:** `remover` apaga do banco um comunicado já retirado e as
 imagens dele no bucket (mantém as que outro comunicado também usa). Com o

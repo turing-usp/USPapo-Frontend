@@ -1,11 +1,17 @@
 Exact Android host, what USPapo needs and the host lacks: a store for root `persist` state; the
 wall clock and the launch seed of `exactTime()`; rounded borders with per-side colors; system bar
-icons that contrast with the page under them; Back over a root screen with an open layer; no
-default focus highlight over the canvas; glyph sources that keep font-fallback runs (emoji) apart;
-the system's dark scheme and "remove animations" in the viewport preferences; the network in
-`exactPage().onLine` (a default network with INTERNET), which the engine now also refreshes; and,
-in build.sh, the launcher icon, the version, one activity for links and release signing
-(EXACT_ANDROID_RES, _VERSION, _KEYSTORE...).
+icons that contrast with the page under them; Back over a root screen with an open layer (gated to
+native builds, so the web compiler builds too); no default focus highlight over the canvas; glyph
+sources that keep font-fallback runs (emoji) apart; the system's dark scheme and "remove
+animations" in the viewport preferences; the network in `exactPage().onLine` (a default network
+with INTERNET), which the engine now also refreshes; and, in build.sh, the launcher icon, the
+version, one activity for links and release signing (EXACT_ANDROID_RES, _VERSION, _KEYSTORE...).
+Motion and touch: transitions of `opacity`, `translate` and `background-color` (StyleMotion.kt; the
+host played only `scale`); a node with a gesture starts at its authored pose; native fields follow
+the boxes that hold them, and hand the keyboard over from one screen to the next; the Contract's
+`haptic`, `focus`, `blur` and `scrollIntoView`, all dropped before; a press ripple that leaves when
+its node moves, and none on an invisible pressable; no edge stretch on overscroll; slower, eased
+predictive-back settles. One web-compiler change: `translate` transitions.
 Base: 1a938ab224b9c82ca812321c11fa2da48b9ca252
 
 diff --git a/Cargo.lock b/Cargo.lock
@@ -32,11 +38,73 @@ index 82fd0ba6..0cee2ac9 100644
  exact-route = { path = "../../route" }
  exact-scene = { path = "../../scene" }
  
+diff --git a/android/hybrid/app/src/main/java/exact/android/CanvasMotion.kt b/android/hybrid/app/src/main/java/exact/android/CanvasMotion.kt
+index e0bf9c3f..430e3cd2 100644
+--- a/android/hybrid/app/src/main/java/exact/android/CanvasMotion.kt
++++ b/android/hybrid/app/src/main/java/exact/android/CanvasMotion.kt
+@@ -53,10 +53,14 @@ internal fun SceneState.readMotion(buf: ByteBuffer) {
+         val ty = buf.float
+         val scale = buf.float
+         val timed = buf.int
+-        check(tx.isFinite() && ty.isFinite() && scale.isFinite() && timed in 0..3)
++        check(tx.isFinite() && ty.isFinite() && scale.isFinite() && timed in 0..31)
+         val timing = buf.readTiming()
+         val m = CanvasMotion(kind, depth, touch, tx, ty, scale, timing.takeIf { timed and 1 != 0 })
+         layoutMotion.read(node, buf, timed and 2 != 0)
++        val opacity = if (timed and 4 != 0) buf.readTiming() else null
++        val translate = if (timed and 8 != 0) buf.readTiming() else null
++        val background = if (timed and 16 != 0) buf.readTiming() else null
++        styleMotion.read(node, opacity, translate, background)
+         val next = m.takeUnless { it.empty }
+         if (next != node.motion) {
+             node.motion = next
 diff --git a/android/hybrid/app/src/main/java/exact/android/CanvasTouchMath.kt b/android/hybrid/app/src/main/java/exact/android/CanvasTouchMath.kt
-index 5ccc28e7..b3a3d483 100644
+index 5ccc28e7..37eff89b 100644
 --- a/android/hybrid/app/src/main/java/exact/android/CanvasTouchMath.kt
 +++ b/android/hybrid/app/src/main/java/exact/android/CanvasTouchMath.kt
-@@ -305,6 +305,10 @@ internal fun drawBoxBorders(
+@@ -46,6 +46,41 @@ internal fun isRippleTargetLiveInScene(
+     return false
+ }
+ 
++/**
++ * USPapo patch: where a pressed node stands, through its ancestors' boxes and transforms, as
++ * (x, y, scale). The ripple is painted at the box the press found, so a node that moves under it
++ * (a drawer sliding, a sheet leaving) must drop it, or it lingers as a ghost over the next screen.
++ */
++internal fun pressedPlace(
++    scene: SceneState,
++    nodeId: Int,
++    out: FloatArray,
++    transformFor: (Int) -> GestureController.TransformState?,
++) {
++    var x = 0f
++    var y = 0f
++    var scale = 1f
++    var id = nodeId
++    var steps = 0
++    while (id != 0 && steps <= scene.nodes.size) {
++        val node = scene.nodes[id] ?: break
++        val t = transformFor(id)
++        x += node.x + scene.transforms.dx(node) + (t?.tx ?: 0f)
++        y += node.y + scene.transforms.dy(node) + (t?.ty ?: 0f)
++        scale *= t?.scale ?: 1f
++        if (node.parentId == id) break
++        id = node.parentId
++        steps++
++    }
++    out[0] = x
++    out[1] = y
++    out[2] = scale
++}
++
++/** USPapo patch: an empty, unpainted pressable (a scrim, a hidden control) shows no ripple. */
++internal fun showsNothing(node: SceneNode): Boolean =
++    node.children.isEmpty() && (node.bgColor ushr 24) == 0 && node.text.isEmpty() && node.imageUrl.isEmpty()
++
+ internal fun pickCanvasScrollAxisLock(
+     scene: SceneState,
+     scrollChain: IntArray,
+@@ -305,6 +340,10 @@ internal fun drawBoxBorders(
          }
          return
      }
@@ -47,7 +115,7 @@ index 5ccc28e7..b3a3d483 100644
      if (bt > 0f && cTop != 0) {
          fillPaint.color = cTop
          canvas.drawRect(0f, 0f, wPx, bt, fillPaint)
-@@ -323,6 +327,43 @@ internal fun drawBoxBorders(
+@@ -323,6 +362,43 @@ internal fun drawBoxBorders(
      }
  }
  
@@ -92,7 +160,7 @@ index 5ccc28e7..b3a3d483 100644
      y: Float,
      quietLo: Float,
 diff --git a/android/hybrid/app/src/main/java/exact/android/ExactActivity.kt b/android/hybrid/app/src/main/java/exact/android/ExactActivity.kt
-index 4f10c659..aa2e7ec7 100644
+index 4f10c659..a0387b0a 100644
 --- a/android/hybrid/app/src/main/java/exact/android/ExactActivity.kt
 +++ b/android/hybrid/app/src/main/java/exact/android/ExactActivity.kt
 @@ -2,6 +2,9 @@ package exact.android
@@ -105,7 +173,15 @@ index 4f10c659..aa2e7ec7 100644
  import android.graphics.Color
  import android.os.Build
  import android.os.Bundle
-@@ -251,6 +254,17 @@ class ExactActivity : WakeActivity() {
+@@ -9,6 +12,7 @@ import android.os.Handler
+ import android.os.Looper
+ import android.os.SystemClock
+ import android.util.TypedValue
++import android.view.HapticFeedbackConstants
+ import android.view.MotionEvent
+ import android.view.View
+ import android.view.WindowInsets
+@@ -251,6 +255,17 @@ class ExactActivity : WakeActivity() {
          owner.post {
              if (owner.isClosed()) return@post
              Native.ensureLoaded()
@@ -123,7 +199,7 @@ index 4f10c659..aa2e7ec7 100644
              val plan = assets.open("app.plan").use { it.readBytes() }
              val exlsManifest = try { exlsFuture.get() } catch (_: Throwable) { null }
              if (owner.isClosed()) return@post
-@@ -298,6 +312,8 @@ class ExactActivity : WakeActivity() {
+@@ -298,6 +313,8 @@ class ExactActivity : WakeActivity() {
                  }
                  sessionHandle = h
                  drainOwner()
@@ -132,7 +208,19 @@ index 4f10c659..aa2e7ec7 100644
              }
              preloadCache.finishLaunch()
          }
-@@ -717,6 +733,7 @@ class ExactActivity : WakeActivity() {
+@@ -334,6 +351,11 @@ class ExactActivity : WakeActivity() {
+             activityResumed && (!::dialogHost.isInitialized || !dialogHost.hasOpenDialog())
+         }
+         fieldHost = createFieldHost(rootLayout, canvasView, canvasView.isAnnouncementSurfaceActive)
++        canvasView.viewTreeObserver.addOnPreDrawListener {
++            if (scene.styleMotion.step(SystemClock.uptimeMillis())) canvasView.postInvalidateOnAnimation()
++            fieldHost.followMotion()
++            true
++        }
+         if (ExactPredictiveBack.ENABLED) {
+             canvasView.onPredictiveBackTransformChanged = { frame, outId, outX, outY ->
+                 fieldHost.applyPredictiveBackTransform(frame, outId, outX, outY)
+@@ -717,6 +739,7 @@ class ExactActivity : WakeActivity() {
          }
          if (::videoHost.isInitialized) videoHost.onResume()
          if (EXACT_LOCAL_CALLS) localCalls?.resumeCalls()
@@ -140,7 +228,7 @@ index 4f10c659..aa2e7ec7 100644
          if (EXACT_NATIVE_VIEWS_ENABLED) nativeViewHost?.onResumeNativeViewHost()
          worldHost.onResume()
          deadlineWake.onResume()
-@@ -927,7 +944,7 @@ class ExactActivity : WakeActivity() {
+@@ -927,7 +950,7 @@ class ExactActivity : WakeActivity() {
          if (::dialogHost.isInitialized) {
              dialogHost.onThemeChanged(nextDark)
          }
@@ -149,7 +237,7 @@ index 4f10c659..aa2e7ec7 100644
          paddedWindow?.let(::padSafeArea)
          owner.execute {
              val h = sessionHandle
-@@ -939,6 +956,62 @@ class ExactActivity : WakeActivity() {
+@@ -939,6 +962,62 @@ class ExactActivity : WakeActivity() {
          }
      }
  
@@ -212,7 +300,88 @@ index 4f10c659..aa2e7ec7 100644
      @Suppress("DEPRECATION")
      private fun applySystemBarAppearance(dark: Boolean) {
          if (Build.VERSION.SDK_INT >= 30) {
-@@ -1252,6 +1325,7 @@ class ExactActivity : WakeActivity() {
+@@ -1106,6 +1185,25 @@ class ExactActivity : WakeActivity() {
+         dispatchSettledWaiters(ready)
+     }
+ 
++    // Contract `haptic(kind)`: indices into HAPTIC_KINDS (selection, impact, impact-light,
++    // impact-medium, impact-heavy, impact-soft, impact-rigid, success, warning, error), played
++    // with zero-permission view feedback, as the gesture bridge does.
++    private fun playHaptics(cues: ByteArray) {
++        for (cue in cues) {
++            val confirm = if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
++            val reject = if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
++            val constant = when (cue.toInt()) {
++                0 -> HapticFeedbackConstants.CLOCK_TICK
++                2, 5 -> HapticFeedbackConstants.KEYBOARD_TAP
++                1, 3, 6 -> HapticFeedbackConstants.VIRTUAL_KEY
++                4 -> HapticFeedbackConstants.LONG_PRESS
++                7 -> confirm
++                else -> reject
++            }
++            canvasView.performHapticFeedback(constant)
++        }
++    }
++
+     private fun drainOwnerAndNotifyUi(onUiSettled: () -> Unit) {
+         val h = sessionHandle
+         val outcome = if (h != 0L) drainOwner() else DrainOutcome.IDLE
+@@ -1121,6 +1219,31 @@ class ExactActivity : WakeActivity() {
+         }
+     }
+ 
++    /** USPapo patch: `focus`, `blur` and `scrollIntoView` (rows of `Session::take_host_commands`). */
++    private fun runHostCommands(bytes: ByteArray) {
++        val rows = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
++        val insets = HashMap<Int, FloatArray>(2)
++        while (rows.remaining() >= 16) {
++            val kind = rows.int
++            val node = rows.int
++            val a = rows.int
++            val b = rows.int
++            when (kind) {
++                1 -> if (::fieldHost.isInitialized) fieldHost.focusNode(node)
++                2 -> currentFocus?.let { focused ->
++                    focused.clearFocus()
++                    (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
++                        ?.hideSoftInputFromWindow(focused.windowToken, 0)
++                }
++                3 -> {
++                    canvasView.reveal(node, a, smooth = b != 0, insets)
++                    insets.clear()
++                }
++                4 -> insets[node] = floatArrayOf(a / 64f, b / 64f)
++            }
++        }
++    }
++
+     private fun drainOwner(settledFlightSeq: Long = 0L): DrainOutcome {
+         val h = sessionHandle
+         if (h == 0L) return DrainOutcome.IDLE
+@@ -1169,6 +1292,22 @@ class ExactActivity : WakeActivity() {
+         if (intents != null) {
+             dispatchWindowIntents(this, intents, appHandle, isPrimaryWindow)
+         }
++        val haptics = try {
++            Native.takeHaptics(h)
++        } catch (_: UnsatisfiedLinkError) {
++            null
++        }
++        if (haptics != null && haptics.isNotEmpty()) {
++            postOwnerResult { if (!activityDestroyed && ::canvasView.isInitialized) playHaptics(haptics) }
++        }
++        val commands = try {
++            Native.takeHostCommands(h)
++        } catch (_: UnsatisfiedLinkError) {
++            null
++        }
++        if (commands != null && commands.isNotEmpty()) {
++            postOwnerResult { if (!activityDestroyed && ::canvasView.isInitialized) runHostCommands(commands) }
++        }
+         if (ExactClipboardWriter.selected) clipboard?.drain()
+         worldPostQueue.drainOnOwner(h, worldHost) {
+             postOwnerResult {
+@@ -1252,6 +1391,7 @@ class ExactActivity : WakeActivity() {
                          window.setBackgroundDrawable(null)
                      }
                      canvasView.onSceneUpdated()
@@ -220,7 +389,7 @@ index 4f10c659..aa2e7ec7 100644
                      if (ExactPredictiveBack.ENABLED) {
                          canvasView.onPredictiveBackSceneUpdated(
                              ::dialogHost.isInitialized && dialogHost.hasOpenDialog(),
-@@ -1393,6 +1467,13 @@ class ExactActivity : WakeActivity() {
+@@ -1393,6 +1533,13 @@ class ExactActivity : WakeActivity() {
      private fun nowMs(): Long = (SystemClock.uptimeMillis() - bootStartMs).coerceAtLeast(0L)
  
      override fun onDestroy() {
@@ -235,7 +404,7 @@ index 4f10c659..aa2e7ec7 100644
          deadlineWake.onDestroy()
          if (::dialogHost.isInitialized) dialogHost.onDestroy()
 diff --git a/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt b/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt
-index 105091dc..8166dd9c 100644
+index 105091dc..ef2024ff 100644
 --- a/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt
 +++ b/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt
 @@ -157,6 +157,9 @@ class ExactCanvasView(
@@ -248,8 +417,340 @@ index 105091dc..8166dd9c 100644
      }
  
      internal fun exposedAccessibilityIds(): Set<Int> = ax.exposedVirtualIds()
+@@ -481,6 +484,54 @@ class ExactCanvasView(
+         invalidate()
+     }
+ 
++    /**
++     * USPapo patch: the Contract's `scrollIntoView(id, block)`: the nearest scroller above [nodeId]
++     * shows it at its start (0), middle (1), end (2) or by the least move (3). [insets] holds the
++     * target's scroll margin and the scroller's padding, as (top, bottom) by node.
++     */
++    fun reveal(nodeId: Int, block: Int, smooth: Boolean, insets: Map<Int, FloatArray>) {
++        val target = scene.nodes[nodeId] ?: return
++        var top = target.y
++        var port = scene.nodes[target.parentId]
++        while (port != null && !port.isScrollable) {
++            top += port.y
++            port = if (port.parentId == port.id) null else scene.nodes[port.parentId]
++        }
++        if (port == null || dragging) return
++        val margin = insets[nodeId]
++        val padding = insets[port.id]
++        val before = (margin?.get(0) ?: 0f) + (padding?.get(0) ?: 0f)
++        val after = (margin?.get(1) ?: 0f) + (padding?.get(1) ?: 0f)
++        val atStart = top - before
++        val atEnd = top + target.height + after - port.height
++        val now = port.scrollY
++        val wanted = when (block) {
++            0 -> atStart
++            1 -> (atStart + atEnd) * 0.5f
++            2 -> atEnd
++            else -> if (now > atStart) atStart else if (now < atEnd) minOf(atEnd, atStart) else now
++        }.coerceIn(0f, port.maxScrollY)
++        if (flinging) {
++            flinging = false
++            scroller.abortAnimation()
++            removeCallbacks(flingRunnable)
++        }
++        if (abs(wanted - now) < 0.5f) return
++        if (smooth && android.animation.ValueAnimator.areAnimatorsEnabled()) {
++            val x = (port.scrollX * density).roundToInt()
++            val from = (now * density).roundToInt()
++            activeScrollId = port.id
++            scroller.startScroll(x, from, 0, (wanted * density).roundToInt() - from, REVEAL_MS)
++            flinging = true
++            postOnAnimation(flingRunnable)
++        } else {
++            port.scrollY = wanted
++            scrolledLocally(port)
++            maybeReportScroll(port, force = true)
++            invalidate()
++        }
++    }
++
+     fun destroyGestures() {
+         gestures.destroy()
+     }
+@@ -617,6 +668,16 @@ class ExactCanvasView(
+     private val rippleCorners = FloatArray(4)
+     private var rippleNodeId = 0
+     private var rippleNodeGen = 0
++    private val ripplePlace = FloatArray(3)
++    private val ripplePlaceNow = FloatArray(3)
++
++    /** USPapo patch: the pressed node moved since the press (see [pressedPlace]). */
++    private fun rippleMoved(): Boolean {
++        pressedPlace(scene, rippleNodeId, ripplePlaceNow) { id -> gestures.transformFor(id) }
++        return abs(ripplePlaceNow[0] - ripplePlace[0]) > 1f ||
++            abs(ripplePlaceNow[1] - ripplePlace[1]) > 1f ||
++            abs(ripplePlaceNow[2] - ripplePlace[2]) > 0.005f
++    }
+ 
+     private var predictiveBack: PredictiveBackController? = null
+     private var pbRender: ExactPredictiveBackRenderer? = null
+@@ -695,7 +756,7 @@ class ExactCanvasView(
+ 
+     private fun drawPressRipple(canvas: Canvas) {
+         if (rippleNodeId == 0) return
+-        if (!isRippleTargetLive(scene, rippleNodeId, rippleNodeGen, renderRootOverride)) {
++        if (!isRippleTargetLive(scene, rippleNodeId, rippleNodeGen, renderRootOverride) || rippleMoved()) {
+             clearPressRipple()
+             return
+         }
+@@ -1175,9 +1236,10 @@ class ExactCanvasView(
+                     gestures.onTouchEvent(event, hits.gestureChain(), hits.scrollId)
+                 }
+                 val pressed = scene.nodes[downTargetId]
+-                if (downTargetId != 0 && pressed != null && hits.pressableW > 0f && hits.pressableH > 0f) {
++                if (downTargetId != 0 && pressed != null && hits.pressableW > 0f && hits.pressableH > 0f && !showsNothing(pressed)) {
+                     rippleNodeId = downTargetId
+                     rippleNodeGen = downTargetGen
++                    pressedPlace(scene, downTargetId, ripplePlace) { id -> gestures.transformFor(id) }
+                     rippleCorners[0] = pressed.radiusTL * density
+                     rippleCorners[1] = pressed.radiusTR * density
+                     rippleCorners[2] = pressed.radiusBR * density
+@@ -1247,10 +1309,10 @@ class ExactCanvasView(
+                                 reportVelocity(abs(dxPx) * 60f)
+                                 invalidate()
+                             } else if (dxPx > 0 && prev <= 0f) {
+-                                leftEdge.onPull(dxPx / width.coerceAtLeast(1))
++                                if (EDGE_STRETCH) leftEdge.onPull(dxPx / width.coerceAtLeast(1))
+                                 invalidate()
+                             } else if (dxPx < 0 && prev >= node.maxScrollX) {
+-                                rightEdge.onPull(-dxPx / width.coerceAtLeast(1))
++                                if (EDGE_STRETCH) rightEdge.onPull(-dxPx / width.coerceAtLeast(1))
+                                 invalidate()
+                             }
+                         } else {
+@@ -1263,10 +1325,10 @@ class ExactCanvasView(
+                                 reportVelocity(abs(dyPx) * 60f)
+                                 invalidate()
+                             } else if (dyPx > 0 && prev <= 0f) {
+-                                topEdge.onPull(dyPx / height.coerceAtLeast(1))
++                                if (EDGE_STRETCH) topEdge.onPull(dyPx / height.coerceAtLeast(1))
+                                 invalidate()
+                             } else if (dyPx < 0 && prev >= node.maxScrollY) {
+-                                bottomEdge.onPull(-dyPx / height.coerceAtLeast(1))
++                                if (EDGE_STRETCH) bottomEdge.onPull(-dyPx / height.coerceAtLeast(1))
+                                 invalidate()
+                             }
+                         }
+@@ -1445,6 +1507,10 @@ class ExactCanvasView(
+     internal data class ScrollStepResult(val nextX: Float, val nextY: Float)
+ 
+     internal companion object {
++        // USPapo patch: no edge stretch. It distorts the whole canvas while native views (the text
++        // field) stay put, and the app's screens are not meant to be dragged past their ends.
++        const val EDGE_STRETCH = false
++        private const val REVEAL_MS = 420
+         private const val MAX_RENDER_NODE_PX = 4096f
+         internal const val PUNCH_SKIP_HIDDEN = -2
+         const val SCROLL_AXIS_NONE = 0
+diff --git a/android/hybrid/app/src/main/java/exact/android/ExactFieldHost.kt b/android/hybrid/app/src/main/java/exact/android/ExactFieldHost.kt
+index 2d50b603..4c1e4040 100644
+--- a/android/hybrid/app/src/main/java/exact/android/ExactFieldHost.kt
++++ b/android/hybrid/app/src/main/java/exact/android/ExactFieldHost.kt
+@@ -186,6 +186,71 @@ internal class ExactFieldHost(
+         var deferredInputTypeHints: Int? = null
+         var predictiveBackTransformed: Boolean = false
+         var hasPredictiveBackClip: Boolean = false
++        var followsMotion: Boolean = false
++    }
++
++    /**
++     * USPapo patch: a native field rides the transitions and gestures of the boxes that hold it
++     * (translate, scale about each box's middle, opacity). [syncGeometry] places it by layout
++     * alone, so it stood at its final place while its screen was still sliding in the canvas.
++     * Runs before each draw, on the values the canvas is about to paint.
++     */
++    fun followMotion() {
++        val cv = canvasView ?: return
++        if (bindings.isEmpty()) return
++        val density = context.resources.displayMetrics.density
++        for ((id, binding) in bindings) {
++            if (binding.predictiveBackTransformed || binding.leftPx == Int.MIN_VALUE) continue
++            var x = 0f
++            var y = 0f
++            var scale = 1f
++            var alpha = 1f
++            var moved = false
++            var node = scene.nodes[id]
++            var steps = 0
++            while (node != null && steps <= scene.nodes.size) {
++                val t = cv.gestureTransform(node.id)
++                if (t != null && t.hasNonIdentity()) {
++                    moved = true
++                    val cx = node.width * 0.5f
++                    val cy = node.height * 0.5f
++                    x = cx + (x - cx) * t.scale + t.tx
++                    y = cy + (y - cy) * t.scale + t.ty
++                    scale *= t.scale
++                    alpha *= t.opacity
++                }
++                x += node.x + scene.transforms.dx(node) + (scene.columnOf(node.id)?.colX ?: 0f)
++                y += node.y + scene.transforms.dy(node)
++                val parent = if (node.parentId == node.id) null else scene.nodes[node.parentId]
++                if (parent != null) alpha *= parent.opacity
++                if (node.shiftX != 0f || node.shiftY != 0f) moved = true
++                if (parent != null && parent.isScrollable) {
++                    x -= parent.scrollX
++                    y -= parent.scrollY
++                }
++                node = parent
++                steps++
++            }
++            val edit = binding.view
++            if (moved || alpha < 0.999f) {
++                edit.pivotX = 0f
++                edit.pivotY = 0f
++                edit.scaleX = scale
++                edit.scaleY = scale
++                edit.translationX = x * density - binding.leftPx
++                edit.translationY = y * density - binding.topPx
++                edit.alpha = alpha
++                binding.followsMotion = true
++            } else if (binding.followsMotion) {
++                edit.translationX = 0f
++                edit.translationY = 0f
++                edit.scaleX = 1f
++                edit.scaleY = 1f
++                edit.alpha = 1f
++                edit.resetPivot()
++                binding.followsMotion = false
++            }
++        }
+     }
+ 
+     fun sync(darkMode: Boolean) {
+@@ -1201,6 +1266,22 @@ internal class ExactFieldHost(
+         }
+     }
+ 
++    /** USPapo patch: the Contract's `focus(id)`: the caret after the text, and the keyboard up. */
++    fun focusNode(nodeId: Int) {
++        val node = scene.nodes[nodeId] ?: return
++        if (node.isDisabled || node.inert || node.isCovered) return
++        val binding = bindings[nodeId] ?: return
++        val end = binding.view.text?.length ?: 0
++        applyRestoredFocus(binding, end, end)
++        val view = binding.view
++        view.post {
++            if (view.isFocused) {
++                (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
++                    ?.showSoftInput(view, 0)
++            }
++        }
++    }
++
+     private fun applyRestoredFocus(binding: FieldBinding, selStart: Int, selEnd: Int) {
+         val edit = binding.view
+         val len = edit.text?.length ?: 0
+@@ -1239,6 +1320,22 @@ internal class ExactFieldHost(
+                         }
+                     }
+                 }
++                // USPapo patch: the screen that takes this one's place often focuses its own field in
++                // the next frames. This one waits for it, unseen, so the keyboard stays up instead of
++                // closing and opening again.
++                if (!promptOnly && !binding.isSecure && scene.nodes[id]?.generation != binding.generation) {
++                    edit.onCompositionChanged = null
++                    edit.alpha = 0f
++                    edit.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
++                    edit.postDelayed({
++                        if (edit.isFocused) {
++                            context.getSystemService(InputMethodManager::class.java)
++                                ?.hideSoftInputFromWindow(edit.windowToken, 0)
++                        }
++                        rootLayout.removeView(edit)
++                    }, FOCUS_HANDOVER_MS)
++                    return@removeIf true
++                }
+                 context.getSystemService(InputMethodManager::class.java)
+                     ?.hideSoftInputFromWindow(edit.windowToken, 0)
+             }
+@@ -1268,6 +1365,8 @@ internal class ExactFieldHost(
+         private const val SECURE_BIT = 1 shl 17
+         private const val PLACEHOLDER_COLOURED_BIT = 1 shl 18
+ 
++        private const val FOCUS_HANDOVER_MS = 250L
++
+         internal fun clampSelectionUtf16(text: String, offset: Int): Int {
+             val clamped = offset.coerceIn(0, text.length)
+             if (clamped > 0 && clamped < text.length &&
+diff --git a/android/hybrid/app/src/main/java/exact/android/ExactTransformsStub.kt b/android/hybrid/app/src/main/java/exact/android/ExactTransformsStub.kt
+index a544a7ed..971021fa 100644
+--- a/android/hybrid/app/src/main/java/exact/android/ExactTransformsStub.kt
++++ b/android/hybrid/app/src/main/java/exact/android/ExactTransformsStub.kt
+@@ -18,5 +18,7 @@ internal class ExactTransforms {
+     fun visual(@Suppress("UNUSED_PARAMETER") id: Int, base: GestureController.TransformState?) = base
+     fun dx(@Suppress("UNUSED_PARAMETER") node: SceneNode): Float = 0f
+     fun dy(@Suppress("UNUSED_PARAMETER") node: SceneNode): Float = 0f
++    fun authoredX(@Suppress("UNUSED_PARAMETER") node: SceneNode): Float = 0f
++    fun authoredY(@Suppress("UNUSED_PARAMETER") node: SceneNode): Float = 0f
+     fun forEachNodeId(@Suppress("UNUSED_PARAMETER") fn: (Int) -> Unit) {}
+ }
+diff --git a/android/hybrid/app/src/main/java/exact/android/GestureController.kt b/android/hybrid/app/src/main/java/exact/android/GestureController.kt
+index 0b160770..e15f98cb 100644
+--- a/android/hybrid/app/src/main/java/exact/android/GestureController.kt
++++ b/android/hybrid/app/src/main/java/exact/android/GestureController.kt
+@@ -345,7 +345,10 @@ class GestureController(
+         sheets.clear()
+         for ((id, binding) in next) {
+             val node = scene.nodes[id] ?: continue
++            // USPapo patch: a node's first authored pose is where it starts, not a change to animate.
++            var fresh = false
+             if (id !in registrations) {
++                fresh = true
+                 val gid = Native.gestureRegisterDsl(h, id.toLong(), binding.spec, binding.kind == HEIGHT_HANDLE)
+                 if (gid <= 0) continue
+                 registrations[id] = binding
+@@ -376,19 +379,23 @@ class GestureController(
+                 val nowS = nowSeconds()
+                 var wake = false
+                 if ((smask and (1 shl 0)) != 0) {
+-                    if (Native.gestureObserveStyle(h, id.toLong(), 0, node.gestureAuthoredTx.toDouble(), node.gestureAuthoredTy.toDouble(), nowS)) wake = true
++                    if (Native.gestureObserveStyle(h, id.toLong(), 0, node.gestureAuthoredTx.toDouble(), node.gestureAuthoredTy.toDouble(), nowS, fresh)) wake = true
+                 }
+                 if ((smask and (1 shl 1)) != 0) {
+-                    if (Native.gestureObserveStyle(h, id.toLong(), 1, node.gestureAuthoredScale.toDouble(), 0.0, nowS)) wake = true
++                    if (Native.gestureObserveStyle(h, id.toLong(), 1, node.gestureAuthoredScale.toDouble(), 0.0, nowS, fresh)) wake = true
+                 }
+                 if ((smask and (1 shl 2)) != 0) {
+-                    if (Native.gestureObserveStyle(h, id.toLong(), 2, node.gestureAuthoredRot.toDouble(), 0.0, nowS)) wake = true
++                    if (Native.gestureObserveStyle(h, id.toLong(), 2, node.gestureAuthoredRot.toDouble(), 0.0, nowS, fresh)) wake = true
+                 }
+                 if ((smask and (1 shl 3)) != 0) {
+-                    if (Native.gestureObserveStyle(h, id.toLong(), 3, node.gestureAuthoredOpacity.toDouble(), 0.0, nowS)) wake = true
++                    if (Native.gestureObserveStyle(h, id.toLong(), 3, node.gestureAuthoredOpacity.toDouble(), 0.0, nowS, fresh)) wake = true
+                 }
+                 if ((smask and (1 shl 4)) != 0) {
+-                    if (Native.gestureObserveStyle(h, id.toLong(), 4, node.gestureAuthoredHeight.toDouble(), 0.0, nowS)) wake = true
++                    if (Native.gestureObserveStyle(h, id.toLong(), 4, node.gestureAuthoredHeight.toDouble(), 0.0, nowS, fresh)) wake = true
++                }
++                if (fresh) {
++                    Native.gestureSampleTransform(h, id.toLong(), nowS, tmp6)
++                    transforms[id]?.readSample(tmp6)
+                 }
+                 if (wake) ensureAnimating()
+             }
+@@ -426,11 +433,11 @@ class GestureController(
+         val node = scene.nodes[binding.target] ?: return
+         if (binding.kind == HEIGHT_HANDLE) {
+             if (id in settlements) return
+-            Native.gestureObserveStyle(handle, id.toLong(), 4, node.height.toDouble(), 0.0, now)
++            Native.gestureObserveStyle(handle, id.toLong(), 4, node.height.toDouble(), 0.0, now, false)
+         } else if (binding.kind == PHOTO_HANDLE) {
+             val m = node.motion
+-            Native.gestureObserveStyle(handle, id.toLong(), 0, m?.tx?.toDouble() ?: 0.0, m?.ty?.toDouble() ?: 0.0, now)
+-            Native.gestureObserveStyle(handle, id.toLong(), 1, m?.scale?.toDouble() ?: 1.0, 0.0, now)
++            Native.gestureObserveStyle(handle, id.toLong(), 0, m?.tx?.toDouble() ?: 0.0, m?.ty?.toDouble() ?: 0.0, now, false)
++            Native.gestureObserveStyle(handle, id.toLong(), 1, m?.scale?.toDouble() ?: 1.0, 0.0, now, false)
+         }
+     }
+ 
 diff --git a/android/hybrid/app/src/main/java/exact/android/Native.kt b/android/hybrid/app/src/main/java/exact/android/Native.kt
-index 5edaafb6..9e8c3818 100644
+index 5edaafb6..88da5f12 100644
 --- a/android/hybrid/app/src/main/java/exact/android/Native.kt
 +++ b/android/hybrid/app/src/main/java/exact/android/Native.kt
 @@ -21,6 +21,8 @@ object Native {
@@ -261,7 +762,16 @@ index 5edaafb6..9e8c3818 100644
      @JvmStatic external fun launchUrls(planBytes: ByteArray, url: String): Array<String>
      @JvmStatic external fun launchRequests(planBytes: ByteArray, url: String): ByteArray?
  
-@@ -93,6 +95,8 @@ object Native {
+@@ -48,6 +50,8 @@ object Native {
+         measurer: TextMeasurer,
+     ): Long
+     @JvmStatic external fun takeKept(handle: Long): ByteArray?
++    @JvmStatic external fun takeHaptics(handle: Long): ByteArray?
++    @JvmStatic external fun takeHostCommands(handle: Long): ByteArray?
+ 
+     @JvmStatic external fun takeDelta(handle: Long): ByteArray?
+     @JvmStatic external fun inFlightSeq(handle: Long): Long
+@@ -93,6 +97,8 @@ object Native {
          nowMs: Long,
      ): Float
      @JvmStatic external fun setDark(handle: Long, dark: Boolean): Boolean
@@ -270,6 +780,265 @@ index 5edaafb6..9e8c3818 100644
      @JvmStatic external fun invalidateTier2Env(handle: Long): Long
      @JvmStatic external fun setSurfaceRecord(handle: Long, name: String, json: String): Boolean
      @JvmStatic external fun takeSurfaceMessage(handle: Long): Array<String>?
+@@ -128,7 +134,7 @@ object Native {
+     @JvmStatic external fun gestureHandoffBounds(handle: Long, nodeId: Long, out2: DoubleArray): Boolean
+     @JvmStatic external fun gestureTakeHaptics(handle: Long): IntArray?
+     @JvmStatic external fun gestureTakeCommits(handle: Long): Array<String>?
+-    @JvmStatic external fun gestureObserveStyle(handle: Long, nodeId: Long, propCode: Int, x: Double, y: Double, nowS: Double): Boolean
++    @JvmStatic external fun gestureObserveStyle(handle: Long, nodeId: Long, propCode: Int, x: Double, y: Double, nowS: Double, fresh: Boolean): Boolean
+     @JvmStatic external fun gestureSyncReorder(handle: Long, data: ByteArray, nowS: Double): Boolean
+     @JvmStatic external fun gestureReorderStepPointer(
+         handle: Long,
+diff --git a/android/hybrid/app/src/main/java/exact/android/Scene.kt b/android/hybrid/app/src/main/java/exact/android/Scene.kt
+index 865244ba..61f333db 100644
+--- a/android/hybrid/app/src/main/java/exact/android/Scene.kt
++++ b/android/hybrid/app/src/main/java/exact/android/Scene.kt
+@@ -157,6 +157,9 @@ class SceneNode(var id: Int) {
+     var textAlign: Int = 0
+     val tabularNums: Boolean get() = (textFlags and 1) != 0
+     var opacity: Float = 1f
++    /** What is shown of a moving translation, less the authored one (StyleMotion). */
++    internal var shiftX: Float = 0f
++    internal var shiftY: Float = 0f
+     var objectFit: Int = FIT_FILL
+ 
+     var clipEnabled: Boolean = false
+@@ -257,7 +260,7 @@ class SceneNode(var id: Int) {
+         borderColorTop = 0; borderColorRight = 0; borderColorBottom = 0; borderColorLeft = 0
+         radiusTL = 0f; radiusTR = 0f; radiusBR = 0f; radiusBL = 0f
+         textColor = 0; fontSize = 0f; fontWeight = 400; fontFamily = 0; textFlags = 0; lineHeight = 0f
+-        textAlign = 0; opacity = 1f; objectFit = FIT_FILL
++        textAlign = 0; opacity = 1f; shiftX = 0f; shiftY = 0f; objectFit = FIT_FILL
+         clipEnabled = false; clipX = 0f; clipY = 0f; clipW = 0f; clipH = 0f
+         contentWidth = 0f; contentHeight = 0f
+         quietLo = Float.POSITIVE_INFINITY; quietHi = Float.NEGATIVE_INFINITY
+@@ -288,6 +291,7 @@ private class SavedScroll(
+ class SceneState {
+     internal val layoutMotion = LayoutMotion(this)
+     internal val transforms = ExactTransforms()
++    internal val styleMotion = StyleMotion(this)
+     var revision: Long = 0L
+     var generation: Int = 0
+     var roots: IntArray = SceneNode.EMPTY_INTS
+@@ -386,6 +390,7 @@ class SceneState {
+         _axStateChanged?.clear()
+         axTopologyChanged = true
+         if (trackAccessibilityChanges) axDeltaSeq++
++        styleMotion.clear()
+         clearNodes(hardReset = true)
+         editableChanged = true
+         gesturesChanged = true
+@@ -1218,6 +1223,7 @@ class SceneState {
+             sceneOverflowFinishDelta(this, ovChildTouched, ovParentTouched, oldEntries)
+         }
+         if (layoutMotion.commit(whole)) rebuildGestureAncestors()
++        styleMotion.commit(android.os.SystemClock.uptimeMillis(), android.animation.ValueAnimator.areAnimatorsEnabled())
+         check(buf.remaining() == 0) { "trailing ${buf.remaining()} unconsumed delta bytes" }
+     }
+ 
+diff --git a/android/hybrid/app/src/main/java/exact/android/StyleMotion.kt b/android/hybrid/app/src/main/java/exact/android/StyleMotion.kt
+new file mode 100644
+index 00000000..47159fff
+--- /dev/null
++++ b/android/hybrid/app/src/main/java/exact/android/StyleMotion.kt
+@@ -0,0 +1,197 @@
++package exact.android
++
++import android.animation.ArgbEvaluator
++import android.view.animation.Interpolator
++import android.view.animation.PathInterpolator
++
++/**
++ * USPapo patch: CSS transitions of `opacity`, `translate` and `background-color` on the canvas. The
++ * scene carries each node's timings; the hybrid host played only `scale`, so every other change
++ * jumped. A node moves from what is on screen to its new value, and a change midway starts there.
++ *
++ * The shown value is written on the node itself ([SceneNode.opacity], [SceneNode.bgColor]) or as an
++ * offset from its authored translation ([SceneNode.shiftX]), so drawing, hit tests and native
++ * fields agree. A node with a gesture leaves its translation to the gesture engine.
++ */
++internal class StyleMotion(private val scene: SceneState) {
++    private class Track(var shown: Float) {
++        var from = shown
++        var target = shown
++    }
++
++    private class Run {
++        var timing: CanvasTiming? = null
++        var ease: Interpolator? = null
++        var startMs = 0L
++        var active = false
++
++        fun set(next: CanvasTiming?) {
++            if (next == timing) return
++            timing = next
++            ease = next?.let(::easing)
++        }
++
++        fun start(nowMs: Long) {
++            startMs = nowMs
++            active = timing != null
++        }
++
++        /** Progress, eased; ends the run at its last frame. */
++        fun progress(nowMs: Long): Float {
++            val t = timing ?: return 1f.also { active = false }
++            val elapsed = (nowMs - startMs) / 1000f - t.delay
++            if (elapsed <= 0f && t.duration > 0f) return 0f
++            if (elapsed >= t.duration) return 1f.also { active = false }
++            return ease?.getInterpolation(elapsed / t.duration) ?: (elapsed / t.duration)
++        }
++    }
++
++    private class Slot(val generation: Int, opacity: Float, colour: Int, x: Float, y: Float) {
++        val opacity = Track(opacity)
++        val x = Track(x)
++        val y = Track(y)
++        var colourShown = colour
++        var colourFrom = colour
++        var colourTarget = colour
++        val fading = Run()
++        val moving = Run()
++        val tinting = Run()
++        val active get() = fading.active || moving.active || tinting.active
++    }
++
++    private val slots = HashMap<Int, Slot>()
++    private val fresh = HashSet<Int>()
++    private val argb = ArgbEvaluator()
++
++    val isActive get() = slots.values.any { it.active }
++
++    fun clear() = slots.clear()
++
++    /** A node's timings, as the delta brought them. Its values are compared in [commit]. */
++    fun read(node: SceneNode, opacity: CanvasTiming?, translate: CanvasTiming?, background: CanvasTiming?) {
++        val old = slots[node.id]?.takeIf { it.generation == node.generation }
++        if (opacity == null && translate == null && background == null) {
++            if (old != null) settle(node, old)
++            slots.remove(node.id)
++            return
++        }
++        val slot = old ?: Slot(node.generation, node.opacity, node.bgColor, 0f, 0f).also {
++            slots[node.id] = it
++            fresh.add(node.id)
++        }
++        slot.fading.set(opacity)
++        slot.moving.set(translate)
++        slot.tinting.set(background)
++    }
++
++    /** After a whole delta: every changed value starts from the one on screen. */
++    fun commit(nowMs: Long, animate: Boolean) {
++        if (slots.isEmpty()) return
++        val each = slots.entries.iterator()
++        while (each.hasNext()) {
++            val (id, slot) = each.next()
++            val node = scene.nodes[id]
++            if (node == null || node.generation != slot.generation) {
++                each.remove()
++                continue
++            }
++            val x = scene.transforms.authoredX(node)
++            val y = scene.transforms.authoredY(node)
++            if (fresh.remove(id) || !animate) {
++                // A node that has just appeared is where it was authored to be.
++                if (node.opacity != slot.opacity.shown) slot.opacity.target = node.opacity
++                if (node.bgColor != slot.colourShown) slot.colourTarget = node.bgColor
++                slot.x.target = x
++                slot.y.target = y
++                settle(node, slot)
++                continue
++            }
++            // The node holds what was last shown unless this delta wrote it; the old target written
++            // again is not a change.
++            if (node.opacity != slot.opacity.shown && node.opacity != slot.opacity.target) {
++                slot.opacity.from = slot.opacity.shown
++                slot.opacity.target = node.opacity
++                slot.fading.start(nowMs)
++            }
++            if (node.bgColor != slot.colourShown && node.bgColor != slot.colourTarget) {
++                slot.colourFrom = slot.colourShown
++                slot.colourTarget = node.bgColor
++                slot.tinting.start(nowMs)
++            }
++            if (x != slot.x.target || y != slot.y.target) {
++                slot.x.from = slot.x.shown
++                slot.y.from = slot.y.shown
++                slot.x.target = x
++                slot.y.target = y
++                slot.moving.start(nowMs)
++                if (node.gestureSpec.isNotEmpty()) slot.moving.active = false
++            }
++            show(node, slot, nowMs)
++        }
++        fresh.clear()
++    }
++
++    /** One frame; true while something still moves. */
++    fun step(nowMs: Long): Boolean {
++        var active = false
++        for ((id, slot) in slots) {
++            if (!slot.active) continue
++            val node = scene.nodes[id] ?: continue
++            show(node, slot, nowMs)
++            scene.markEnclosingRowDirty(id)
++            if (slot.active) active = true
++        }
++        return active
++    }
++
++    private fun show(node: SceneNode, slot: Slot, nowMs: Long) {
++        slot.opacity.shown = if (slot.fading.active) {
++            mix(slot.opacity, slot.fading.progress(nowMs)).coerceIn(0f, 1f)
++        } else {
++            slot.opacity.target
++        }
++        slot.colourShown = if (slot.tinting.active) {
++            argb.evaluate(slot.tinting.progress(nowMs).coerceIn(0f, 1f), slot.colourFrom, slot.colourTarget) as Int
++        } else {
++            slot.colourTarget
++        }
++        if (slot.moving.active) {
++            val p = slot.moving.progress(nowMs)
++            slot.x.shown = mix(slot.x, p)
++            slot.y.shown = mix(slot.y, p)
++        } else {
++            slot.x.shown = slot.x.target
++            slot.y.shown = slot.y.target
++        }
++        write(node, slot)
++    }
++
++    private fun settle(node: SceneNode, slot: Slot) {
++        slot.fading.active = false
++        slot.moving.active = false
++        slot.tinting.active = false
++        show(node, slot, 0L)
++    }
++
++    private fun write(node: SceneNode, slot: Slot) {
++        node.opacity = slot.opacity.shown
++        node.bgColor = slot.colourShown
++        node.shiftX = slot.x.shown - slot.x.target
++        node.shiftY = slot.y.shown - slot.y.target
++    }
++
++    private fun mix(track: Track, progress: Float) = track.from + (track.target - track.from) * progress
++
++    private companion object {
++        fun easing(t: CanvasTiming): Interpolator? = when (t.curve) {
++            1 -> PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
++            2 -> PathInterpolator(0.42f, 0f, 1f, 1f)
++            3 -> PathInterpolator(0f, 0f, 0.58f, 1f)
++            4 -> PathInterpolator(0.42f, 0f, 0.58f, 1f)
++            // A spring settles over its duration; its overshoot is not drawn.
++            5 -> PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
++            6 -> PathInterpolator(t.p1, t.p2, t.p3, t.p4)
++            else -> null
++        }
++    }
++}
 diff --git a/android/hybrid/app/src/main/java/exact/android/Tier2Shaper.kt b/android/hybrid/app/src/main/java/exact/android/Tier2Shaper.kt
 index c87f3afa..e660b5ab 100644
 --- a/android/hybrid/app/src/main/java/exact/android/Tier2Shaper.kt
@@ -367,6 +1136,56 @@ index c87f3afa..e660b5ab 100644
      private fun packRun(
          totalAdvance: Float,
          faces: List<String>,
+diff --git a/android/hybrid/app/src/main/java/exact/android/predictiveback/ExactPredictiveBack.kt b/android/hybrid/app/src/main/java/exact/android/predictiveback/ExactPredictiveBack.kt
+index 2165b227..ef70647b 100644
+--- a/android/hybrid/app/src/main/java/exact/android/predictiveback/ExactPredictiveBack.kt
++++ b/android/hybrid/app/src/main/java/exact/android/predictiveback/ExactPredictiveBack.kt
+@@ -25,8 +25,9 @@ internal object ExactPredictiveBack {
+     const val EDGE_LEFT: Int = 0
+     const val EDGE_RIGHT: Int = 1
+     const val UNSET_VISIT: Long = -1L
+-    const val CANCEL_SETTLE_MS: Long = 180L
+-    const val COMMIT_EXIT_MS: Long = 120L
++    // USPapo patch: slower settles (180/120 ms read as a jump), the exit eased out.
++    const val CANCEL_SETTLE_MS: Long = 300L
++    const val COMMIT_EXIT_MS: Long = 280L
+     const val COMMIT_SAFETY_TIMEOUT_MS: Long = 500L
+     const val SURFACE_DARK: Int = 0xFF0F172A.toInt()
+     const val SURFACE_LIGHT: Int = 0xFFF8FAFC.toInt()
+@@ -801,7 +802,8 @@ internal class PredictiveBackController {
+             resetPreviewOnly()
+             return false
+         }
+-        commitExitProgress = (elapsed.toFloat() / ExactPredictiveBack.COMMIT_EXIT_MS.toFloat()).coerceIn(0f, 1f)
++        val linear = (elapsed.toFloat() / ExactPredictiveBack.COMMIT_EXIT_MS.toFloat()).coerceIn(0f, 1f)
++        commitExitProgress = 1f - (1f - linear) * (1f - linear) * (1f - linear)
+         invalidateCachedFrame()
+         return true
+     }
+diff --git a/android/hybrid/app/src/main/java/exact/android/transforms/ExactTransforms.kt b/android/hybrid/app/src/main/java/exact/android/transforms/ExactTransforms.kt
+index 30e498de..e1d26e37 100644
+--- a/android/hybrid/app/src/main/java/exact/android/transforms/ExactTransforms.kt
++++ b/android/hybrid/app/src/main/java/exact/android/transforms/ExactTransforms.kt
+@@ -40,13 +40,17 @@ internal class ExactTransforms {
+ 
+     fun hasTransform(id: Int): Boolean = entries.containsKey(id)
+ 
+-    fun dx(node: SceneNode): Float {
++    fun dx(node: SceneNode): Float = authoredX(node) + node.shiftX
++
++    fun dy(node: SceneNode): Float = authoredY(node) + node.shiftY
++
++    fun authoredX(node: SceneNode): Float {
+         val e = entries[node.id] ?: return 0f
+         val v = e.tx + node.shownWidth * e.txPct * 0.01f
+         return if (v.isFinite()) v else 0f
+     }
+ 
+-    fun dy(node: SceneNode): Float {
++    fun authoredY(node: SceneNode): Float {
+         val e = entries[node.id] ?: return 0f
+         val v = e.ty + node.shownHeight * e.tyPct * 0.01f
+         return if (v.isFinite()) v else 0f
 diff --git a/android/hybrid/build.sh b/android/hybrid/build.sh
 index 378a86a6..e1af0e7f 100755
 --- a/android/hybrid/build.sh
@@ -445,11 +1264,109 @@ index 59a38bbc..84020b02 100644
      engine.set_native_button_sizing(true);
      engine.set_portable_symbols(true);
      engine.set_back_to_first_tab(cfg!(feature = "back-to-first-tab"));
+diff --git a/android/hybrid/src/delta.rs b/android/hybrid/src/delta.rs
+index 1502f8b9..1ec3d905 100644
+--- a/android/hybrid/src/delta.rs
++++ b/android/hybrid/src/delta.rs
+@@ -1439,14 +1439,31 @@ fn encode_motion(
+             .map(|t| t.layout_timing);
+         #[cfg(not(exact_layout_motion))]
+         let layout: Option<exact_scene::TransitionTiming> = None;
++        // USPapo patch: the timings of `opacity`, `translate` and `background-color` too, which the
++        // scene carried and the canvas never played (StyleMotion.kt).
++        let styled = [(2, 4), (4, 8), (64, 16)].map(|(bit, flag)| {
++            t.filter(|t| t.transitions & bit != 0).map(|t| {
++                let timing = match bit {
++                    2 => t.opacity_timing,
++                    4 => t.translate_timing,
++                    _ => t.background_timing,
++                };
++                (flag, timing)
++            })
++        });
+         push_u32(
+             buf,
+-            u32::from(timing.is_some()) | (u32::from(layout.is_some()) << 1),
++            u32::from(timing.is_some())
++                | (u32::from(layout.is_some()) << 1)
++                | styled.iter().flatten().map(|(flag, _)| flag).sum::<u32>(),
+         );
+         encode_timing(buf, curve);
+         if let Some(curve) = layout {
+             encode_timing(buf, curve);
+         }
++        for (_, curve) in styled.into_iter().flatten() {
++            encode_timing(buf, curve);
++        }
+     }
+ }
+ 
+diff --git a/android/hybrid/src/flight.rs b/android/hybrid/src/flight.rs
+index 773ae89c..f519f702 100644
+--- a/android/hybrid/src/flight.rs
++++ b/android/hybrid/src/flight.rs
+@@ -131,6 +131,11 @@ impl Session {
+                 return false;
+             }
+         }
++        if !theme_only {
++            let shown = Acknowledgement::new(session, revision, generation);
++            let commands = self.engine.take_acknowledged_host_commands(shown);
++            self.host_commands.extend(commands);
++        }
+         self.flight = FlightState::Idle;
+         self.need_whole_delta = false;
+         #[cfg(all(exact_native, exact_dialogs))]
+diff --git a/android/hybrid/src/gestures.rs b/android/hybrid/src/gestures.rs
+index a2d8f928..2885821f 100644
+--- a/android/hybrid/src/gestures.rs
++++ b/android/hybrid/src/gestures.rs
+@@ -371,6 +371,21 @@ impl HybridGestureSession {
+         ok
+     }
+ 
++    /// USPapo patch: the pose a node is authored with when it first appears: there is nothing to
++    /// spring from, so it lands at once (a sheet mounted below the screen flashed at its resting
++    /// place and then sprang down). Later changes go through [`Self::observe_style`].
++    pub fn place_style(&mut self, node: u64, prop_code: u32, x: f64, y: f64, now_s: f64) -> bool {
++        let _ = self.engine.set_transitions(node, Transitions(Vec::new()));
++        let placed = self.observe_style(node, prop_code, x, y, now_s);
++        let spring = Transition::new(
++            TransitionProperty::All,
++            0.0,
++            TimingFunction::Spring(PlatformFeel::android().spring),
++        );
++        let _ = self.engine.set_transitions(node, Transitions(vec![spring]));
++        placed
++    }
++
+     /// Drains queued committed gesture actions once (`LLP 1215.003` D3).
+     pub fn take_commits(&mut self) -> Vec<GestureCommit> {
+         core::mem::take(&mut self.pending_commits)
+@@ -776,6 +791,18 @@ fn decode_reorder_sync(bytes: &[u8]) -> Option<(Vec<ReorderListDesc>, Vec<Reorde
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn a_new_node_starts_at_its_authored_pose_and_springs_after() {
++        let mut s = HybridGestureSession::new(8.0);
++        assert!(s.register_dsl(7, "detents(translate, 0, 640)") > 0);
++        s.place_style(7, 0, 0.0, 1000.0, 0.0);
++        assert_eq!(s.sample_transform(7, 0.0).0[1], 1000.0);
++        assert!(s.observe_style(7, 0, 0.0, 0.0, 0.1));
++        s.advance(0.15);
++        let y = s.sample_transform(7, 0.15).0[1];
++        assert!(y > 0.0 && y < 1000.0, "{y}");
++    }
++
+     #[test]
+     fn named_height_uses_the_last_position_and_returns_on_no_write() {
+         let mut s = HybridGestureSession::new(8.0);
 diff --git a/android/hybrid/src/jni.rs b/android/hybrid/src/jni.rs
-index 8df6029a..11a2d3ad 100644
+index 8df6029a..db9a174d 100644
 --- a/android/hybrid/src/jni.rs
 +++ b/android/hybrid/src/jni.rs
-@@ -579,6 +579,31 @@ pub unsafe extern "C" fn Java_exact_android_Native_create(
+@@ -579,6 +579,69 @@ pub unsafe extern "C" fn Java_exact_android_Native_create(
      }
  }
  
@@ -478,10 +1395,48 @@ index 8df6029a..11a2d3ad 100644
 +    }
 +}
 +
++/// The Contract's focus, blur and reveal commands, as the rows of [`Session::take_host_commands`].
++#[no_mangle]
++pub unsafe extern "C" fn Java_exact_android_Native_takeHostCommands(
++    env: JNIEnv,
++    _class: JClass,
++    handle: JLong,
++) -> JByteArray {
++    if handle == 0 {
++        return ptr::null_mut();
++    }
++    let session = &mut *(handle as *mut Session);
++    let rows = session.take_host_commands();
++    if rows.is_empty() {
++        return ptr::null_mut();
++    }
++    let bytes: Vec<u8> = rows.iter().flat_map(|n| n.to_le_bytes()).collect();
++    new_byte_array(env, &bytes)
++}
++
++/// The Contract `haptic(kind)` cues queued since the last drain, as `HAPTIC_KINDS` indices.
++#[no_mangle]
++pub unsafe extern "C" fn Java_exact_android_Native_takeHaptics(
++    env: JNIEnv,
++    _class: JClass,
++    handle: JLong,
++) -> JByteArray {
++    if handle == 0 {
++        return ptr::null_mut();
++    }
++    let session = &mut *(handle as *mut Session);
++    let cues = session.take_haptics();
++    if cues.is_empty() {
++        ptr::null_mut()
++    } else {
++        new_byte_array(env, &cues)
++    }
++}
++
  #[no_mangle]
  pub unsafe extern "C" fn Java_exact_android_Native_takeKept(
      env: JNIEnv,
-@@ -1219,6 +1244,36 @@ pub unsafe extern "C" fn Java_exact_android_Native_setDark(
+@@ -1219,6 +1282,36 @@ pub unsafe extern "C" fn Java_exact_android_Native_setDark(
      u8::from(session.set_dark(dark != 0))
  }
  
@@ -518,8 +1473,31 @@ index 8df6029a..11a2d3ad 100644
  #[no_mangle]
  pub unsafe extern "C" fn Java_exact_android_Native_lastError(
      env: JNIEnv,
+diff --git a/android/hybrid/src/jni/gestures.rs b/android/hybrid/src/jni/gestures.rs
+index 5dfb22f4..b397f6ed 100644
+--- a/android/hybrid/src/jni/gestures.rs
++++ b/android/hybrid/src/jni/gestures.rs
+@@ -250,12 +250,17 @@ pub unsafe extern "C" fn Java_exact_android_Native_gestureObserveStyle(
+     x: JDouble,
+     y: JDouble,
+     now_s: JDouble,
++    fresh: u8,
+ ) -> JBoolean {
+     if handle == 0 || prop_code < 0 {
+         return 0;
+     }
+     let session = &mut *(handle as *mut HybridGestureSession);
+-    u8::from(session.observe_style(node_id as u64, prop_code as u32, x, y, now_s))
++    u8::from(if fresh != 0 {
++        session.place_style(node_id as u64, prop_code as u32, x, y, now_s)
++    } else {
++        session.observe_style(node_id as u64, prop_code as u32, x, y, now_s)
++    })
+ }
+ 
+ #[no_mangle]
 diff --git a/android/hybrid/src/lib.rs b/android/hybrid/src/lib.rs
-index 99e2fbb6..97d46007 100644
+index 99e2fbb6..f8d54973 100644
 --- a/android/hybrid/src/lib.rs
 +++ b/android/hybrid/src/lib.rs
 @@ -40,6 +40,7 @@ mod local_calls;
@@ -530,7 +1508,7 @@ index 99e2fbb6..97d46007 100644
  #[cfg(all(exact_native, exact_native_views))]
  pub mod native_views;
  #[cfg(exact_canvas_images)]
-@@ -161,6 +162,8 @@ pub struct Session {
+@@ -161,8 +162,12 @@ pub struct Session {
      scrollables: BTreeSet<u32>,
      pub(crate) delta_buf: Vec<u8>,
      dark: bool,
@@ -538,16 +1516,23 @@ index 99e2fbb6..97d46007 100644
 +    reduced_motion: bool,
      pub(crate) pending_theme_refresh: bool,
      pub(crate) flight: FlightState,
++    /// USPapo patch: the Contract's commands bound to the revision the view has just applied.
++    pub(crate) host_commands: Vec<exact_core_engine::HostCommand>,
      pub(crate) next_flight_seq: u64,
-@@ -362,6 +365,7 @@ impl Session {
+     pub(crate) need_whole_delta: bool,
+     #[cfg(any(exact_back_fence, not(target_os = "android")))]
+@@ -362,8 +367,10 @@ impl Session {
              scrollables: BTreeSet::new(),
              delta_buf: Vec::with_capacity(16 * 1024),
              dark: false,
 +            reduced_motion: false,
              pending_theme_refresh: false,
              flight: FlightState::Idle,
++            host_commands: Vec::new(),
              next_flight_seq: 0,
-@@ -441,9 +445,41 @@ impl Session {
+             need_whole_delta: false,
+             #[cfg(any(exact_back_fence, not(target_os = "android")))]
+@@ -441,9 +448,41 @@ impl Session {
          if !self.roots.is_empty() {
              self.pending_theme_refresh = true;
          }
@@ -589,7 +1574,7 @@ index 99e2fbb6..97d46007 100644
      pub(crate) fn pump_loader(&mut self, now_ms: u64) {
          #[cfg(all(exact_native, exact_dialogs))]
          {
-@@ -809,6 +845,7 @@ impl Session {
+@@ -809,6 +848,7 @@ impl Session {
              let _ = insets;
              self.engine_mut().resize(viewport)
          };
@@ -597,6 +1582,46 @@ index 99e2fbb6..97d46007 100644
          self.pump_loader(now_ms);
          v == Verdict::Accepted
      }
+@@ -847,6 +887,39 @@ impl Session {
+         )
+     }
+ 
++    /// Drains the Contract `haptic(kind)` cues the committed actions queued, in action order, as
++    /// indices into `exact_plan::HAPTIC_KINDS` (USPapo patch: the hybrid host never played them).
++    pub fn take_haptics(&mut self) -> Vec<u8> {
++        let mut cues = Vec::new();
++        self.engine.take_haptics(|code| cues.push(code));
++        cues
++    }
++
++    /// Drains the Contract's `focus`, `blur` and `scrollIntoView` in authored order (USPapo patch:
++    /// the hybrid host dropped them all), four numbers each: `[1, node, 0, 0]` focuses, `[2, 0, 0, 0]`
++    /// blurs, `[3, node, block, smooth]` reveals a node, and `[4, node, top, bottom]`, before a
++    /// reveal, is a scroll margin or padding of the target or a scroller, in 1/64 units.
++    /// A list row's pixel offset and the horizontal edge are not carried.
++    pub fn take_host_commands(&mut self) -> Vec<i32> {
++        use exact_core_engine::{HostCommand, RevealPosition};
++        let mut commands = std::mem::take(&mut self.host_commands);
++        commands.extend(self.engine.take_host_commands());
++        let mut out = Vec::new();
++        for command in commands {
++            let row = match command {
++                HostCommand::Focus(node) => [1, node as i32, 0, 0],
++                HostCommand::Blur => [2, 0, 0, 0],
++                HostCommand::Reveal(node, RevealPosition::Align { block, smooth, .. }) => {
++                    [3, node as i32, i32::from(block), i32::from(smooth)]
++                }
++                HostCommand::RevealInsets(node, [top, _, bottom, _]) => [4, node as i32, top, bottom],
++                _ => continue,
++            };
++            out.extend(row);
++        }
++        out
++    }
++
+     /// Pop the next queued Contract `postMessage(text, target)` command in FIFO order.
+     pub fn take_surface_message(&mut self) -> Option<(String, String)> {
+         self.engine
 diff --git a/android/hybrid/src/settings.rs b/android/hybrid/src/settings.rs
 new file mode 100644
 index 00000000..6e92fc4e
@@ -783,20 +1808,53 @@ index a0f01b48..171aa580 100644
          if current == page {
              return Verdict::Accepted;
          }
+diff --git a/engine/core-engine/src/lib.rs b/engine/core-engine/src/lib.rs
+index 09cb978e..f7eba11d 100644
+--- a/engine/core-engine/src/lib.rs
++++ b/engine/core-engine/src/lib.rs
+@@ -346,8 +346,9 @@ where
+     Self: DataPath,
+ {
+     // A native reveal owns both the list window seek and the post-apply scroll.
++    // USPapo patch: Android too (its canvas scrolls by the same resolved command).
+     const HOST_REVEALS: bool = cfg!(all(
+-        any(exact_host_appkit, target_os = "ios"),
++        any(exact_host_appkit, target_os = "ios", target_os = "android"),
+         not(exact_core_no_std)
+     )) && SELECT & exact_core_plan::HOST_COMMANDS != 0;
+ 
 diff --git a/engine/core-engine/src/routing.rs b/engine/core-engine/src/routing.rs
-index 3b5bfdbc..c7d32848 100644
+index 3b5bfdbc..2a5a0d71 100644
 --- a/engine/core-engine/src/routing.rs
 +++ b/engine/core-engine/src/routing.rs
-@@ -772,6 +772,12 @@ where
+@@ -772,6 +772,17 @@ where
          let (r, v) = ROUTES.then(|| self.session.as_ref()?.route())??;
          r.back_top_visit(v)
              .or_else(|| self.tab_return().map(|(visit, _)| visit))
 +            // A root with nothing to pop still takes Back while the control its `navigationBack`
 +            // names is mounted (a drawer or a pop-up over the first screen).
 +            .or_else(|| {
-+                let top = exact_route::top(&r.router(v)?)?.id;
-+                self.back_top_is_guarded().then_some(top)
++                #[cfg(all(exact_native, not(exact_core_no_std)))]
++                {
++                    let top = exact_route::top(&r.router(v)?)?.id;
++                    return self.back_top_is_guarded().then_some(top);
++                }
++                #[allow(unreachable_code)]
++                None
 +            })
      }
  
      /// Visit ids removed if `Event::Back` fires right now, including live inspector
+diff --git a/web/src/height_drag.rs b/web/src/height_drag.rs
+index 615302d3..6a671860 100644
+--- a/web/src/height_drag.rs
++++ b/web/src/height_drag.rs
+@@ -349,6 +349,8 @@ fn css_property(property: TransitionProperty) -> Result<&'static str, String> {
+         TransitionProperty::Property(Property::Layout | Property::ShadowColor)
+         | TransitionProperty::All => false,
+         TransitionProperty::BorderColor => true,
++        // USPapo patch: `translate` has its own printer (planar `translate:x y`), outside STYLES.
++        TransitionProperty::Property(Property::Translate) => true,
+         TransitionProperty::Property(_) => STYLES.iter().any(|&(_, css, _)| css == name),
+     };
+     if printed {

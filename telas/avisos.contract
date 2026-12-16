@@ -11,7 +11,7 @@ use Comunicado, Bloco, QuadroDoWidget from "../nucleo/tipos.contract"
 // A fact's icon, from its words (the facts come as a Markdown list in the notice's text).
 fn iconeDoFato(t: string) -> string = ["hora", "h por", "semana", "turno"].filter(k => t.toLowerCase().includes(k)).length > 0 ? "relogio" : (["até", "inscri", "prazo", "dia ", "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"].filter(k => t.toLowerCase().includes(k)).length > 0 ? "agenda" : (["local", "cidade", "prédio", "sala", "campus", "híbrido", "remoto", "presencial"].filter(k => t.toLowerCase().includes(k)).length > 0 ? "lugar" : "ponto"))
 
-fn apoioDoAviso(c: Comunicado) -> string = c.tipo == "patrocinio" ? `${c.patrocinador ?? "Empresa parceira"}, patrocinado` : (c.pilula ?? "")
+fn apoioDoAviso(c: Comunicado) -> string = c.tipo == "patrocinio" ? `${c.patrocinador ?? "Empresa parceira"}, patrocinado` : ((c.pilula ?? "") == c.titulo ? "" : (c.pilula ?? ""))
 
 component CartaoDoAviso:
   props:
@@ -54,8 +54,9 @@ component PilulaDoAviso:
         Icone(nome=(patrocinado ? "maleta" : "sino"), cor=(patrocinado ? "sobre-aviso" : "texto"), tamanho=16, traco=1.8)
       text texto font-family="MPLUS1p" font-size=14 line-height="20px" color="texto" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0
 
-// The open notice: the big card, its text, the facts as rows, the main button (the link) and
-// "perguntar ao USPapo"; "Ocultar aviso" at the end.
+// The open notice: the big card, its text (a sponsorship's list as fact rows; the team's Markdown
+// as written), the main button (the link) and "perguntar ao USPapo"; at the end, hiding it from
+// the home (it stays in the Mural) or showing it there again.
 component AvisoAberto:
   props:
     comunicado: Comunicado
@@ -70,15 +71,16 @@ component AvisoAberto:
     perguntar: action
     perguntarDoWidget: action(string)
     copiar: action(string)
+    oculto: bool
     ocultar: action
   view:
     column gap=16:
-      CartaoDoAviso(titulo=comunicado.titulo, apoio=(comunicado.tipo == "patrocinio" ? comunicado.patrocinador ?? "" : (comunicado.pilula ?? "")), patrocinado=(comunicado.tipo == "patrocinio"), grande=true, press=perguntar)
+      CartaoDoAviso(titulo=comunicado.titulo, apoio=(comunicado.tipo == "patrocinio" ? comunicado.patrocinador ?? "" : apoioDoAviso(comunicado)), patrocinado=(comunicado.tipo == "patrocinio"), grande=true, press=perguntar)
       for u in imagens key=u:
         image u width="100%" aspect-ratio="16 / 9" object-fit="cover" border-radius=24 alt=""
-      if blocos.filter(b => b.tipo != "lista").length > 0:
-        Rico(blocos=blocos.filter(b => b.tipo != "lista"), quadros=quadros, refazer=refazer, cursor=false, escolher=escolher, ampliar=ampliar, atualizar=atualizar, abrir=abrir, perguntar=perguntarDoWidget, copiar=copiar)
-      for b in blocos.filter(x => x.tipo == "lista").slice(0, 2) key=b.id:
+      if blocos.filter(b => b.tipo != "lista" || comunicado.tipo != "patrocinio").length > 0:
+        Rico(blocos=blocos.filter(b => b.tipo != "lista" || comunicado.tipo != "patrocinio"), quadros=quadros, refazer=refazer, cursor=false, escolher=escolher, ampliar=ampliar, atualizar=atualizar, abrir=abrir, perguntar=perguntarDoWidget, copiar=copiar)
+      for b in blocos.filter(x => x.tipo == "lista" && comunicado.tipo == "patrocinio").slice(0, 2) key=b.id:
         Grupo():
           for it, i in b.itens key=it.id:
             Fileira(icone=iconeDoFato(it.trechos.map(r => r.texto).join("")), texto=it.trechos.map(r => r.texto).join(""), apoio="", posicao=posicaoNoGrupo(i, b.itens.length)):
@@ -90,10 +92,12 @@ component AvisoAberto:
             Botao(rotulo="Perguntar ao USPapo", icone="", primario=true, compacto=false, carregando=false, desabilitado=false, press=perguntar)
         if (comunicado.link ?? "") != "":
           BotaoRedondo(icone="novo", rotulo="Perguntar ao USPapo", press=perguntar)
-      row justify-content="center":
-        button press=ocultar aria-label="Ocultar aviso" appearance="none" display="flex" class=TocavelTonal flex-direction="row" align-items="center" gap=8 height=44 padding-left=16 padding-right=16 border-radius=9999 background-color="transparent" box-sizing="border-box":
-          Icone(nome="oculto", cor="apoio", tamanho=18, traco=1.8)
-          text "Ocultar aviso" font-family="Changa" font-weight=500 font-size=15 line-height="20px" color="apoio"
+      // A novidade never takes the home's card: nothing to hide there.
+      if comunicado.tipo != "novidade":
+        row justify-content="center":
+          button press=ocultar aria-label=(oculto ? "Mostrar no início" : "Ocultar do início") appearance="none" display="flex" class=TocavelTonal flex-direction="row" align-items="center" gap=8 height=44 padding-left=16 padding-right=16 border-radius=9999 background-color="transparent" box-sizing="border-box":
+            Icone(nome=(oculto ? "olho" : "oculto"), cor="apoio", tamanho=18, traco=1.8)
+            text (oculto ? "Mostrar no início" : "Ocultar do início") font-family="Changa" font-weight=500 font-size=15 line-height="20px" color="apoio"
 
 // T7 Mural: the day's sponsorship as the big card, then the team's notices as rows.
 component Mural:

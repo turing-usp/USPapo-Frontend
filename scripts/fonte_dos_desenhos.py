@@ -102,6 +102,13 @@ def main() -> None:
     fb.setupGlyphOrder(nomes)
     fb.setupCharacterMap(cmap)
     fb.setupGlyf(glifos)
+    # A glyph's left side bearing must be its ink's xMin: Android places the ink at the bearing, so
+    # a bearing of 0 slid every drawing left by its own margin (icons off center, frames jittering).
+    tabela = fb.font["glyf"]
+    for gn, (avanco, _) in list(metricas.items()):
+        g = tabela[gn]
+        g.recalcBounds(tabela)
+        metricas[gn] = (avanco, getattr(g, "xMin", 0) if g.numberOfContours else 0)
     fb.setupHorizontalMetrics(metricas)
     fb.setupHorizontalHeader(ascent=UPM, descent=0)
     fb.setupNameTable({"familyName": "Desenhos", "styleName": "Regular"})

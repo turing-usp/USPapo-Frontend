@@ -37,6 +37,8 @@ component Chat:
     fase: string
     d: string
     etapa: string
+    etapaVisivel: bool
+    brilho: bool
     revelado: number
     rascunho: string
     carregando: bool
@@ -61,6 +63,10 @@ component Chat:
     abrirAviso: action
     mais: action
     desfazer: action
+  inject:
+    turnoEntrando: bool
+    acoesEntrando: bool
+    altura: number
   view:
     column width="100%" height="100%" position="relative":
       if !carregando && turnos.length == 0 && !respondendo:
@@ -77,22 +83,24 @@ component Chat:
               row justify-content="center" padding=24:
                 MarcaAnimada(d=d, altura=40, cor="marca")
             for t, i in turnos key=t.ordem:
-              column id=`turno-${t.ordem}` gap=14 min-height=(i == turnos.length - 1 && t.ordem == ordemAtual ? "calc(100% - 0px)" : "0px"):
-                Pergunta(texto=t.pergunta, nova=(t.ordem == ordemAtual && respondendo))
+              column position="relative" gap=14 min-height=(i == turnos.length - 1 && t.ordem == ordemAtual ? max(0, altura - 204) : 0):
+                // Where a sent question scrolls to: below the top bar (Android has no scroll margin).
+                column id=`turno-${t.ordem}` position="absolute" top="calc(0px - env(safe-area-inset-top) - 68px)" left=0 width=1 height=1 pointer-events="none":
+                Pergunta(texto=t.pergunta, nova=(t.ordem == ordemAtual && turnoEntrando))
                 if t.ordem == ordemAtual && fase != "" && fase != "escrevendo":
-                  Andamento(d=d, estado=(fase == "assentar" || fase == "assento" ? (t.erro != "" ? "erro" : "parado") : "pensando"), texto=(t.erro != "" ? t.erro : (t.nota != "" ? t.nota : (etapa != "" ? etapa : "Pensando"))), tentar=tentar)
+                  Andamento(d=d, estado=(fase == "assentar" || fase == "assento" ? (t.erro != "" ? "erro" : "parado") : "pensando"), texto=(t.erro != "" ? t.erro : (t.nota != "" ? t.nota : (etapa != "" ? etapa : "Pensando"))), brilho=brilho, visivel=etapaVisivel, entra=turnoEntrando, tentar=tentar)
                 else:
                   if t.resposta != "":
                     Rico(blocos=(blocos.at(i) ?? []), quadros=quadros, refazer=refazer, cursor=(t.ordem == ordemAtual && (respondendo || revelado < t.resposta.length)), escolher=escolher, ampliar=ampliar, atualizar=atualizar, abrir=abrir, perguntar=perguntarDoWidget, copiar=copiar)
                   if t.completo && t.erro == "" && !(t.ordem == ordemAtual && revelado < t.resposta.length):
-                    Acoes(turno=t, extras=fontesDosWidgets(t, quadros), nota=notaDe(notas, t.ordem), falhou=(avaliacaoFalha == t.ordem), temporario=temporario, animar=(t.ordem == ordemAtual), copiar=copiar, compartilhar=compartilhar, avaliar=avaliar, fontes=fontes(t.ordem))
+                    Acoes(turno=t, extras=fontesDosWidgets(t, quadros), nota=notaDe(notas, t.ordem), falhou=(avaliacaoFalha == t.ordem), temporario=temporario, animar=(t.ordem == ordemAtual && acoesEntrando), copiar=copiar, compartilhar=compartilhar, avaliar=avaliar, fontes=fontes(t.ordem))
                   if t.erro != "" && !respondendo:
-                    Andamento(d=d, estado="erro", texto=t.erro, tentar=tentar)
+                    Andamento(d=d, estado="erro", texto=t.erro, brilho=false, visivel=true, entra=false, tentar=tentar)
                   if t.nota != "":
-                    Andamento(d=d, estado="parado", texto=t.nota, tentar=tentar)
+                    Andamento(d=d, estado="parado", texto=t.nota, brilho=false, visivel=true, entra=false, tentar=tentar)
             column id="fim" height=1:
       BarraDaConversa(aviso=aviso, patrocinado=patrocinado, gaveta=gaveta, abrirAviso=abrirAviso, novo=novo)
-      Doca(valor=rascunho, dica="Pergunte sobre a USP", respondendo=respondendo, pensando=(respondendo && (fase == "pensando" || fase == "colapsar")), confirmacao=confirmacao, editar=editar, enviar=enviar, parar=parar, mais=mais, desfazer=desfazer)
+      Doca(valor=rascunho, dica="Pergunte sobre a USP", respondendo=respondendo, pensando=respondendo, confirmacao=confirmacao, editar=editar, enviar=enviar, parar=parar, mais=mais, desfazer=desfazer)
 
 // The top bar: the 36 px mark (the drawer; on a large screen the drawer is always there), the
 // notice's pill in the middle, a new chat on the right, over a fog the text slides under.
@@ -129,15 +137,12 @@ component Pergunta:
     nova: bool
   inject:
     largura: number
+    parado: bool
   view:
-    column align-self="flex-end" max-width=(largura >= 640 ? "75%" : "85%") padding-left=16 padding-right=16 padding-top=9 padding-bottom=9 border-radius=22 background-color="peca" animation=(nova ? "sobe 320ms cubic-bezier(0.2,0,0,1) both" : "none"):
+    column align-self="flex-end" max-width=(largura >= 640 ? "75%" : "85%") padding-left=16 padding-right=16 padding-top=9 padding-bottom=9 border-radius=22 background-color="peca" opacity=(nova ? 0 : 1) translate=(nova ? "0px 24px" : "0px 0px") transition=(parado ? "none" : "opacity 280ms cubic-bezier(0.2,0,0,1), translate 380ms cubic-bezier(0.05,0.7,0.1,1)"):
       text texto class=Selecionavel font-family="MPLUS1p" font-size=16 line-height="24px" color="texto" white-space="pre-wrap" overflow-wrap="break-word"
 
-keyframes sobe
-  from opacity=0 translate="0px 16px"
 
-keyframes aparece
-  from opacity=0 translate="0px 6px"
 
 // Under a finished answer: copy, rate and share on the left; its sources, closed, on the right.
 component Acoes:
@@ -152,8 +157,10 @@ component Acoes:
     compartilhar: action(string)
     avaliar: action(number, string)
     fontes: action
+  inject:
+    parado: bool
   view:
-    column gap=6 animation=(animar ? "aparece 220ms ease-out both" : "none"):
+    column gap=6 opacity=(animar ? 0 : 1) translate=(animar ? "0px 6px" : "0px 0px") transition=(parado ? "none" : "opacity 240ms ease-out, translate 280ms cubic-bezier(0.2,0,0,1)"):
       row align-items="center" gap=0 margin-left=-10:
         BotaoDeIcone(icone="copiar", rotulo="Copiar a resposta", tamanho=18, lado=40, ativo=false, press=copiar(semWidgets(turno.resposta)))
         if !temporario:
@@ -182,20 +189,27 @@ component PilhaDeFontes:
 
 // A turn's progress line: the blades (turning, folding into the cursor, or settled) and the
 // backend's status, or an error with "Tentar de novo", or a note.
+// The status fades out and the next one in (nucleo/conversa holds each at least 0.9 s); the
+// light that sweeps it follows the loader's frame clock (`brilho` flips each second; opacity eases), on every host.
 component Andamento:
   props:
     d: string
     estado: string
     texto: string
+    brilho: bool
+    visivel: bool
+    entra: bool
     tentar: action
+  inject:
+    parado: bool
   view:
-    row align-items="center" gap=12 aria-live="polite" animation="aparece 220ms ease-out both":
+    row align-items="center" gap=12 aria-live="polite" opacity=(entra ? 0 : 1) translate=(entra ? "0px 6px" : "0px 0px") transition=(parado ? "none" : "opacity 240ms ease-out 80ms, translate 280ms cubic-bezier(0.2,0,0,1) 80ms"):
       MarcaAnimada(d=d, altura=40, cor=(estado == "parado" ? "apoio" : "marca"))
       column flex=1 gap=8 min-width=0:
         if estado == "pensando":
-          column position="relative" align-self="flex-start" max-width="100%":
+          column position="relative" align-self="flex-start" max-width="100%" opacity=(visivel ? 1 : 0.01) transition=(parado ? "none" : "opacity 200ms ease"):
             text texto font-family="MPLUS1p" font-size=16 line-height="24px" color="apoio" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-            text texto position="absolute" top=0 left=0 right=0 font-family="MPLUS1p" font-size=16 line-height="24px" color="texto" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" animation="respira 1800ms ease-in-out infinite" aria-hidden=true
+            text texto position="absolute" top=0 left=0 right=0 font-family="MPLUS1p" font-size=16 line-height="24px" color="texto" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" opacity=(parado ? 0 : (brilho ? 0.85 : 0.01)) transition=(parado ? "none" : "opacity 1000ms ease-in-out") aria-hidden=true
         elif estado == "erro":
           row align-items="flex-start" gap=8:
             column padding-top=3:
@@ -206,8 +220,3 @@ component Andamento:
         else:
           text texto font-family="MPLUS1p" font-size=16 line-height="24px" color="apoio"
 
-keyframes respira
-  0% opacity=0
-  40% opacity=0.9
-  78% opacity=0
-  100% opacity=0

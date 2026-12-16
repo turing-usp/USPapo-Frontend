@@ -13,17 +13,18 @@ members App
   state folhaFechando = false
   state folhaFechamentos = 0
   state arrasto = 0
+  state arrastoDoFundo = 0
   // A conversation renamed from its sheet.
   state renomeando = false
   // The confirmation with an undo: what it says, and what undoing does ("apagada", "oculto").
   state confirmacao = ""
   state confirmacaoTipo = ""
   state confirmacaoAlvo = ""
-  // The loader's frame (one every 43 ms while something loads).
+  // The loader's frame (one every 33 ms while something loads; the drawer's answering rows count).
   state quadroDoCarregador = 0
 
   derive folhaAberta = folha != "" && !folhaFechando
-  derive carregandoAlgo = pending(login) || pending(cadastro) || pending(recuperacao) || pending(senhaTrocada) || pending(verificacao) || pending(memoriaAlterada) || pending(arquivoMudou) || pending(arquivoApagado) || lendo != "" || pending(resumoLido) || (pending(patrocinio) && top(nav).name == "patrocinio") || pending(leitura) || pending(avaliacaoSalva)
+  derive carregandoAlgo = pending(login) || pending(cadastro) || pending(recuperacao) || pending(senhaTrocada) || pending(verificacao) || pending(memoriaAlterada) || pending(arquivoMudou) || pending(arquivoApagado) || lendo != "" || pending(resumoLido) || (pending(patrocinio) && top(nav).name == "patrocinio") || pending(leitura) || pending(avaliacaoSalva) || ((gavetaMontada || largo) && (respondendo || naFila || conversasVisiveis.slice(0, 200).some(c => c.pendente)))
   derive dCarregando = parado ? marcaD() : (quadroDoCarregador < 6 ? quadrosEntrada().at(quadroDoCarregador) ?? marcaD() : quadrosLaco().at((quadroDoCarregador - 6) % 48) ?? marcaD())
 
   task mostrarFolhaPedida when folha != "" && !folhaVisivel && !folhaFechando key=`${folha}:${folhaAlvo}`:
@@ -31,7 +32,7 @@ members App
   task desmontarFolha when folhaFechando key=folhaFechamentos:
     after(300, limparFolha)
   task carregador when carregandoAlgo && !parado:
-    every(43, passoDoCarregador)
+    every(33, passoDoCarregador)
   // A deletion's undo lasts 6 s; a hidden notice's, 5 s.
   task fimDaApagada when confirmacao != "" && confirmacaoTipo == "apagada" key=confirmacaoAlvo:
     after(6000, confirmar)
@@ -48,7 +49,6 @@ members App
     folha = tipo
     folhaAlvo = alvo
     folhaVisivel = false
-    arrasto = 0
     renomeando = false
     tocar("selection")
   action fecharFolha:
@@ -61,16 +61,28 @@ members App
     folha = ""
     folhaAlvo = ""
     folhaFechando = false
-    arrasto = 0
 
-  // A drag on the sheet's top pulls it down; let go far or fast enough and it closes.
+  // The browser's drag, on the sheet's handle and beside the drawer (Android's is a `gesture`): it
+  // follows the finger, each event bringing the step since the last; let go far or fast enough, it
+  // closes.
   action arrastarFolha(dx: number, dy: number):
-    arrasto = max(0, dy)
-  action soltarFolha(vx: number, vy: number):
-    if arrasto > 96 || vy > 700:
+    arrasto = max(0, arrasto + dy)
+  action largarFolha(vx: number, vy: number):
+    let longe = arrasto > 96 || vy > 700
+    arrasto = 0
+    if longe:
       fecharFolha()
-    else:
-      arrasto = 0
+  action arrastarFundo(dx: number, dy: number):
+    arrastoDoFundo = arrastoDoFundo + dx
+  action largarFundo(vx: number, vy: number):
+    let longe = arrastoDoFundo < -40 || vx < -500
+    arrastoDoFundo = 0
+    if longe:
+      fecharGaveta()
+  // The sheet's drag lets go at one of its detents (0 open, 640 down): down closes it.
+  action soltarFolha(alvo: number, velocidade: number):
+    if alvo > 0:
+      fecharFolha()
 
   // The confirmation: a new one settles the previous (its action goes through).
   action pedirConfirmacao(texto: string, tipo: string, alvo: string):

@@ -1,8 +1,9 @@
 // Notices authored outside the app (Supabase, table `comunicados`, images in the public bucket
 // `comunicados`; docs/fluxos.md): at most one sponsorship a day ("patrocinio", yellow) and the
-// team's notices ("aviso", "novidade"). The home card and the chat's pill show the sponsorship, or
+// team's notices ("aviso", "novidade"; a novidade not seen on this device opens by itself once). The home card and the chat's pill show the sponsorship, or
 // else a team aviso; the Mural shows everything in force. Opening one counts it as read; closing
-// never hides it: only "Ocultar aviso" inside it does, on this device, with an undo. A withdrawn
+// never hides it: only "Ocultar do início" inside it does, on this device, with an undo, and only
+// from the home card and the pill (the Mural keeps it, with "Mostrar no início"). A withdrawn
 // one leaves on the next read (every 2 minutes), even while open.
 use Comunicado, Bloco from "./tipos.contract"
 use plataforma from "../ui/plataforma.contract"
@@ -13,6 +14,8 @@ members App
   // Ids opened on this device: the Mural counts the others.
   state comunicadosLidos = "" persist
   state comunicadosVersao = 0
+  // A novidade not yet seen here opens by itself once, on the home, a moment after the app opens.
+  state novidadeMostrada = false
 
   resource comunicados = lerComunicados(token, comunicadosVersao) when token != "" && sessaoValida as shape Comunicado[]
 
@@ -22,15 +25,19 @@ members App
   derive emVigor = comunicadosAqui.filter(c => !avisosVistos.includes(c.id))
   // The Mural: the sponsorship first, then the team's.
   derive patrocinioDoDia = emVigor.filter(c => c.tipo == "patrocinio").at(0)
-  derive doMural = emVigor.filter(c => c.tipo == "patrocinio").slice(0, 1).concat(emVigor.filter(c => c.tipo != "patrocinio"))
-  derive naoLidos = doMural.filter(c => !avisosLidos.includes(c.id)).length
+  // Everything in force, hidden from the home or not: hiding only takes a notice off the home.
+  derive doMural = comunicadosAqui.filter(c => c.tipo == "patrocinio").slice(0, 1).concat(comunicadosAqui.filter(c => c.tipo != "patrocinio"))
+  derive naoLidos = doMural.filter(c => !avisosLidos.includes(c.id) && !avisosVistos.includes(c.id)).length
   // The home card and the chat's pill: the sponsorship, or else a team aviso.
   derive destaque = match patrocinioDoDia { case some(c) => some(c), case none => emVigor.filter(c => c.tipo == "aviso").at(0) }
   derive destaqueId = match destaque { case some(c) => c.id, case none => "" }
   derive pilulaDoAviso = match destaque { case some(c) => (c.pilula ?? "") != "" ? c.pilula ?? c.titulo : c.titulo, case none => "" }
   derive destaqueEhPatrocinio = match destaque { case some(c) => c.tipo == "patrocinio", case none => false }
+  derive novidadeNova = match comunicadosAqui.filter(c => c.tipo == "novidade" && !avisosLidos.includes(c.id) && !avisosVistos.includes(c.id)).at(0) { case some(c) => c.id, case none => "" }
+  derive podeMostrarNovidade = !novidadeMostrada && novidadeNova != "" && top(nav).name == "inicio" && folha == "" && !gavetaAberta && rascunho == "" && ampliado == ""
   // The open one, while still in force.
   derive comunicadoAberto = folha == "aviso" ? folhaAlvo : ""
+  derive abertoOculto = comunicadoAberto != "" && avisosVistos.includes(comunicadoAberto)
   derive comunicado = comunicadosAqui.slice(0, 20).filter(c => c.id == comunicadoAberto).at(0)
   derive imagensDoComunicado = match comunicado { case some(c) => (c.imagens ?? []).slice(0, 8).map(p => urlDaImagem(p.slice(0, 500))), case none => [] }
   resource blocosDoComunicado = blocosDaResposta(match comunicado { case some(c) => c.texto ?? "", case none => "" }, false, floor(min(560, largura - 32)) - 32) when comunicadoAberto != "" as shape Bloco[]
@@ -41,6 +48,14 @@ members App
   task avisoRetirado when comunicadoAberto != "" && !pending(comunicados) && comunicadosAqui.filter(c => c.id == comunicadoAberto).length == 0 key=comunicadosVersao:
     after(1, fecharFolha)
 
+  task mostrarNovidade when podeMostrarNovidade:
+    after(900, abrirNovidade)
+
+  action abrirNovidade:
+    let pode = podeMostrarNovidade
+    novidadeMostrada = true
+    if pode:
+      abrirComunicado(novidadeNova)
   action releComunicados:
     comunicadosVersao = comunicadosVersao + 1
   action abrirComunicado(id: string):
@@ -52,12 +67,18 @@ members App
   action irMural:
     fecharGaveta()
     nav = go(nav, "/mural")
+  // Hides the open notice from the home and the chat's pill (an undo in the field's place); one
+  // already hidden shows there again.
   action ocultarAviso:
     let id = comunicadoAberto
-    if id != "":
+    if id != "" && abertoOculto:
+      mostrarDeNovo(id)
+      fecharFolha()
+      tocar("success")
+    elif id != "":
       comunicadosVistos = marcarVisto(comunicadosVistos, id)
       fecharFolha()
-      pedirConfirmacao("Aviso oculto", "oculto", id)
+      pedirConfirmacao("Oculto do início", "oculto", id)
       tocar("selection")
   action mostrarDeNovo(id: string):
     comunicadosVistos = comunicadosVistos.slice(0, 4000).split(",").slice(0, 100).filter(v => v != "" && v != id).join(",")
@@ -67,3 +88,6 @@ fn marcarVisto(lista: string, id: string) -> string = [id].concat(lista.slice(0,
 
 // A path inside the public `comunicados` bucket, or a full URL as is.
 fn urlDaImagem(caminho: string) -> string = caminho.startsWith("http://") || caminho.startsWith("https://") ? caminho : `https://zgvbnmovongrigjoviyu.supabase.co/storage/v1/object/public/comunicados/${caminho.slice(caminho.startsWith("/") ? 1 : 0)}`
+
+// A notice as the model reads it when a question starts from it: title, line, text and link.
+fn textoDoAviso(c: Comunicado) -> string = [c.titulo, c.tipo == "patrocinio" ? `Patrocinado por ${c.patrocinador ?? "empresa parceira"}` : ((c.pilula ?? "") == c.titulo ? "" : (c.pilula ?? "")), c.texto ?? "", (c.link ?? "") != "" ? `Link: ${c.link ?? ""}` : ""].filter(x => x != "").join("\n\n").slice(0, 3000)

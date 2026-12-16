@@ -3,7 +3,7 @@
 // recovery keep their own routes. The Turing trails sit behind the mark (docs/interface.md).
 use Assinatura, Botao, Erro, Corpo, Suave, Legenda, Titulo, Link from "../ui/base.contract"
 use Icone, Logo, GoogleG, Trilhas from "../ui/desenhos.contract"
-use Tocavel, TocavelTonal, TocavelProximo, CampoNu from "../ui/plataforma.contract"
+use Tocavel, TocavelTonal, TocavelProximo, CampoNu, TocavelAmplo from "../ui/plataforma.contract"
 use Regra from "../nucleo/tipos.contract"
 use regrasDaSenha from "../nucleo/sessao.contract"
 
@@ -72,7 +72,7 @@ component Convite:
   view:
     row justify-content="center" align-items="baseline" gap=4 flex-wrap="wrap":
       text frase class=Suave
-      button press=ir appearance="none" border-width=0 background-color="transparent" padding=0 cursor="pointer" box-sizing="border-box":
+      button press=ir appearance="none" class=TocavelAmplo border-radius=6 box-sizing="border-box":
         text acao class=Link
 
 component LinkCentral:
@@ -80,7 +80,7 @@ component LinkCentral:
     rotulo: string
     ir: action
   view:
-    button press=ir appearance="none" display="flex" justify-content="center" border-width=0 background-color="transparent" padding=0 cursor="pointer" align-self="center" box-sizing="border-box":
+    button press=ir appearance="none" class=TocavelAmplo display="flex" justify-content="center" border-radius=6 align-self="center" box-sizing="border-box":
       text rotulo class=Link
 
 component Entrar:

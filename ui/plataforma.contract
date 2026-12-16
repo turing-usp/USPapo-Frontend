@@ -6,7 +6,7 @@ use Trecho, RiscoDoWidget from "../nucleo/tipos.contract"
 // the orange focus ring a keyboard shows. No press scale on the web: its host refuses one beside the
 // bound values these buttons carry.
 style Tocavel:
-  background-color="transparent" border-width=0 padding=0 cursor="pointer"
+  background-color="transparent" border-width=0 padding=0 cursor="pointer" transition="background-color 140ms ease"
   :hover:
     background-color="toque.leve"
   :active:
@@ -16,7 +16,7 @@ style Tocavel:
 
 // A tonal piece (a row, a round button, a secondary button).
 style TocavelTonal:
-  background-color="peca" border-width=0 padding=0 cursor="pointer"
+  background-color="peca" border-width=0 padding=0 cursor="pointer" transition="background-color 140ms ease"
   :hover:
     background-color="trilho"
   :active:
@@ -135,12 +135,23 @@ component Riscos:
           else:
             path d=r.d fill="none" stroke="destaque" stroke-width=1.8 stroke-linecap="round" stroke-linejoin="round"
 
-// The sheet's handle: drag it down to close (a press closes too).
+
+// The sheet's handle: a press closes it; dragged down, it takes the sheet along. (On Android the
+// whole sheet drags, by its `gesture`, which the web build leaves out: scripts/construir.sh.)
 component AlcaDaFolha:
   props:
     fechar: action
     arrastar: action(number, number)
-    soltar: action(number, number)
+    largar: action(number, number)
   view:
-    button press=fechar aria-label="Fechar" appearance="none" display="flex" align-items="center" justify-content="center" width="100%" height=28 border-width=0 padding=0 background-color="transparent" cursor="grab" pan=arrastar panrelease=soltar box-sizing="border-box":
+    button press=fechar aria-label="Fechar" appearance="none" display="flex" align-items="center" justify-content="center" width="100%" height=32 border-width=0 padding=0 background-color="transparent" cursor="grab" touch-action="none" pan=arrastar panrelease=largar box-sizing="border-box":
       column width=36 height=4 border-radius=2 background-color="apoio" opacity=0.5:
+
+// The stepped-back screen beside the open drawer: a press or a swipe to the left closes it.
+component FundoDaGaveta:
+  props:
+    fechar: action
+    arrastar: action(number, number)
+    largar: action(number, number)
+  view:
+    button press=fechar aria-label="Fechar conversas" appearance="none" position="absolute" top=0 bottom=0 left=300 right=0 border-width=0 padding=0 background-color="transparent" touch-action="none" pan=arrastar panrelease=largar box-sizing="border-box":

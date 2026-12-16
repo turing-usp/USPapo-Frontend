@@ -3,7 +3,7 @@
 // sponsor manages, metrics (admins, on the web) and signing out; the version and the signature.
 use Botao, BotaoDeIcone, Chave, Erro, Grupo, Fileira, FileiraDeToque, SeletorDeTema, Cabecalho, Coluna, Assinatura, Corpo, Legenda, Detalhe, Titulo, posicaoNoGrupo from "../ui/base.contract"
 use Icone from "../ui/desenhos.contract"
-use ehWeb from "../ui/plataforma.contract"
+use ehWeb, TocavelAmplo from "../ui/plataforma.contract"
 use Campo, RegrasDeSenha from "./entrar.contract"
 use Avatar from "./gaveta.contract"
 use ItemDeMemoria from "../nucleo/tipos.contract"
@@ -20,6 +20,7 @@ component Ajustes:
     temSenha: bool
     vibracao: bool
     trocando: bool
+    trocaVisivel: bool
     senhaAtual: string
     senhaNova: string
     confirma: string
@@ -49,6 +50,8 @@ component Ajustes:
     metricas: action
     sair: action
     abrir: action(string)
+  inject:
+    parado: bool
   view:
     scroll width="100%" height="100%":
       Coluna(chat=true):
@@ -73,7 +76,7 @@ component Ajustes:
                 Fileira(icone="", texto=item.valor, apoio=item.rotulo, posicao=posicaoNoGrupo(i + 1, itensDaMemoria.length + 1)):
                   BotaoDeIcone(icone="fechar", rotulo=`Esquecer: ${item.valor}`, tamanho=18, lado=44, ativo=false, press=esquecer(item.valor))
           if trocando:
-            column gap=10 padding=16 border-radius=24 background-color="peca":
+            column gap=10 padding=16 border-radius=24 background-color="peca" opacity=(trocaVisivel ? 1 : 0) translate=(trocaVisivel ? "0px 0px" : "0px -12px") transition=(parado ? "none" : "opacity 220ms ease, translate 320ms cubic-bezier(0.2,0,0,1)"):
               text (temSenha ? "Trocar a senha" : "Criar uma senha") font-family="Changa" font-weight=500 font-size=20 line-height="26px" color="texto"
               if temSenha:
                 Campo(icone="cadeado", valor=senhaAtual, rotulo="Senha atual", email=false, completar="current-password", senha=true, olho=true, verSenha=verSenha, editar=editarAtual, enviar=salvarSenha, alternar=alternarSenha)
@@ -96,6 +99,6 @@ component Ajustes:
               FileiraDeToque(icone="grafico", texto="Métricas", apoio="", posicao=(trocando && !gerencia ? "primeira" : "meio"), valor="", fim="seta", press=metricas)
             FileiraDeToque(icone="sair", texto="Sair", apoio="", posicao=(trocando && !gerencia && !admin ? "unica" : "ultima"), valor="", fim="", press=sair)
           column align-items="center" gap=8 padding-top=16:
-            button press=abrir("https://uspapo.turingusp.com") aria-label="Site do USPapo" appearance="none" border-width=0 background-color="transparent" padding=4 cursor="pointer" box-sizing="border-box":
+            button press=abrir("https://uspapo.turingusp.com") aria-label="Site do USPapo" appearance="none" class=TocavelAmplo padding=4 border-radius=8 box-sizing="border-box":
               text `USPapo ${versao()} · uspapo.turingusp.com` class=Detalhe
             Assinatura(inicio=false)

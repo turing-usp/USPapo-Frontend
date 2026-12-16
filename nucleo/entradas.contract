@@ -1,0 +1,58 @@
+// Entrances on every host (Android draws no CSS keyframes): what just mounted is hidden for one
+// beat (`entrando` true), then eases in by a transition. Each flag trails what it follows: the
+// route's screen (which starts from where a screen under a layer stands, or from where the open
+// drawer left the previous one: never invisible, so no blank frame), the turn just asked, the actions under the answer just finished, the temporary
+// chat's line. docs/interface.md, "Movimento".
+members App
+  state telaVista = ""
+  state turnoVisto = ""
+  state acoesVistas = ""
+  state temporarioVisto = false
+  // The question's field asked for the focus while a sheet still covers it or its screen is still
+  // coming: Android has no field to focus until then. What it opens with is written then too, so
+  // the caret ends up after it (a browser leaves it before a text the field was born with).
+  state focoPedido = false
+  state textoPedido = ""
+
+  derive chaveDoTurno = `${conversaAtual}:${ordemAtual}`
+  derive entrando = telaVista != `${top(nav).id}`
+  // The app's first screen has nothing to come from.
+  derive chegando = entrando && telaVista != "" && !largo && !parado
+  derive turnoEntrando = respondendo && turnoVisto != chaveDoTurno
+  derive acoesProntas = turnos.filter(t => t.ordem == ordemAtual && t.completo && t.erro == "").length > 0 && revelado >= tamanhoDaResposta
+  derive acoesEntrando = acoesVistas != chaveDoTurno
+  derive temporarioEntrando = temporarioVisto != temporarioProximo
+
+  task entrarNaTela when entrando:
+    after(30, verTela)
+  task entrarNoTurno when turnoEntrando:
+    after(30, verTurno)
+  task entrarNasAcoes when acoesProntas && acoesEntrando:
+    after(30, verAcoes)
+  task entrarNoTemporario when temporarioEntrando:
+    after(30, verTemporario)
+
+  task focarPergunta when focoPedido && !entrando && folha == "" && !gavetaMontada:
+    after(60, darFoco)
+
+  // Opens the question's field with a start of question. Focused at once too: a browser opens the
+  // keyboard only for a focus inside the press itself.
+  action comecarPergunta(texto: string):
+    focoPedido = true
+    textoPedido = texto
+    focus("pergunta")
+  action darFoco:
+    focoPedido = false
+    if top(nav).name == "chat":
+      rascunhoDoChat = textoPedido
+    else:
+      rascunho = textoPedido
+    focus("pergunta")
+  action verTela:
+    telaVista = `${top(nav).id}`
+  action verTurno:
+    turnoVisto = chaveDoTurno
+  action verAcoes:
+    acoesVistas = chaveDoTurno
+  action verTemporario:
+    temporarioVisto = temporarioProximo

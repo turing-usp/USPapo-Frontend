@@ -46,7 +46,7 @@ component Gaveta:
           Icone(nome="busca", cor="texto", tamanho=22, traco=1.8)
           text "Buscar" class=Corpo flex=1 text-align="start"
       button press=mural aria-label=(naoLidos > 0 ? `Mural, ${naoLidos} ${naoLidos == 1 ? "novo" : "novos"}` : "Mural") appearance="none" display="flex" class=Tocavel flex-direction="row" align-items="center" gap=14 min-height=52 padding-left=16 padding-right=12 border-radius=18 box-sizing="border-box":
-        Icone(nome="maleta", cor="texto", tamanho=22, traco=1.8)
+        Icone(nome="sino", cor="texto", tamanho=22, traco=1.8)
         text "Mural" class=Corpo flex=1 text-align="start"
         if naoLidos > 0:
           column min-width=26 height=26 padding-left=7 padding-right=7 border-radius=9 background-color="aviso" align-items="center" justify-content="center" box-sizing="border-box":
@@ -118,7 +118,7 @@ component Trilho:
       BotaoDeIcone(icone="novo", rotulo="Novo chat", tamanho=22, lado=48, ativo=false, press=novo)
       BotaoDeIcone(icone="busca", rotulo="Buscar", tamanho=22, lado=48, ativo=false, press=buscar)
       column position="relative":
-        BotaoDeIcone(icone="maleta", rotulo=(naoLidos > 0 ? `Mural, ${naoLidos} ${naoLidos == 1 ? "novo" : "novos"}` : "Mural"), tamanho=22, lado=48, ativo=false, press=mural)
+        BotaoDeIcone(icone="sino", rotulo=(naoLidos > 0 ? `Mural, ${naoLidos} ${naoLidos == 1 ? "novo" : "novos"}` : "Mural"), tamanho=22, lado=48, ativo=false, press=mural)
         if naoLidos > 0:
           column position="absolute" top=8 right=8 width=10 height=10 border-radius=9999 background-color="aviso" pointer-events="none":
       column flex=1:

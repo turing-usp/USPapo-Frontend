@@ -26,6 +26,16 @@ members App
   state quadroDoChat = 0
   state ancoraDoAndamento = 0
   state andamentoDesde = 0
+  // The status on screen trails `etapa`: each one stays at least 0.9 s, then fades out and the next in.
+  state etapaMostrada = ""
+  state etapaVisivel = true
+  state etapaDesde = 0
+  // When the open conversation was loaded: its widgets arrive after and push its end down.
+  state abertaEm = -10000
+  // What the next question is about, when it starts from a notice or an expanded widget: sent as the
+  // history's last pair, so the model knows what "isto" is. Cleared when sent or the chat changes.
+  state contextoPergunta = ""
+  state contextoResposta = ""
 
   resource sugestoes = sugestoesDoInicio() with relogio.seed as shape LinhaDeHoje[]
   // A question sent before the session opened, or without a network, waits here (the turn is already
@@ -44,6 +54,8 @@ members App
   derive tamanhoDaResposta = match first(turnos.filter(t => t.ordem == ordemAtual)) { case some(t) => t.resposta.length, case none => 0 }
   derive falhaDoInicio = match failure(inicio) { case some(f) => f.code, case none => "" }
   derive dAndamento = faseDoAndamento == "colapso" ? quadrosColapso(ancoraDoAndamento).at(min(10, quadroDoChat - andamentoDesde)) ?? marcaD() : (faseDoAndamento == "assento" ? quadrosRepousoAndamento(ancoraDoAndamento).at(min(13, quadroDoChat - andamentoDesde)) ?? marcaD() : (faseDoAndamento == "" || faseDoAndamento == "escrevendo" || parado ? marcaD() : (quadroDoChat < 6 ? quadrosEntrada().at(quadroDoChat) ?? marcaD() : quadrosLaco().at((quadroDoChat - 6) % 48) ?? marcaD())))
+  // The light that sweeps the status: on for 1 s, off for 1 s of the loader's frames (the view eases between).
+  derive brilhoDoAndamento = (quadroDoChat % 60) < 30
   derive naRotaDeOutroChat = top(nav).name == "chat" && top(nav).params.id != conversaAtual
 
   task sondar when respondendo:
@@ -52,6 +64,10 @@ members App
     after(1, enviarDaFila)
   task andar when faseDoAndamento != "" && faseDoAndamento != "escrevendo":
     every(33, andarAndamento)
+  task trocarEtapa when etapa != etapaMostrada && etapaVisivel:
+    every(100, esconderEtapa)
+  task mostrarEtapa when !etapaVisivel:
+    after(200, mostrarProximaEtapa)
   task revelar when revelado < tamanhoDaResposta && faseDoAndamento == "escrevendo":
     every(50, revelarMais)
   task inicioFalhou when falhaDoInicio != "" key=falhaDoInicio:
@@ -91,11 +107,15 @@ members App
     ordemAtual = -1
     etapa = ""
     rascunhoDoChat = ""
+    contextoPergunta = ""
+    contextoResposta = ""
     nav = go(nav, "/")
 
   // Opens a saved conversation: its turns come from Supabase (a pending one is followed again).
   action abrirChat(id: string):
     novas = novas.slice(0, 16).filter(n => n != id)
+    contextoPergunta = ""
+    contextoResposta = ""
     naFila = false
     conversaAtual = id
     chatTemporario = false
@@ -119,6 +139,7 @@ members App
         let salvas = sortBy(linhas.slice(0, 200).filter(l => l.conversa_id == conversaAtual), l => l.ordem)
         let pendentes = salvas.filter(l => (l.resposta ?? "") == "")
         turnos = salvas.map(l => Turno(ordem=l.ordem, pergunta=l.pergunta, resposta=l.resposta ?? "", fontes=l.fontes ?? [], completo=(l.resposta ?? "") != "", erro="", nota=""))
+        abertaEm = performanceNow()
         scrollIntoView("fim", block="end")
         match first(pendentes):
           case some(p):
@@ -137,10 +158,23 @@ members App
     sondaDe = ""
     retomando = retomar
     etapa = ""
+    etapaMostrada = ""
+    etapaVisivel = true
+    etapaDesde = performanceNow()
     revelado = 0
     respondendo = true
     faseDoAndamento = "pensando"
     quadroDoChat = 0
+
+  action esconderEtapa:
+    if etapaMostrada == "" || parado:
+      mostrarProximaEtapa()
+    elif performanceNow() - etapaDesde >= 900:
+      etapaVisivel = false
+  action mostrarProximaEtapa:
+    etapaMostrada = etapa
+    etapaVisivel = true
+    etapaDesde = performanceNow()
 
   // One frame of the mark (a 400 ms step is twelve frames).
   action andarAndamento:
@@ -160,7 +194,7 @@ members App
   action perguntarNovo(texto: string):
     let pergunta = texto.trim()
     let temporario = temporarioProximo
-    let vazio = turnos.filter(t => false).map(t => Par(pergunta=t.pergunta, resposta=t.resposta))
+    let contexto = contextoResposta != "" ? [Par(pergunta=contextoPergunta, resposta=contextoResposta)] : turnos.filter(t => false).map(t => Par(pergunta=t.pergunta, resposta=t.resposta))
     if pergunta != "" && entrou:
       let id = novoUuid(relogio.epochAtZero + performanceNow(), pedidos, floor(relogio.seed), uid)
       pedidos = pedidos + 1
@@ -169,10 +203,12 @@ members App
       temporarioProximo = false
       rascunho = ""
       rascunhoDoChat = ""
+      contextoPergunta = ""
+      contextoResposta = ""
       turnos = [Turno(ordem=0, pergunta=pergunta, resposta="", fontes=[], completo=false, erro="", nota="")]
       seguirTurno(0, false)
       if sessaoValida && !semRede:
-        send inicio = iniciarTurno(token, pergunta, temporario, vazio, id, id, 0)
+        send inicio = iniciarTurno(token, pergunta, temporario, contexto, id, id, 0)
       else:
         naFila = true
         etapa = semRede ? "Na fila: sai quando a rede voltar" : ""
@@ -191,9 +227,11 @@ members App
         naFila = false
 
   action perguntarNoChat:
+    perguntarNoChatSobre(contextoPergunta, contextoResposta)
+  action perguntarNoChatSobre(cp: string, cr: string):
     let pergunta = rascunhoDoChat.trim()
     if pergunta != "" && !respondendo && conversaAtual != "":
-      enviarTurno(pergunta)
+      enviarTurnoSobre(pergunta, cp, cr)
       rascunhoDoChat = ""
 
   action tentarDeNovo:
@@ -204,15 +242,23 @@ members App
         etapa = ""
 
   action enviarTurno(pergunta: string):
+    enviarTurnoSobre(pergunta, contextoPergunta, contextoResposta)
+  action enviarTurnoSobre(pergunta: string, cp: string, cr: string):
     let falhou = turnos.filter(t => t.erro != "" && t.pergunta == pergunta)
     let respondidos = turnos.filter(t => t.completo && t.erro == "")
     let ordem = falhou.length > 0 ? falhou.at(0)?.ordem ?? respondidos.length : respondidos.length
     let anteriores = respondidos.filter(t => t.ordem < ordem)
-    let historico = anteriores.slice(max(0, anteriores.length - 6)).map(t => Par(pergunta=t.pergunta, resposta=t.resposta))
+    let contexto = cr != "" ? [Par(pergunta=cp, resposta=cr)] : turnos.filter(t => false).map(t => Par(pergunta=t.pergunta, resposta=t.resposta))
+    let historico = anteriores.slice(max(0, anteriores.length - 5)).map(t => Par(pergunta=t.pergunta, resposta=t.resposta)).concat(contexto)
+    contextoPergunta = ""
+    contextoResposta = ""
     turnos = respondidos.filter(t => t.ordem < ordem).concat([Turno(ordem=ordem, pergunta=pergunta, resposta="", fontes=[], completo=false, erro="", nota="")])
     seguirTurno(ordem, false)
     send inicio = iniciarTurno(token, pergunta, chatTemporario, historico, conversaAtual, conversaAtual, ordem)
-    scrollIntoView(`turno-${ordem}`, block="start")
+    if parado:
+      scrollIntoView(`turno-${ordem}`, block="start")
+    else:
+      scrollIntoView(`turno-${ordem}`, block="start", behavior="smooth")
     tocar("impact-light")
 
   action sondarEventos:

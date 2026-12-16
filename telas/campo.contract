@@ -3,7 +3,7 @@
 // and the confirmation with an undo that takes the field's place for a few seconds.
 use Icone from "../ui/desenhos.contract"
 use Coluna from "../ui/base.contract"
-use CampoNu, TocavelProximo, TocavelPrincipal from "../ui/plataforma.contract"
+use CampoNu, TocavelProximo, TocavelPrincipal, ehWeb from "../ui/plataforma.contract"
 
 // The field's height for `texto`: 26 px lines (wrapped at about 8.6 px a character), one to six.
 fn alturaDoCampo(texto: string, largura: number) -> number = min(156, 26 * sum(texto.slice(0, 4000).split("\n").slice(0, 200).map(l => max(1, ceil(l.length * 8.6 / max(80, largura))))))
@@ -31,11 +31,11 @@ component Doca:
     // Painted in order: the clear band, the fog, the surface under the field, the glow, the field.
     // The glow hangs from the dock itself, as Android paints a box only inside its parent.
     column position="absolute" left=0 right=0 bottom=0 pointer-events="none":
-      column height=(pensando ? 300 : 150):
+      column height=(pensando ? 300 : 150) transition=(parado ? "none" : "height 1200ms cubic-bezier(0.4,0,0.2,1)"):
       image (escuro ? "assets/brasa/nevoa-escuro.png" : "assets/brasa/nevoa-claro.png") alt="" width="100%" height=36 object-fit="fill" display="block"
       column position="absolute" left=0 right=0 bottom=0 top=((pensando ? 300 : 150) + 36) background-color="folha":
       row position="absolute" left=0 right=0 bottom="calc(env(safe-area-inset-bottom) + 42px - 280px)" height=560 justify-content="center" pointer-events="none" aria-hidden=true:
-        image (escuro ? "assets/brasa/brasa-escuro.png" : "assets/brasa/brasa-claro.png") alt="" width=820 height=560 flex-shrink=0 object-fit="fill" opacity=(pensando ? 1 : 0.45) scale=(pensando ? 1 : 0.61) transition=(parado ? "none" : "scale 600ms cubic-bezier(0.2,0,0,1), opacity 600ms ease") animation=(pensando && !parado ? "respira 6000ms ease-in-out infinite" : "none")
+        image (escuro ? "assets/brasa/brasa-escuro.png" : "assets/brasa/brasa-claro.png") alt="" width=820 height=560 flex-shrink=0 object-fit="fill" opacity=(pensando ? 1 : 0.45) scale=(pensando ? 1 : 0.61) transition=(parado ? "none" : "scale 1200ms cubic-bezier(0.4,0,0.2,1), opacity 1200ms cubic-bezier(0.4,0,0.2,1)") animation=(pensando && !parado ? "respira 6000ms ease-in-out infinite" : "none")
       column position="relative" padding-top=4 padding-bottom="calc(env(safe-area-inset-bottom) + 12px)":
         Coluna(chat=true):
           column pointer-events="auto":
@@ -62,11 +62,15 @@ component Campo:
     mais: action
   inject:
     largura: number
+    recuada: bool
   view:
-    row align-items="flex-end" gap=4 min-height=60 padding=8 padding-left=6 border-radius=30 background-color="campo" width="100%" box-sizing="border-box":
+    row position="relative" align-items="flex-end" gap=4 min-height=60 padding=8 padding-left=6 border-radius=30 background-color="campo" width="100%" box-sizing="border-box":
       button press=mais aria-label="Atalhos e assuntos" appearance="none" display="flex" class=TocavelProximo width=44 height=44 border-radius=9999 align-items="center" justify-content="center" flex-shrink=0 box-sizing="border-box":
         Icone(nome="mais", cor="texto", tamanho=22, traco=1.8)
       textarea id="pergunta" class=CampoNu value=valor input=editar rows=1 maxlength=4000 placeholder=dica aria-label="Pergunta" enterkeyhint="send" flex=1 min-width=0 height=(alturaDoCampo(valor, min(768, largura) - 32 - 112) + 18) padding-top=9 padding-bottom=9 padding-left=0 padding-right=0 border-width=0 color="texto" font-family="MPLUS1p" font-size=16 line-height="26px" box-sizing="border-box"
+      // Android takes the native field away while the screen is covered: its text stays, drawn.
+      if recuada && !ehWeb():
+        text (valor == "" ? dica : valor) position="absolute" left=60 right=60 bottom=17 max-height=26 overflow="hidden" font-family="MPLUS1p" font-size=16 line-height="26px" color=(valor == "" ? "apoio" : "texto") white-space="nowrap" text-overflow="ellipsis" aria-hidden=true
       if respondendo:
         button press=parar aria-label="Parar a resposta" appearance="none" display="flex" class=TocavelPrincipal width=44 height=44 border-radius=9999 align-items="center" justify-content="center" flex-shrink=0 retainFocus=true box-sizing="border-box":
           Icone(nome="parar", cor="sobre-marca", tamanho=18, traco=2.4)
@@ -81,7 +85,7 @@ component Confirmacao:
     desfazer: action
   view:
     row role="status" aria-live="polite" align-items="center" gap=12 min-height=60 padding-left=20 padding-right=8 border-radius=30 background-color="texto" box-sizing="border-box":
-      Icone(nome=(texto == "Aviso oculto" ? "oculto" : "lixo"), cor="folha", tamanho=20, traco=1.8)
+      Icone(nome=(texto.startsWith("Oculto") ? "oculto" : "lixo"), cor="folha", tamanho=20, traco=1.8)
       text texto font-family="MPLUS1p" font-size=16 line-height="24px" color="folha" flex=1
       button press=desfazer aria-label="Desfazer" appearance="none" display="flex" class=TocavelProximo width=44 height=44 border-radius=9999 align-items="center" justify-content="center" box-sizing="border-box":
         Icone(nome="desfazer", cor="folha", tamanho=20, traco=1.8)

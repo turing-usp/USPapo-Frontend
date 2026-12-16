@@ -8,15 +8,27 @@ members App
 
   // No row yet means "on, empty"; a failed read (the table not migrated) hides the card.
   derive semTextos = ["-"].slice(0, 0)
-  derive memoriaVisivel = !failed(memorias) && !pending(memorias)
-  derive memoriaAtiva = match first(memorias) { case some(m) => m.ativa ?? true, case none => true }
+  // Once read, the card stays while a change is written and read again (it would blink away), and
+  // the switch shows the side asked for until the new read lands (or snaps back if it failed).
+  state memoriaAlvo = ""
+  derive memoriaVisivel = !failed(memorias) && (!pending(memorias) || memoriaVersao > 0)
+  derive memoriaLida = match first(memorias) { case some(m) => m.ativa ?? true, case none => true }
+  derive memoriaAtiva = memoriaAlvo != "" ? memoriaAlvo == "ligada" : memoriaLida
+
+  task memoriaAssentou when memoriaAlvo != "" && !pending(memoriaAlterada) && !pending(memorias):
+    after(1, limparAlvoDaMemoria)
+
+  action limparAlvoDaMemoria:
+    memoriaAlvo = ""
   derive itensDaMemoria = match first(memorias) { case some(m) => itensDe(m.fatos), case none => [] }
 
   action releuMemoria:
     memoriaVersao = memoriaVersao + 1
   action alternarMemoria:
     if !pending(memoriaAlterada):
-      send memoriaAlterada = alterarMemoria(token, "ativar", !memoriaAtiva, semTextos)
+      let ligar = !memoriaAtiva
+      memoriaAlvo = ligar ? "ligada" : "desligada"
+      send memoriaAlterada = alterarMemoria(token, "ativar", ligar, semTextos)
       tocar("selection")
   action esquecerFato(valor: string):
     if !pending(memoriaAlterada):

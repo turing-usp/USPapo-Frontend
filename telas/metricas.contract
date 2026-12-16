@@ -1,6 +1,6 @@
 // Painel de métricas (admins, on the web): KPIs, daily columns, rankings, providers, who asks the
 // most and the answers' ratings, as nucleo/metricas.ts writes them.
-use Botao, Cartao, Carregando, Estado, Secao, Suave, Legenda, Detalhe from "../ui/base.contract"
+use Botao, Cartao, Carregando, Estado, Secao, Suave, Legenda, Detalhe, porcento from "../ui/base.contract"
 use Icone from "../ui/desenhos.contract"
 use Tocavel from "../ui/plataforma.contract"
 use Cabecalho from "./patrocinio.contract"
@@ -101,7 +101,7 @@ component Ranking:
             text i.nome class=Suave color="texto" flex=1 min-width=0 white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
             text i.valor class=Suave
           column height=8 border-radius=4 background-color="trilho":
-            column height=8 width=`${i.parte * 100}%` border-radius=4 background-color="destaque":
+            column height=8 width=porcento(i.parte) border-radius=4 background-color="destaque":
       if ranking.itens.length == 0:
         text "Sem dados no período." class=Legenda
 

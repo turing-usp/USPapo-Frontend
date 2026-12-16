@@ -8,10 +8,16 @@ members App
   state lidos: WidgetLido[64] = []
   // What is being read, and the read references to read again (the buses).
   state lendo = ""
+  state leiturasDeWidget = 0
+  state fimPedido = 0
   state refazer: string[16] = []
   state escolhas: EscolhaDoWidget[64] = []
   // The open viewer's widget and its zoom.
   state ampliado = ""
+  // It trails `ampliado` by a frame on the way in, and leaves before it on the way out: it grows
+  // from the conversation and shrinks back into it.
+  state ampliadoVisivel = false
+  state ampliadoFechando = false
   state zoom = 1
   // The clock of the buses, and until when they are read by themselves.
   state agoraDosOnibus = 0
@@ -43,6 +49,13 @@ members App
     after(1, naoLeuWidget)
   task requisitosFalharam when falhaDosRequisitos != "" && lendo.startsWith("requisitos ") key=lendo:
     after(1, naoLeuRequisitos)
+  // A read with no answer in 20 s (a hung connection, a reply the app could not take) counts as
+  // failed, so the widget offers "Tentar de novo" and the queue moves on instead of loading for ever.
+  task vigiaDoWidget when lendo != "" key=`${lendo}:${leiturasDeWidget}`:
+    after(20000, desistirDoWidget)
+  // The widget takes its place a layout after its data.
+  task ficarNoFim when fimPedido > 0 key=fimPedido:
+    after(120, irAoFim)
   task relogioDosOnibus when onibusDaTela.length > 0:
     every(15000, passarOnibus)
   task onibusChegaram when onibusDaTela.length > 0 key=onibusDaTela.join(" "):
@@ -52,6 +65,7 @@ members App
     match first(proximoPedido):
       case some(p):
         lendo = p.chave
+        leiturasDeWidget = leiturasDeWidget + 1
         if p.tipo == "requisitos":
           send leituraDosRequisitos = lerRequisitos(token, p.curso)
         else:
@@ -79,11 +93,20 @@ members App
   action naoLeuRequisitos:
     lidos = guardarLido(lidos.slice(0, 64), WidgetLido(chave=lendo, estado=falhaDosRequisitos, dados=none, requisitos=[])).slice(0, 64)
     fimDaLeitura()
+  action desistirDoWidget:
+    if lendo != "":
+      lidos = guardarLido(lidos.slice(0, 64), WidgetLido(chave=lendo, estado="falhou", dados=none, requisitos=[])).slice(0, 64)
+      fimDaLeitura()
+  action irAoFim:
+    scrollIntoView("fim", block="end")
   action fimDaLeitura:
     let chave = lendo
     refazer = refazer.slice(0, 16).filter(c => c != chave)
     agoraDosOnibus = performanceNow()
     lendo = ""
+    // A conversation just opened stays at its end while its widgets take their place.
+    if !respondendo && performanceNow() - abertaEm < 2500:
+      fimPedido = fimPedido + 1
 
   action abrirOnibus:
     agoraDosOnibus = performanceNow()
@@ -103,14 +126,28 @@ members App
   action escolherNoWidget(chave: string, valor: string):
     escolhas = [EscolhaDoWidget(chave=chave, valor=valor)].concat(escolhas.slice(0, 64).filter(e => e.chave != chave).slice(0, 63))
     tocar("selection")
+  task mostrarAmpliadoPedido when ampliado != "" && !ampliadoVisivel && !ampliadoFechando:
+    after(20, mostrarAmpliado)
+  task tirarAmpliado when ampliadoFechando:
+    after(200, limparAmpliado)
+  action mostrarAmpliado:
+    ampliadoVisivel = true
+  action limparAmpliado:
+    ampliado = ""
+    ampliadoFechando = false
   action ampliarWidget(chave: string):
     ampliado = chave
+    ampliadoVisivel = false
+    ampliadoFechando = false
     zoom = 1
     tocar("impact-light")
   action fecharAmpliado:
-    ampliado = ""
+    if ampliado != "":
+      ampliadoVisivel = false
+      ampliadoFechando = true
   action mudarZoom(passo: number):
     zoom = passo == 0 ? 1 : max(1, min(4, proximoZoom(zoom, passo)))
+    tocar("selection")
 
 // The viewer's steps: 1, 1.25, 1.5, 2, 3, 4.
 fn proximoZoom(z: number, passo: number) -> number = passo > 0 ? (z < 1.25 ? 1.25 : (z < 1.5 ? 1.5 : (z < 2 ? 2 : (z < 3 ? 3 : 4)))) : (z > 3 ? 3 : (z > 2 ? 2 : (z > 1.5 ? 1.5 : (z > 1.25 ? 1.25 : 1))))

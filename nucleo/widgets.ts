@@ -557,7 +557,7 @@ function cardapio(q: QuadroDoWidget, v: Vista): void {
   q.fonte = (d.fontes ?? []).join(' · ') || 'Prefeitura do Campus';
   q.chips = refeicoes.map((r, i) => fila(i, { a: nome(r.periodo), d: r.periodo === 'jantar' ? 'lua' : 'sol', acao: r.periodo, ativa: r === atual, rotulo: nome(r.periodo) }));
   q.sub = [d.restaurante ?? '', atual.ate ? `até ${atual.ate.replace(':', 'h')}` : ''].filter((x) => x !== '').join(', ');
-  q.filas = [['prato', atual.prato], ['vegetal', atual.vegetal], ['junto', atual.acompanhamento], ['doce', atual.sobremesa]]
+  q.filas = [['prato', atual.prato], ['vegetal', atual.vegetal], ['junto', atual.acompanhamento], ['sobremesa', atual.sobremesa]]
     .filter(([, x]) => !!x).map(([a, b], i) => fila(i, { tipo: 'item', a: a ?? '', b: b ?? '' }));
 }
 

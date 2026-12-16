@@ -118,7 +118,8 @@ def valor(texto, i):
 
 def sem_animacoes(texto):
     """Android has no CSS keyframe animations (Exact's core link refuses them): drop every
-    `animation=` attribute and `keyframes` block; screens appear without their entrance motion."""
+    `animation=` attribute and `keyframes` block. Entrances and layers move by transitions
+    (nucleo/entradas.contract), so only web-only flourishes go (the large screen's panel)."""
     saida, i = [], 0
     for m in re.finditer(r" animation=", texto):
         if m.start() < i:
@@ -127,6 +128,19 @@ def sem_animacoes(texto):
         i = valor(texto, m.end())
     texto = "".join(saida) + texto[i:]
     return re.sub(r"(?m)^(?://[^\n]*\n)*keyframes [^\n]*\n(?:[ \t]+[^\n]*\n?)*", "", texto)
+
+
+def sem_gestos(texto):
+    """The `gesture=` programs are Android's. On the web Exact's engine for them loses a node whose
+    place the app also moves (the sheet jumps away and stays), and needs WebAssembly in the CSP:
+    there the sheet's handle and the drawer's backdrop use the browser's `pan` (ui/plataforma)."""
+    saida, i = [], 0
+    for m in re.finditer(r" (?:gesture|swipeleft|swiperight|detentrelease)=", texto):
+        if m.start() < i:
+            continue
+        saida.append(texto[i:m.start()])
+        i = valor(texto, m.end())
+    return "".join(saida) + texto[i:]
 
 
 for caminho in pathlib.Path(palco).rglob("*.contract"):
@@ -140,6 +154,8 @@ for caminho in pathlib.Path(palco).rglob("*.contract"):
         texto = "\n".join(linhas).replace('url "/api/', f'url "{backend}/api/')
     if variante == "android":
         texto = sem_animacoes(texto)
+    else:
+        texto = sem_gestos(texto)
     if texto != original:
         caminho.write_text(texto, encoding="utf-8")
 PY

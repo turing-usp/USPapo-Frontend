@@ -28,6 +28,8 @@ members App
   state cadastroEnviado = false
   state recuperacaoEnviada = false
   state trocandoSenha = false
+  // Trails `trocandoSenha` by a frame, so the card mounts hidden and eases in (Android has no keyframes).
+  state trocaVisivel = false
   state senhaFeita = false
   // A recovery link opened its session: /reset asks for the new password.
   state redefinindo = false
@@ -281,9 +283,14 @@ members App
     limparFormulario()
     senhaFeita = false
     trocandoSenha = true
+  task mostrarTrocaPedida when trocandoSenha && !trocaVisivel:
+    after(20, mostrarTroca)
+  action mostrarTroca:
+    trocaVisivel = true
   action fecharTroca:
     limparFormulario()
     trocandoSenha = false
+    trocaVisivel = false
   action salvarSenha:
     if trocandoSenha && temSenha && formAtual == "":
       erroAuth = "Informe a senha atual."

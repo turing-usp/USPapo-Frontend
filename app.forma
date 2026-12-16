@@ -29,9 +29,6 @@ theme
   sobre-aviso = #272830  scheme=fixed
   branco = #ffffff  scheme=fixed
   azul = #0660a2  scheme=fixed
-  // Android's native field takes a fully transparent background as unset and paints a gray of its
-  // own: the smallest alpha (1/255) is set and still invisible.
-  quase-transparente = rgb(255 255 255 / 0.004)  scheme=fixed
   // Under the pointer and the finger.
   toque.leve = light-dark(rgb(39 40 48 / 0.05), rgb(255 255 255 / 0.06))
   toque.forte = light-dark(rgb(39 40 48 / 0.09), rgb(255 255 255 / 0.11))
