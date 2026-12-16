@@ -66,7 +66,7 @@ component Campo:
     row align-items="flex-end" gap=4 min-height=60 padding=8 padding-left=6 border-radius=30 background-color="campo" width="100%" box-sizing="border-box":
       button press=mais aria-label="Atalhos e assuntos" appearance="none" display="flex" class=TocavelProximo width=44 height=44 border-radius=9999 align-items="center" justify-content="center" flex-shrink=0 box-sizing="border-box":
         Icone(nome="mais", cor="texto", tamanho=22, traco=1.8)
-      textarea id="pergunta" class=CampoNu value=valor input=editar rows=1 maxlength=4000 placeholder=dica aria-label="Pergunta" enterkeyhint="send" flex=1 min-width=0 height=alturaDoCampo(valor, min(768, largura) - 32 - 112) margin-top=9 margin-bottom=9 padding=0 border-width=0 color="texto" font-family="MPLUS1p" font-size=16 line-height="26px" box-sizing="border-box"
+      textarea id="pergunta" class=CampoNu value=valor input=editar rows=1 maxlength=4000 placeholder=dica aria-label="Pergunta" enterkeyhint="send" flex=1 min-width=0 height=(alturaDoCampo(valor, min(768, largura) - 32 - 112) + 18) padding-top=9 padding-bottom=9 padding-left=0 padding-right=0 border-width=0 color="texto" font-family="MPLUS1p" font-size=16 line-height="26px" box-sizing="border-box"
       if respondendo:
         button press=parar aria-label="Parar a resposta" appearance="none" display="flex" class=TocavelPrincipal width=44 height=44 border-radius=9999 align-items="center" justify-content="center" flex-shrink=0 retainFocus=true box-sizing="border-box":
           Icone(nome="parar", cor="sobre-marca", tamanho=18, traco=2.4)

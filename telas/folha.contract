@@ -117,13 +117,17 @@ component Fontes:
   props:
     fontes: string[]
     rotulos: string[]
+    extras: string[]
     abrir: action(string)
   view:
     column gap=16:
-      text (fontes.length == 1 ? "1 fonte" : `${fontes.length} fontes`) class=TituloDeFolha role="heading" aria-level=2
+      text (fontes.length + extras.length == 1 ? "1 fonte" : `${fontes.length + extras.length} fontes`) class=TituloDeFolha role="heading" aria-level=2
       Grupo():
         for u, i in fontes key=u:
-          FileiraDeToque(icone="externo", texto=(rotulos.at(i) ?? u), apoio="", posicao=posicaoNoGrupo(i, fontes.length), valor="", fim="", press=abrir(u))
+          FileiraDeToque(icone="externo", texto=(rotulos.at(i) ?? u), apoio="", posicao=posicaoNoGrupo(i, fontes.length + extras.length), valor="", fim="", press=abrir(u))
+        // The widgets' data: named, not linked.
+        for e, i in extras key=i:
+          Fileira(icone="grafico", texto=e, apoio="dados do quadro", posicao=posicaoNoGrupo(fontes.length + i, fontes.length + extras.length))
 
 // Why the answer was bad: a reason, a comment, or neither.
 component Motivo:

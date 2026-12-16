@@ -20,27 +20,35 @@ flowchart LR
 | Onde | O que fica |
 |---|---|
 | `app.contract` | Todas as fontes HTTP (`source`), as rotas, e a raiz que monta telas e camadas. Requisições, temporizadores e estado só podem existir na raiz: por isso `nucleo/*.contract` são *members* dela |
-| `nucleo/sessao` | Entrar, cadastrar, recuperar, renovar, sair; a abertura |
-| `nucleo/conversa` | A conversa aberta: enviar, acompanhar, revelar o texto, parar |
+| `nucleo/sessao` | Entrar, cadastrar, recuperar, renovar, sair; o início sem tela de abertura |
+| `nucleo/conversa` | A conversa aberta: enviar (ou pôr na fila), acompanhar, revelar o texto, parar |
+| `nucleo/camadas` | O que abre sobre a tela: a folha de baixo, a confirmação com desfazer, o relógio das lâminas |
+| `nucleo/hoje` | O grupo "Hoje na USP" do início (`/api/hoje`) |
+| `nucleo/toque`, `externo` | Vibração; compartilhar e abrir fora. Trocados por plataforma |
 | `nucleo/feedback` | Avaliação das respostas e o formulário do motivo |
 | `nucleo/historico` | Lista da gaveta: busca, renomear, favoritar, apagar com desfazer |
 | `nucleo/widgets` | Fila de leitura dos widgets, escolhas, tela cheia, relógio dos ônibus |
-| `nucleo/comunicados`, `ajustes`, `preferencias`, `gestao` | Avisos; memória; tema, vibração e gaveta; patrocínio e métricas |
+| `nucleo/comunicados`, `ajustes`, `preferencias`, `gestao` | Patrocínio do dia, avisos e Mural; memória; tema, vibração e gaveta; painel de patrocínio e métricas |
 | `nucleo/tipos` | Todos os tipos. `app.ts` os recebe por `app.contract.d.ts`, gerado |
 | `app.ts` | Um export por chamada `resource`; delega a `nucleo/widgets.ts`, `formulas.ts`, `tabelas.ts`, `metricas.ts` |
 
 ## Rotas
 
-`/` (início), `/chat/:id`, `/settings`, `/patrocinio`, `/analytics` (só web, papel `admin`),
-`/login`, `/register`, `/reset` e `/auth/retorno/:u` (volta do login pelo link `uspapofe://`).
-Só a tela do topo é montada. Gaveta, comunicado e widget em tela cheia são camadas sobre a rota:
-enquanto uma está aberta, a tela de baixo fica `inert`, e Voltar (Android) e Escape fecham a camada
-do topo (`voltar`, em `app.contract`).
+`/` (início), `/chat/:id`, `/settings` (Você), `/mural`, `/busca`, `/patrocinio`, `/analytics` (só
+web, papel `admin`), `/login`, `/register`, `/reset` e `/auth/retorno/:u` (volta do login pelo link
+`uspapofe://`). Só a tela do topo é montada. Gaveta, folha de baixo e widget ampliado são camadas
+sobre a rota: enquanto uma está aberta, a tela de baixo fica `inert`, e Voltar (Android) e Escape
+fecham a camada do topo (`voltar`, em `app.contract`).
+
+A partir de 900 px de largura (`largo`), a tela vira uma folha com raio 30 e margem de 12 sobre a
+`janela`: trilho de 72 px no início, gaveta fixa de 296 px nas outras telas, e a folha de baixo e o
+widget ampliado viram um painel de 392 px à direita, com a conversa ao lado.
 
 ## Sessão
 
-Os tokens ficam em estado `persist`. Ao abrir, o app renova a sessão enquanto a marca gira; depois,
-a cada 40 min. Só uma recusa do Supabase (400, 401 ou 403) encerra a sessão: sem rede, com limite
+Os tokens ficam em estado `persist`. Não há tela de abertura: o início aparece no primeiro quadro
+enquanto o app renova a sessão, e uma pergunta enviada antes disso espera na fila. Depois, renova a
+cada 40 min. Só uma recusa do Supabase (400, 401 ou 403) encerra a sessão: sem rede, com limite
 estourado ou com o servidor fora do ar, ela continua guardada.
 
 ## Uma pergunta, de ponta a ponta
@@ -63,6 +71,13 @@ sequenceDiagram
 
 O Exact não lê respostas em fluxo em todas as plataformas, então o app consulta em vez de usar SSE.
 O backend é o único que grava turnos: uma conversa reaberta vem do Supabase.
+
+## Sem rede
+
+`exactPage().onLine` (o `navigator.onLine` da web) vira `semRede` na raiz. Sem rede, o início mostra
+a tela T13 e uma pergunta enviada fica na fila (`naFila`, "Na fila: sai quando a rede voltar"); a
+tarefa `enviarFila` a manda quando a rede volta e a sessão é válida. No Android, o valor vem do remendo
+(a rede padrão com capacidade INTERNET).
 
 ## Widgets
 
@@ -88,8 +103,9 @@ hash de cada um. O programa Linux serve esse mesmo build em `127.0.0.1` (primeir
 |---|---|
 | Uma caixa só aparece e só recebe toque dentro da caixa do pai | Menus ficam dentro do painel que os contém, ou no fluxo (`MenuDaLinha`) |
 | Um campo nativo só some sob uma camada que o cubra inteiro | A tela sob uma camada fica `inert` |
-| Sem desfoque nem sombra | `fundoDoDesfoque` põe uma cor opaca atrás do vidro |
+| Sem gradiente, desfoque nem sombra | A brasa e a névoa são imagens (`assets/brasa/`), movidas por opacidade e `scale`; a névoa de cima é a de baixo com `rotate="180deg"` |
 | Vetores são preparados no build: só desenhos literais | `scripts/desenhos.py` e `mapa.py` geram a variante; rotas e setas viram pontos |
+| Um desenho escolhido por condição, ou um caminho calculado, é recusado | Ícones e os quadros das lâminas (`MarcaAnimada`) são glifos de `assets/fonts/Desenhos.ttf`, gerada por `scripts/fonte_dos_desenhos.py`: um nó de texto por uso |
 | Animações por quadros-chave não existem | `construir.sh` as remove |
 | `text-transform` é ignorado | Quem usa `Secao` passa o texto em maiúsculas |
 | Texto não tem trechos com estilos | `Linha` desenha palavra por palavra |
@@ -100,8 +116,13 @@ hash de cada um. O programa Linux serve esse mesmo build em `127.0.0.1` (primeir
 [`plataformas/android/exact-android.patch`](../plataformas/android/exact-android.patch), que o build
 aplica no checkout do Exact: guarda de `persist`, relógio e semente de `exactTime()`, bordas
 arredondadas com cores por lado, ícones da barra de status, Voltar com uma camada aberta na tela
-raiz, sem realce de foco sobre a tela e emoji com a fonte certa. Cada item é candidato a ir para o
-projeto do Exact.
+raiz, sem realce de foco sobre a tela, emoji com a fonte certa, o tema escuro e "remover animações"
+do sistema nas preferências da janela (`prefersColorScheme`, `prefersReducedMotion`) e a rede em
+`exactPage().onLine` (o motor passa a reler `onLine`). Cada item é candidato a ir para o projeto do
+Exact.
+
+Falta no Android: o tamanho de fonte do sistema não chega ao texto desenhado no canvas (o Exact só o
+passa ao texto nativo). Na web, o zoom do navegador amplia tudo.
 
 ## Regras do Exact que já custaram tempo
 

@@ -7,6 +7,11 @@ type Vista = {
   prefersReducedMotion: bool,
 }
 
+// The page (exactPage): whether the device has a network now.
+type Pagina = {
+  onLine: bool,
+}
+
 type Relogio = {
   epochAtZero: number,
   utcOffset: number,
@@ -391,6 +396,26 @@ type DadosDoWidget = {
   disciplinas: option<DisciplinaAvaliada[]>,
   sem_avaliacao: option<number>,
   fonte: option<string>,
+  passos: option<PassoDoTrajeto[]>,
+  restaurante: option<string>,
+  refeicoes: option<RefeicaoDoCardapio[]>,
+}
+
+// A route's step: "embarque", "desembarque", "pe" (a walk) or "chegada"; `minutos` from the step before.
+type PassoDoTrajeto = {
+  tipo: string,
+  nome: string,
+  minutos: option<number>,
+}
+
+// A meal of a restaurant's day: "almoco" or "jantar", until when it is served, and its dishes.
+type RefeicaoDoCardapio = {
+  periodo: string,
+  ate: option<string>,
+  prato: option<string>,
+  vegetal: option<string>,
+  acompanhamento: option<string>,
+  sobremesa: option<string>,
 }
 
 // A reference read: "pronto", "sumiu" (404) or "falhou".
@@ -401,7 +426,8 @@ type WidgetLido = {
   requisitos: Requisito[],
 }
 
-// A drawn piece at an absolute position: "caixa", "contorno", "texto", "etiqueta" or "toque".
+// A drawn piece at an absolute position: "caixa", "contorno", "texto", "etiqueta", "icone" (its name in
+// `texto`) or "toque".
 type PecaDoWidget = {
   id: number,
   tipo: string,
@@ -495,6 +521,9 @@ type QuadroDoWidget = {
   notas: string[],
   avisos: string[],
   link: string,
+  // What "Ir até lá" asks, and what "Copiar" copies (a place).
+  pergunta: string,
+  copia: string,
 }
 
 // What the person picked in a widget (a turma, a course, a discipline).
@@ -667,7 +696,7 @@ type CardapioDeHoje = {
   restaurante: string,
   periodo: string,
   prato: string,
-  ate: string,
+  ate: option<string>,
 }
 type PrazoDeHoje = {
   titulo: string,

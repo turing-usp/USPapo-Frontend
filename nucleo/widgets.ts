@@ -2,11 +2,13 @@
 // (docs/interface.md, "Widgets"). Contract draws it the same way on every host (ui/widgets.contract):
 // `pecas` at absolute positions (a week, a month, a map's pins, a curriculum's cards), `filas` in the
 // flow (what wraps). Colors leave here as opaque #RRGGBB, as the web takes no other runtime color:
-// the palette's tints are mixed over the page color. Text and borders
-// name a role instead (`texto`, `apagado`, `destaque`, `fundo`, `linha`): there those must be one of a known few. Every size is multiplied by `z`, the viewer's zoom.
+// the palette's tints are mixed over the page color (`folha`). Text and borders name a role instead
+// (`texto`, `apoio`, `destaque`, `folha`, `sobre-marca`, `branco`, `linha`): there those must be one of
+// a known few. Every size is multiplied by `z`, the viewer's zoom.
 import type {
   DadosDoWidget, DisciplinaAvaliada, DisciplinaDoCurriculo, FilaDoWidget, GrupoDoCalendario, ItemDoCalendario,
-  LinhaDaParada, PecaDoWidget, PedidoDeWidget, PontoDoLugar, QuadroDoWidget, Requisito, RiscoDoWidget, TurmaDaSala,
+  LinhaDaParada, PecaDoWidget, PedidoDeWidget, PontoDoLugar, QuadroDoWidget, RefeicaoDoCardapio, Requisito, RiscoDoWidget,
+  TurmaDaSala,
 } from '../app.contract.d.ts';
 
 /** Days since the epoch <-> civil dates, and an ISO instant in ms (app.ts's own). */
@@ -29,7 +31,7 @@ function lerCampos(corpo: string): Map<string, string> {
   return campos;
 }
 
-const TIPOS = ' mapa onibus calendario grade lugar curriculo sala avaliacao ';
+const TIPOS = ' mapa onibus calendario grade lugar curriculo sala avaliacao cardapio ';
 
 /**
  * What to read for the conversation's fences (`tipo campos`), each reference once. An older `grade`
@@ -49,10 +51,11 @@ export function pedidosDeWidgets(referencias: string[]): PedidoDeWidget[] {
     const visao = c('visao');
     const pedido: PedidoDeWidget = {
       chave, tipo: grade ? 'calendario' : tipo,
-      linha: c('linha'), de: c('de'), ate: c('ate'), origem: c('origem'), destino: c('destino'),
+      linha: c('linha'), de: tipo === 'cardapio' ? c('data') : c('de'), ate: c('ate'), origem: c('origem'), destino: c('destino'),
       linhas: c('linhas'), paradas: c('paradas'),
       visao: grade || (visao !== 'mes' && visao !== 'agenda') ? 'semana' : visao,
-      itens: grade ? c('turmas').split(',').filter((p) => p !== '').map((p) => `a:${p}`).join(',') : c('itens'),
+      // A menu's restaurant and day travel as `itens` and `de`.
+      itens: grade ? c('turmas').split(',').filter((p) => p !== '').map((p) => `a:${p}`).join(',') : tipo === 'cardapio' ? c('restaurante') : c('itens'),
       curso: c('curso'), sigla: c('sigla'), professor: c('professor'), ficha: c('ficha'),
     };
     saida.push(pedido);
@@ -70,20 +73,33 @@ function tinta(cor: string, a: number, fundo: string): string {
   return `#${[0, 1, 2].map((i) => hex(canal(cor, i) * a + canal(fundo, i) * (1 - a))).join('')}`;
 }
 
-type Tema = { escuro: boolean; fundo: string; texto: string; destaque: string; apagado: string };
+type Tema = {
+  escuro: boolean; fundo: string; texto: string; apoio: string; destaque: string; outra: string; peca: string; trilho: string;
+};
+/** app.forma's two themes; `fundo` is `folha`, `destaque` the theme's accent and `outra` the other one of the pair. */
 function temaDe(nome: string): Tema {
-  const escuro = nome !== 'claro';
-  const fundo = nome === 'oled' ? '#000000' : escuro ? '#272830' : '#ededf5';
-  const texto = escuro ? '#ffffff' : '#272830';
-  return { escuro, fundo, texto, destaque: escuro ? '#f1863d' : '#0660a2', apagado: tinta(texto, 0.72, fundo) };
+  const escuro = nome === 'escuro';
+  return {
+    escuro, fundo: escuro ? '#000000' : '#ffffff', texto: escuro ? '#ffffff' : '#272830', apoio: escuro ? '#b2b2b2' : '#5b5c62',
+    destaque: escuro ? '#f1863d' : '#0660a2', outra: escuro ? '#0660a2' : '#f1863d', peca: escuro ? '#202127' : '#ededf5',
+    trilho: escuro ? '#2d2f35' : '#d2d7e3',
+  };
 }
 
-/** A calendar group's hue: the edge whole, the block at a lower opacity (AA for its text). */
-function matiz(cor: number, t: Tema): { borda: string; fundo: string } {
-  const claro: [string, number][] = [['#f1863d', 0.4], ['#0660a2', 0.3], ['#ffbf00', 0.55], ['#6d737c', 0.22], ['#2b4e72', 0.3]];
-  const escuro: [string, number][] = [['#f1863d', 0.4], ['#0660a2', 0.55], ['#ffbf00', 0.3], ['#ededf5', 0.22], ['#6d737c', 0.25]];
-  const [borda, a] = item(t.escuro ? escuro : claro, cor % 5) ?? ['#f1863d', 0.4];
-  return { borda, fundo: tinta(borda, a, t.fundo) };
+/**
+ * A group's look. Only orange and blue stay apart under every color blindness, so four groups are
+ * the pair, solid or tinted, each with a square or a round corner: color, shape and sigla tell them
+ * apart. The first group takes the theme's accent. `texto` is the role written on it.
+ */
+type Matiz = { borda: string; fundo: string; texto: string; redondo: boolean };
+function matiz(cor: number, t: Tema): Matiz {
+  const k = ((cor % 4) + 4) % 4;
+  const base = k % 2 === 0 ? t.destaque : t.outra;
+  const cheio = k < 2;
+  return {
+    borda: base, fundo: cheio ? base : tinta(base, 0.22, t.fundo), redondo: k === 1 || k === 2,
+    texto: !cheio ? 'texto' : base === '#f1863d' ? 'sobre-marca' : 'branco',
+  };
 }
 
 // ---- The display list ------------------------------------------------------------------------
@@ -98,6 +114,8 @@ type Tela = {
   texto: (x: number, y: number, l: number, texto: string, p?: Extra) => void;
   /** A label on the page color beside a pin: from `x` to the right, or ending `l` after it. */
   etiqueta: (x: number, y: number, l: number, texto: string, p?: Extra) => void;
+  /** One of the app's icons, `l` square, in a text role. */
+  icone: (x: number, y: number, l: number, nome: string, cor: string) => void;
   /** A press over what was drawn under it. */
   toque: (x: number, y: number, l: number, a: number, acao: string, rotulo: string, ativa: boolean, raio: number) => void;
 };
@@ -122,6 +140,7 @@ function novaTela(z: number, t: Tema): Tela {
     circulo: (cx, cy, r, fundo, p) => por({ x: cx - r, y: cy - r, l: 2 * r, a: 2 * r, raio: r, fundo, ...p }),
     texto: (x, y, l, texto, p) => por({ tipo: 'texto', x, y, l, texto, a: (p?.linhas ?? 1) * (p?.linha ?? 16), ...p }),
     etiqueta: (x, y, l, texto, p) => por({ tipo: 'etiqueta', x, y, l, texto, a: p?.linha ?? 16, ...p }),
+    icone: (x, y, l, nome, cor) => por({ tipo: 'icone', x, y, l, a: l, texto: nome, tamanho: l, cor }),
     toque: (x, y, l, a, acao, rotulo, ativa, raio) => por({ tipo: 'toque', x, y, l, a, acao, rotulo, ativa, raio }),
   };
 }
@@ -238,19 +257,21 @@ const semanaDoDia = (dia: number) => (((dia + 3) % 7) + 7) % 7;
 type Vista = {
   p: PedidoDeWidget; d: DadosDoWidget; largura: number; altura: number; z: number; t: Tema; nativo: boolean; escolha: string;
   agora: number; buscando: boolean; hoje: number; datas: Datas;
+  /** The minute of the day in the zone. */
+  minuto: number;
 };
 
 const vazia: DadosDoWidget = Object.freeze({
   rota: null, embarque: null, desembarque: null, origem: null, destino: null, parada: null, atualizado_em: null, api_falhou: null, linhas: null,
   visao: null, de: null, ate: null, grupos: null, itens: null, fontes: null, avisos: null, pontos: null, codigo: null, nome: null, unidade: null,
   duracao: null, desde: null, parcial: null, ultimo: null, semestres: null, optativas: null, sigla: null, periodo: null, turmas: null,
-  predios_lista: null, disciplinas: null, sem_avaliacao: null, fonte: null,
+  predios_lista: null, disciplinas: null, sem_avaliacao: null, fonte: null, passos: null, restaurante: null, refeicoes: null,
 });
 
 function quadroVazio(chave: string, estado: string, z: number): QuadroDoWidget {
   return {
     chave, tipo: '', estado, z, titulo: '', detalhe: '', fonte: '', falha: '', reserva: 120 * z, cabeca: '', sub: '', largura: 0, altura: 0,
-    mapa: false, mx: 0, my: 0, ml: 0, ma: 0, metros: 1, pecas: [], riscos: [], chips: [], filas: [], legenda: [], notas: [], avisos: [], link: '',
+    mapa: false, mx: 0, my: 0, ml: 0, ma: 0, metros: 1, pecas: [], riscos: [], chips: [], filas: [], legenda: [], notas: [], avisos: [], link: '', pergunta: '', copia: '',
   };
 }
 
@@ -285,7 +306,7 @@ function mapa(q: QuadroDoWidget, v: Vista): void {
   const linha = rota.map(naTela);
   const [a, b] = [naTela(embarque), naTela(desembarque)];
   const tracos: Traco[] = [];
-  const pe = (de: Ponto, ate: Ponto) => tracos.push({ tipo: 'pe', pontos: [de, ate], cor: t.apagado, espessura: 2, passo: 5 });
+  const pe = (de: Ponto, ate: Ponto) => tracos.push({ tipo: 'pe', pontos: [de, ate], cor: t.apoio, espessura: 2, passo: 5 });
   if (origem) pe(naTela(origem), a);
   if (destino) pe(b, naTela(destino));
   // A halo in the page color keeps the ride legible over streets and buildings.
@@ -300,9 +321,39 @@ function mapa(q: QuadroDoWidget, v: Vista): void {
   marca(b, 5.5, t.fundo, t.destaque, 3);
   if (destino) marca(naTela(destino), 6, t.texto, t.fundo, 2);
   q.pecas = tela.pecas;
-  q.legenda = [fila(0, { tipo: 'cheio', a: 'embarque', cor: t.destaque }), fila(1, { tipo: 'anel', a: 'desembarque', cor: t.destaque })];
-  if (destino) q.legenda.push(fila(2, { tipo: 'cheio', a: 'destino', cor: t.texto }));
-  q.legenda.push(fila(3, { tipo: 'pe', a: 'a pé', cor: t.apagado }));
+  q.filas = passosDoTrajeto(d.passos ?? []);
+}
+
+/**
+ * The ride as a metro line: a stop a row, its minutes from the one before on the right. `c` is the
+ * line under the row: 'onibus' (solid) or 'pe' (dotted); a walk is written under the stop it leaves.
+ */
+function passosDoTrajeto(passos: { tipo: string; nome: string; minutos: number | null }[]): FilaDoWidget[] {
+  const filas: FilaDoWidget[] = [];
+  const minutos = (m: number | null) => (m === null ? '' : `${Math.max(1, Math.round(m))} min`);
+  for (const p of passos.slice(0, 12)) {
+    const ultima = filas.slice(-1).pop();
+    if (p.tipo === 'pe') {
+      if (ultima) {
+        ultima.c = 'pe';
+        ultima.b = `${minutos(p.minutos) || 'Um trecho'} a pé${p.nome ? ` até ${p.nome}` : ''}`;
+      }
+      continue;
+    }
+    if (ultima && ultima.c === '') ultima.c = 'onibus';
+    filas.push(fila(filas.length, { tipo: p.tipo, a: p.nome || (p.tipo === 'chegada' ? 'Seu destino' : 'Parada'), valor: filas.length ? minutos(p.minutos) : '' }));
+  }
+  return filas;
+}
+
+/** A point on openstreetmap.org, to open outside the app. */
+const osm = (lat: number, lon: number) => `https://www.openstreetmap.org/?mlat=${lat.toFixed(5)}&mlon=${lon.toFixed(5)}#map=18/${lat.toFixed(5)}/${lon.toFixed(5)}`;
+
+/** A pin: a soft halo, a ring in the page color, the accent's dot. */
+function pino(tela: Tela, t: Tema, p: Ponto, r: number): void {
+  tela.circulo(p[0], p[1], r + 9, t.destaque, { opacidade: 0.22 });
+  tela.circulo(p[0], p[1], r + 1.5, t.fundo);
+  tela.circulo(p[0], p[1], r - 1, t.destaque);
 }
 
 function etiquetaDoPino(tela: Tela, v: Vista, p: Ponto, y: number, texto: string, e: Extra): void {
@@ -333,11 +384,8 @@ function lugar(q: QuadroDoWidget, v: Vista): void {
   const varios = lista.length > 1;
   lista.forEach((a, i) => {
     const p = naTela(a.ponto);
-    const r = varios ? 9 : 6;
-    tela.circulo(p[0], p[1], 15, t.destaque, { opacidade: 0.22 });
-    tela.circulo(p[0], p[1], r + 1, t.fundo);
-    tela.circulo(p[0], p[1], r - 1, t.destaque);
-    if (varios) tela.texto(p[0] - 9, p[1] - 7, 18, String(i + 1), { fonte: 'mono', tamanho: 11, linha: 14, cor: 'fundo', alinhar: 'center' });
+    pino(tela, t, p, varios ? 9 : 6);
+    if (varios) tela.texto(p[0] - 9, p[1] - 7, 18, String(i + 1), { fonte: 'mono', tamanho: 11, linha: 14, cor: 'folha', alinhar: 'center' });
     else etiquetaDoPino(tela, v, p, p[1] - 10, a.nome, { tamanho: 13, linha: 18 });
     q.filas.push(fila(i, {
       numero: varios ? i + 1 : 0, a: a.nome, cor: t.destaque,
@@ -346,6 +394,12 @@ function lugar(q: QuadroDoWidget, v: Vista): void {
   });
   q.pecas = tela.pecas;
   const unico = (d.pontos ?? []).length === 1;
+  if (lista.length === 1) {
+    const [p] = lista[0].pontos;
+    q.pergunta = `Como chego a ${lista[0].nome}?`;
+    q.copia = [lista[0].nome, p.detalhe].filter((x) => x !== '').join(', ');
+    q.link = osm(p.lat, p.lon);
+  }
   q.titulo = unico ? lista[0].nome : 'Onde fica';
   q.detalhe = unico ? '' : `${(d.pontos ?? []).length} lugares`;
   q.fonte = (d.fontes ?? []).join(' · ');
@@ -360,18 +414,17 @@ function sala(q: QuadroDoWidget, v: Vista): void {
     q.estado = 'sumiu';
     return;
   }
-  q.detalhe = d.sigla ?? v.p.sigla;
+  q.titulo = `Onde é a aula de ${d.sigla ?? v.p.sigla}`;
   q.fonte = `USPolis${d.periodo ? ` · ${d.periodo}` : ''}`;
-  q.cabeca = d.nome ?? '';
   if (turmas.length > 1) {
     q.chips = turmas.map((x, i) => fila(i, { a: rotuloDaTurma(x.codigo), acao: x.codigo, ativa: x === atual,
       rotulo: `Turma ${rotuloDaTurma(x.codigo)}${x.professores[0] ? `, ${x.professores[0]}` : ''}` }));
   }
-  const predios = new Map<string, { ponto: Ponto; salas: string[] }>();
+  const predios = new Map<string, { ponto: Ponto; lat: number; lon: number; salas: string[] }>();
   for (const h of atual.horarios) {
     const onde = (d.predios_lista ?? []).find((x) => x.nome === h.predio);
     if (!h.predio || !h.sala || !onde) continue;
-    const predio = predios.get(h.predio) ?? { ponto: projetar(onde.lat, onde.lon), salas: [] };
+    const predio = predios.get(h.predio) ?? { ponto: projetar(onde.lat, onde.lon), lat: onde.lat, lon: onde.lon, salas: [] };
     if (!predio.salas.includes(h.sala)) predio.salas.push(h.sala);
     predios.set(h.predio, predio);
   }
@@ -381,26 +434,33 @@ function sala(q: QuadroDoWidget, v: Vista): void {
     const tela = novaTela(v.z, t);
     for (const [nome, x] of predios) {
       const p = naTela(x.ponto);
-      tela.circulo(p[0], p[1], 11, t.destaque, { opacidade: 0.22 });
-      tela.circulo(p[0], p[1], 7, t.fundo);
-      tela.circulo(p[0], p[1], 5, t.destaque);
+      pino(tela, t, p, 6);
       etiquetaDoPino(tela, v, p, p[1] - 16, nome, { fonte: 'titulo', tamanho: 13, linha: 18 });
-      etiquetaDoPino(tela, v, p, p[1] + 2, x.salas.join(', '), { fonte: 'mono', tamanho: 11, linha: 14, cor: 'apagado' });
+      etiquetaDoPino(tela, v, p, p[1] + 2, x.salas.join(', '), { fonte: 'mono', tamanho: 11, linha: 14, cor: 'apoio' });
     }
     q.pecas = tela.pecas;
   }
-  q.sub = atual.professores.join(', ');
+  if (predios.size === 1) {
+    const [[nome, x]] = [...predios];
+    q.pergunta = `Como chego ao ${nome}?`;
+    q.copia = `${x.salas.join(', ')}, ${nome}`;
+    q.link = osm(x.lat, x.lon);
+  }
+  // The agenda's format: the day and the time in mono, the room beside them.
   q.filas = atual.horarios.map((h, i) => fila(i, {
-    a: h.dia ? nomeDoDia(h.dia) : '—', b: h.inicio && h.fim ? `${h.inicio}–${h.fim}` : h.inicio || h.fim,
-    c: h.sala ?? '', d: h.sala ? (h.predio ? ` · ${h.predio}` : '') : 'sala ainda não alocada',
+    tipo: 'item', a: `${h.dia ? nomeDoDia(h.dia).toLowerCase() : '—'} ${h.inicio ?? ''}`.trim(),
+    b: h.sala ? `${h.sala}${h.predio ? ` · ${h.predio}` : ''}` : 'Sala ainda não alocada', c: h.fim ? `até ${h.fim}` : '',
   }));
-  q.notas = [...(atual.horarios.length ? [] : ['Sem horário publicado no USPolis.']), 'A sala pode mudar durante o semestre: vale conferir no dia.'];
+  q.notas = [
+    ...(atual.professores.length ? [atual.professores.join(', ')] : []),
+    ...(atual.horarios.length ? [] : ['Sem horário publicado no USPolis.']), 'A sala pode mudar durante o semestre: vale conferir no dia.',
+  ];
 }
 
 const nota = (n: number) => n.toFixed(1).replace('.', ',');
 
 function avaliacao(q: QuadroDoWidget, v: Vista): void {
-  const { d, t } = v;
+  const { d } = v;
   const disciplinas = d.disciplinas ?? [];
   const pedida = v.escolha || v.p.ficha;
   const atual: DisciplinaAvaliada | undefined = disciplinas.find((x) => String(x.ficha) === pedida) ?? disciplinas[0];
@@ -408,54 +468,97 @@ function avaliacao(q: QuadroDoWidget, v: Vista): void {
     q.estado = 'sumiu';
     return;
   }
-  q.cabeca = d.nome ?? '';
-  q.sub = d.unidade ?? '';
-  q.filas = disciplinas.map((x, i) => {
+  q.titulo = `Avaliação de ${d.nome ?? 'professor'}`;
+  q.fonte = 'USP Avalia · opinião de alunos';
+  const partes = (x: DisciplinaAvaliada) => {
     const m = /^(.*?)\s+-\s+([A-Z0-9]{3}\d{4})$/.exec(x.nome.trim());
-    const [nome, sigla] = m ? [m[1], m[2]] : [x.nome.trim(), ''];
-    const ativa = x === atual;
-    const votos = x.votos;
-    return fila(i, {
-      a: nome, acao: String(x.ficha), ativa, valor: nota(x.nota), barra: Math.max(0, Math.min(1, x.nota / 10)),
-      b: [sigla, votos !== null ? `${votos} ${votos === 1 ? 'voto' : 'votos'}` : '', votos !== null && votos <= 2 ? 'poucos votos' : ''].filter((s) => s !== '').join(' · '),
-      rotulo: `${nome}${sigla ? ` (${sigla})` : ''}: média ${nota(x.nota)} de 10, ${votos ?? 'alguns'} votos`,
-      cor: ativa ? t.destaque : tinta(t.texto, 0.45, t.fundo),
-      quesitos: ativa ? x.quesitos.map((y, k) => ({
-        id: k, nome: y.nome, valor: nota(y.media), desvio: y.desvio ? ` ±${nota(y.desvio)}` : '', barra: Math.max(0, Math.min(1, y.media / 10)),
-        neutra: y.nome === 'Dificuldade',
-      })) : [],
+    return m ? [m[1], m[2]] : [x.nome.trim(), ''];
+  };
+  if (disciplinas.length > 1) {
+    q.chips = disciplinas.map((x, i) => {
+      const [nome, sigla] = partes(x);
+      return fila(i, { a: sigla || nome, acao: String(x.ficha), ativa: x === atual, rotulo: `${nome}: média ${nota(x.nota)} de 10` });
     });
-  });
+  }
+  // The big number, how many voted, and each criterion as a thin bar.
+  const [nome, sigla] = partes(atual);
+  const votos = atual.votos;
+  q.cabeca = d.nome ?? '';
+  q.filas = [fila(0, {
+    a: nome, valor: nota(atual.nota), ativa: true,
+    b: `de 10${votos !== null ? `, em ${votos} ${votos === 1 ? 'voto' : 'votos'}` : ''}${votos !== null && votos <= 2 ? ' (poucos)' : ''}`,
+    c: sigla,
+    rotulo: `${nome}${sigla ? ` (${sigla})` : ''}: média ${nota(atual.nota)} de 10, ${votos ?? 'alguns'} votos`,
+    quesitos: atual.quesitos.map((y, k) => ({
+      id: k, nome: y.nome, valor: nota(y.media), desvio: y.desvio ? ` ±${nota(y.desvio)}` : '', barra: Math.max(0, Math.min(1, y.media / 10)),
+      neutra: y.nome === 'Dificuldade',
+    })),
+  })];
   const sem = d.sem_avaliacao ?? 0;
   q.notas = [`Opinião de alunos no USP Avalia, não é avaliação oficial da USP.${sem ? ` Mais ${sem} ${sem === 1 ? 'disciplina' : 'disciplinas'} sem nenhum voto.` : ''}`];
   q.link = /^https:\/\//.test(d.fonte ?? '') ? d.fonte ?? '' : '';
 }
 
+/**
+ * The next buses as a time rule a direction: now at the left end, the bus at the next one (it rides
+ * toward the end, and the following one takes its place), dots at the ones after, the time written
+ * under each. Every rule shares one scale, so two directions compare at a glance.
+ */
 function onibus(q: QuadroDoWidget, v: Vista): void {
-  const { d, t, agora, datas, buscando } = v;
+  const { d, agora, datas, buscando } = v;
   const faltam = (iso: string) => Math.max(0, Math.round((datas.ms(iso) - agora) / 60000));
-  const porVir = (l: LinhaDaParada) => l.chegadas.filter((c) => datas.ms(c.instante) >= agora - 60000);
+  const porVir = (l: LinhaDaParada) => l.chegadas.filter((c) => datas.ms(c.instante) >= agora - 60000).slice(0, 4);
   const linhas = d.linhas ?? [];
+  const todas = linhas.flatMap((l) => porVir(l).map((c) => faltam(c.instante)));
+  const escala = Math.max(20, Math.ceil(Math.min(60, Math.max(0, ...todas)) / 10) * 10);
+  q.titulo = 'Próximos ônibus';
   q.detalhe = d.parada ?? '';
   q.filas = linhas.map((l, i) => {
-    const [primeira, ...depois] = porVir(l);
-    const situacao = l.situacao === 'sem_servico' ? 'não opera agora' : l.situacao === 'sem_passagem' ? 'não passa mais hoje' : 'sem horário agora';
-    const vivo = !!primeira && primeira.ao_vivo && !buscando;
-    const seguintes = depois.map((c) => `${Math.max(1, faltam(c.instante))} min (${buscando ? 'atualizando' : c.ao_vivo ? 'ao vivo' : 'agendado'})`);
+    const chegadas = porVir(l).filter((c) => faltam(c.instante) <= escala);
+    const [primeira] = chegadas;
+    const situacao = l.situacao === 'sem_servico' ? 'Não opera agora.' : l.situacao === 'sem_passagem' ? 'Não passa mais hoje.' : 'Sem horário agora.';
     const m = primeira ? faltam(primeira.instante) : 0;
+    const daqui = m <= 0 ? 'agora' : `${m} min`;
+    const volta = i > 0 && (item(linhas, i - 1)?.linha ?? '') === l.linha;
     return fila(i, {
-      a: l.linha, b: `para ${l.sentido}`, ativa: l.busp, vivo, cor: vivo ? t.destaque : t.texto,
-      c: [seguintes.length ? `depois em ${juntar(seguintes)}` : '', l.intervalo_min ? `a cada ${l.intervalo_min} min` : ''].filter((s) => s !== '').join(' · '),
-      valor: primeira ? (m <= 0 ? 'agora' : `${m} min`) : '',
-      nota: !primeira ? situacao : buscando ? 'atualizando' : primeira.ao_vivo ? 'ao vivo' : `agendado ${primeira.instante.slice(11, 16)}`,
+      a: volta ? '' : l.linha, b: l.sentido, ativa: l.busp, vivo: !!primeira && primeira.ao_vivo && !buscando,
+      nota: primeira ? '' : situacao,
+      rotulo: `${l.linha} para ${l.sentido}: ${primeira ? `${daqui}${primeira.ao_vivo ? ', ao vivo' : ', agendado'}` : situacao}${chegadas.length > 1 ? `; depois às ${juntar(chegadas.slice(1).map((c) => c.instante.slice(11, 16)))}` : ''}`,
+      quesitos: chegadas.map((c, k) => ({
+        id: k, nome: k === 0 ? daqui : c.instante.slice(11, 16), valor: c.ao_vivo ? 'ao vivo' : 'agendado', desvio: '',
+        barra: Math.min(1, faltam(c.instante) / escala), neutra: k > 0,
+      })),
     });
   });
   const chegadas = linhas.flatMap(porVir);
   const vivas = chegadas.some((c) => c.ao_vivo), agendadas = chegadas.some((c) => !c.ao_vivo);
-  const origem = vivas && agendadas ? 'Ao vivo e agendados · SPTrans' : vivas ? 'Ao vivo · SPTrans' : agendadas ? 'Horários agendados · SPTrans' : 'Sem próximas chegadas';
+  const origem = vivas && agendadas ? 'Ao vivo e agendados · SPTrans' : vivas ? 'Ao vivo · SPTrans' : agendadas ? 'Horários agendados · SPTrans' : 'SPTrans';
   q.fonte = buscando ? 'Consultando a SPTrans…'
     : `${origem}${d.api_falhou ? ' · consulta ao vivo indisponível' : ''} · atualizado ${(d.atualizado_em ?? '').slice(11, 16)}`;
-  q.notas = ['O cartão é atualizado; o texto acima registra a consulta original.'];
+}
+
+const FIM_DO_ALMOCO = 15 * 60;
+
+/** A restaurant's day: lunch and dinner behind two icons, the meal being served first. */
+function cardapio(q: QuadroDoWidget, v: Vista): void {
+  const { d } = v;
+  const refeicoes = (d.refeicoes ?? []).filter((r) => r.prato || r.vegetal || r.acompanhamento || r.sobremesa);
+  if (!refeicoes.length) {
+    q.estado = 'sumiu';
+    return;
+  }
+  // The first meal not over yet, else the last. RUCard publishes no hours: without `ate`, lunch is over at
+  // 15h (the backend's /api/hoje uses the same line).
+  const fim = (r: RefeicaoDoCardapio) => (r.ate ? minutos(r.ate) : r.periodo === 'almoco' ? FIM_DO_ALMOCO : 24 * 60);
+  const servida = refeicoes.find((r) => fim(r) >= v.minuto) ?? refeicoes.slice(-1).pop();
+  const atual = refeicoes.find((r) => r.periodo === v.escolha) ?? servida ?? refeicoes[0];
+  const nome = (p: string) => (p === 'jantar' ? 'Jantar' : 'Almoço');
+  q.titulo = `Cardápio${d.restaurante ? ` do ${d.restaurante}` : ''}`;
+  q.fonte = (d.fontes ?? []).join(' · ') || 'Prefeitura do Campus';
+  q.chips = refeicoes.map((r, i) => fila(i, { a: nome(r.periodo), d: r.periodo === 'jantar' ? 'lua' : 'sol', acao: r.periodo, ativa: r === atual, rotulo: nome(r.periodo) }));
+  q.sub = [d.restaurante ?? '', atual.ate ? `até ${atual.ate.replace(':', 'h')}` : ''].filter((x) => x !== '').join(', ');
+  q.filas = [['prato', atual.prato], ['vegetal', atual.vegetal], ['junto', atual.acompanhamento], ['doce', atual.sobremesa]]
+    .filter(([, x]) => !!x).map(([a, b], i) => fila(i, { tipo: 'item', a: a ?? '', b: b ?? '' }));
 }
 
 // ---- The curriculum --------------------------------------------------------------------------
@@ -484,59 +587,59 @@ function curriculo(q: QuadroDoWidget, v: Vista, requisitos: Requisito[], estadoD
   let y = 0;
   for (const s of semestres) {
     s.disciplinas.forEach((x, i) => cartoes.push({ d: x, semestre: s.numero, x: ROTULO + (i % colunas) * (w + VAO), y: y + Math.floor(i / colunas) * (h + VAO) }));
-    tela.texto(0, y, ROTULO - 8, `${s.numero}º`, { fonte: 'titulo', tamanho: 18, linha: 26 });
-    tela.texto(0, y + 26, ROTULO - 4, `${s.creditos} cr`, { fonte: 'mono', tamanho: 10, linha: 13, cor: 'apagado' });
+    tela.texto(0, y, ROTULO - 8, `${s.numero}º`, { fonte: 'mono', tamanho: 13, linha: 20, cor: 'apoio' });
+    tela.texto(0, y + 26, ROTULO - 4, `${s.creditos} cr`, { fonte: 'mono', tamanho: 10, linha: 13, cor: 'apoio' });
     y += Math.max(1, Math.ceil(s.disciplinas.length / colunas)) * (h + VAO) - VAO + 14;
   }
   const altura = Math.max(0, y - 14);
   const creditos = (x: DisciplinaDoCurriculo) => (x.trabalho ? `${x.aula} + ${x.trabalho} trab.` : `${x.aula} créd.`);
-  const escolhida = cartoes.find((c) => c.d.sigla === v.escolha);
+  // The discipline picked, or the one the answer is about.
+  const escolhida = cartoes.find((c) => c.d.sigla === (v.escolha || v.p.sigla));
   const precisa = escolhida ? requisitos.filter((r) => r.para === escolhida.d.sigla) : [];
   const libera = escolhida ? requisitos.filter((r) => r.de === escolhida.d.sigla) : [];
   const ligadas = new Set([...precisa.map((r) => r.de), ...libera.map((r) => r.para)]);
   const liberadas = new Set(libera.map((r) => r.para));
-  const comRelacao = new Set(requisitos.flatMap((r) => [r.de, r.para]));
   for (const c of cartoes) {
     const { sigla } = c.d;
     const ativa = c === escolhida, ligada = ligadas.has(sigla);
     const opacidade = escolhida && !ativa && !ligada ? 0.35 : 1;
-    tela.caixa(c.x, c.y, w, h, ativa ? tinta(t.destaque, 0.16, t.fundo) : tinta(t.texto, 0.045, t.fundo), {
-      raio: 8, espessura: ativa ? 1.5 : 1, borda: ativa || ligada ? 'destaque' : 'linha', tracejada: liberadas.has(sigla), opacidade,
+    // A pill: the asked discipline filled in orange, its path's in the accent's edge.
+    tela.caixa(c.x, c.y, w, h, ativa ? '#f1863d' : t.peca, {
+      raio: 10, espessura: ligada && !ativa ? 1.5 : 0, borda: 'destaque', tracejada: liberadas.has(sigla), opacidade,
     });
-    tela.texto(c.x + 7, c.y + 5, w - 20, sigla, { fonte: 'mono', tamanho: 12, linha: 16, opacidade });
-    if (comRelacao.has(sigla)) tela.circulo(c.x + w - 9, c.y + 13, 2.5, tinta(t.destaque, 0.7, t.fundo), { opacidade });
-    if (nomes) tela.texto(c.x + 7, c.y + 21, w - 14, c.d.nome, { tamanho: 11, linha: 14, linhas: 2, opacidade: opacidade * 0.85 });
-    tela.texto(c.x + 7, c.y + (nomes ? 49 : 21), w - 14, `${creditos(c.d)}${c.d.anual ? ' · anual' : ''}`, { fonte: 'mono', tamanho: 10, linha: 13, cor: 'apagado', opacidade });
+    tela.texto(c.x + 8, c.y + 5, w - 16, sigla, { fonte: 'mono', tamanho: 12, linha: 16, opacidade, cor: ativa ? 'sobre-marca' : 'texto' });
+    if (nomes) tela.texto(c.x + 8, c.y + 21, w - 16, c.d.nome, { tamanho: 11, linha: 14, linhas: 2, opacidade, cor: ativa ? 'sobre-marca' : 'texto' });
+    tela.texto(c.x + 8, c.y + (nomes ? 49 : 21), w - 16, `${creditos(c.d)}${c.d.anual ? ' · anual' : ''}`, {
+      fonte: 'mono', tamanho: 10, linha: 13, cor: ativa ? 'sobre-marca' : 'apoio', opacidade,
+    });
   }
-  // Arrows from what is required to what needs it: solid, dashed (weak) or dotted (a set).
+  // Trails from what is required to what needs it, bent at 45° in the gap between rows, ending in a
+  // dot: solid, dashed (weak) or dotted (a set).
   const tracos: Traco[] = [];
+  const pontas: Ponto[] = [];
   for (const r of [...precisa, ...libera]) {
     const de = cartoes.find((c) => c.d.sigla === r.de), para = cartoes.find((c) => c.d.sigla === r.para);
     if (!de || !para) continue;
-    const curva: Ponto[] = [];
-    const ponta: Ponto[] = [];
+    const trilha: Ponto[] = [];
     if (Math.abs(de.y - para.y) < 1) {
-      const direita = de.x < para.x;
-      const yy = de.y + h / 2, fim = direita ? para.x : para.x + w, s = direita ? -5 : 5;
-      curva.push([direita ? de.x + w : de.x, yy], [fim, yy]);
-      ponta.push([fim + s, yy - 5], [fim, yy], [fim + s, yy + 5]);
+      const direita = de.x < para.x, yy = de.y + h / 2;
+      trilha.push([direita ? de.x + w : de.x, yy], [direita ? para.x : para.x + w, yy]);
     } else {
       const desce = de.y < para.y;
       const x1 = de.x + w / 2, y1 = desce ? de.y + h : de.y, x2 = para.x + w / 2, y2 = desce ? para.y : para.y + h;
-      const meio = (y1 + y2) / 2, s = desce ? -5 : 5;
-      for (let k = 0; k <= 24; k++) {
-        const u = k / 24, i = 1 - u;
-        const a = i * i * i + 3 * i * i * u, b = 3 * i * u * u + u * u * u;
-        curva.push([a * x1 + b * x2, i * i * i * y1 + 3 * i * u * meio + u * u * u * y2]);
-      }
-      ponta.push([x2 - 5, y2 + s], [x2, y2], [x2 + 5, y2 + s]);
+      const meio = desce ? y1 + 7 : y1 - 7, s = desce ? 1 : -1, lado = x2 > x1 ? 1 : -1;
+      const dobra = Math.min(6, Math.abs(x2 - x1) / 2);
+      trilha.push([x1, y1]);
+      if (dobra > 0.5) trilha.push([x1, meio - s * dobra], [x1 + lado * dobra, meio], [x2 - lado * dobra, meio], [x2, meio + s * dobra]);
+      trilha.push([x2, y2]);
     }
-    const tipoDaSeta = r.tipo === 'fraco' ? 'setaFraca' : r.tipo === 'conjunto' ? 'setaConjunto' : 'seta';
-    tracos.push({ tipo: 'haloDaSeta', pontos: curva, cor: t.fundo, espessura: 4, passo: 2 },
-      { tipo: tipoDaSeta, pontos: curva, cor: t.destaque, espessura: 1.8, passo: r.tipo === 'fraco' ? 4 : r.tipo === 'conjunto' ? 5 : 1 },
-      { tipo: 'seta', pontos: ponta, cor: t.destaque, espessura: 1.8, passo: 1 });
+    const fim = trilha.slice(-1).pop();
+    if (fim) pontas.push(fim);
+    tracos.push({ tipo: 'haloDaSeta', pontos: trilha, cor: t.fundo, espessura: 4, passo: 2 },
+      { tipo: r.tipo === 'fraco' ? 'setaFraca' : r.tipo === 'conjunto' ? 'setaConjunto' : 'seta', pontos: trilha, cor: t.destaque, espessura: 1.8, passo: r.tipo === 'fraco' ? 4 : r.tipo === 'conjunto' ? 5 : 1 });
   }
   riscar(tela, q.riscos, v.nativo, tracos);
+  for (const p of pontas) tela.circulo(p[0], p[1], 3.5, t.destaque);
   for (const c of cartoes) {
     tela.toque(c.x, c.y, w, h, c === escolhida ? '' : c.d.sigla, `${c.d.sigla}, ${c.d.nome}, ${creditos(c.d)}, ${c.semestre}º semestre`, c === escolhida, 8);
   }
@@ -570,19 +673,22 @@ function curriculo(q: QuadroDoWidget, v: Vista, requisitos: Requisito[], estadoD
 // ---- The calendar ----------------------------------------------------------------------------
 
 type BlocoDaSemana = {
-  coluna: number; inicio: number; fim: number; grupo: string; rotulo: string; codigo: boolean; marcas: string[]; cor: number;
-  faixa: number; faixas: number; choque: boolean;
+  coluna: number; inicio: number; fim: number; grupo: string; rotulo: string; titulo: string; codigo: boolean; cor: number; choque: boolean;
 };
 type Coluna = { dia: string; data: string };
+const MESES_CURTOS = Object.freeze(['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']);
+/** '2026-11-30' -> '30 nov'. */
+const diaCurto = (iso: string) => `${Number(iso.slice(8, 10))} ${item(MESES_CURTOS, Number(iso.slice(5, 7)) - 1) ?? ''}`;
+/** 8:00 -> '8h', 21:30 -> '21h30'. */
+const horaCurta = (m: number) => `${Math.floor(m / 60)}h${m % 60 ? doisDigitos(m % 60) : ''}`;
 
-/** The week: days across, time down in proportion, empty stretches folded, clashes side by side. */
-function semana(q: QuadroDoWidget, v: Vista, itens: ItemDoCalendario[], corDe: (g: string) => number): number {
-  const { d, t, datas, largura } = v;
+/** The week's columns (the weekend only when used) and its timed blocks, clashes marked. */
+function blocosDaSemana(v: Vista, itens: ItemDoCalendario[], corDe: (g: string) => number) {
+  const { d, datas } = v;
   const inicioDaSemana = d.de ? datas.dias(Number(d.de.slice(0, 4)), Number(d.de.slice(5, 7)), Number(d.de.slice(8, 10))) : 0;
   const colunas: Coluna[] = DIAS.map((dia, i): Coluna => (d.de
     ? { dia: item(DIAS, semanaDoDia(inicioDaSemana + i)) ?? dia, data: isoDoDia(inicioDaSemana + i) } : { dia, data: '' }))
     .filter((c) => (c.dia !== 'sab' && c.dia !== 'dom') || itens.some((x) => (c.data ? x.data === c.data : x.dia === c.dia)));
-  const nomeDaColuna = (c: Coluna) => `${nomeDoDia(c.dia)}${c.data ? ` ${Number(c.data.slice(8, 10))}` : ''}`;
   const blocos: BlocoDaSemana[] = [];
   const diaInteiro: { coluna: number; rotulo: string; cor: number }[] = [];
   for (const x of itens) {
@@ -594,201 +700,176 @@ function semana(q: QuadroDoWidget, v: Vista, itens: ItemDoCalendario[], corDe: (
     }
     const inicio = minutos(x.inicio), fim = minutos(x.fim);
     if (!(fim > inicio)) continue;
-    const aula = x.tipo === 'aula';
-    const mesmo = blocos.find((b) => b.grupo === x.grupo && b.coluna === coluna && b.inicio === inicio && b.fim === fim && b.rotulo === x.rotulo);
-    if (mesmo) {
-      if (aula && x.detalhe && !mesmo.marcas.includes(x.detalhe)) mesmo.marcas.push(x.detalhe);
-      continue;
-    }
-    blocos.push({ coluna, inicio, fim, grupo: x.grupo, rotulo: x.rotulo, codigo: aula, marcas: aula && x.detalhe ? [x.detalhe] : [], cor: corDe(x.grupo), faixa: 0, faixas: 1, choque: false });
+    if (blocos.some((b) => b.grupo === x.grupo && b.coluna === coluna && b.inicio === inicio && b.fim === fim && b.rotulo === x.rotulo)) continue;
+    blocos.push({ coluna, inicio, fim, grupo: x.grupo, rotulo: x.rotulo, titulo: x.titulo, codigo: x.tipo === 'aula', cor: corDe(x.grupo), choque: false });
   }
-
   const choques: string[] = [];
+  const nomeDaColuna = (c: Coluna) => `${nomeDoDia(c.dia)}${c.data ? ` ${Number(c.data.slice(8, 10))}` : ''}`;
   colunas.forEach((c, coluna) => {
-    const doDia = blocos.filter((b) => b.coluna === coluna).sort((a, b) => a.inicio - b.inicio || b.fim - a.fim);
-    let grupo: BlocoDaSemana[] = [];
-    let fimDoGrupo = -1;
-    const fechar = () => {
-      const faixas = Math.max(...grupo.map((b) => b.faixa)) + 1;
-      for (const b of grupo) b.faixas = faixas;
-    };
-    for (const bloco of doDia) {
-      if (grupo.length && bloco.inicio >= fimDoGrupo) {
-        fechar();
-        grupo = [];
-      }
-      const abertos = grupo.filter((b) => b.fim > bloco.inicio);
-      const ocupadas = new Set(abertos.map((b) => b.faixa));
-      while (ocupadas.has(bloco.faixa)) bloco.faixa++;
-      for (const outro of abertos) {
-        outro.choque = true;
-        bloco.choque = true;
-        choques.push(`Choque ${nomeDaColuna(c)}, ${hora(bloco.inicio)}–${hora(Math.min(bloco.fim, outro.fim))}: ${outro.rotulo} × ${bloco.rotulo}`);
-      }
-      grupo.push(bloco);
-      fimDoGrupo = Math.max(fimDoGrupo, bloco.fim);
-    }
-    if (grupo.length) fechar();
+    const doDia = blocos.filter((b) => b.coluna === coluna).sort((a, b) => a.inicio - b.inicio);
+    doDia.forEach((b, i) => doDia.slice(i + 1).filter((o) => o.inicio < b.fim).forEach((o) => {
+      b.choque = true;
+      o.choque = true;
+      choques.push(`Choque ${nomeDaColuna(c)}, ${hora(o.inicio)}–${hora(Math.min(b.fim, o.fim))}: ${b.rotulo} × ${o.rotulo}`);
+    }));
   });
+  return { colunas, blocos, diaInteiro, choques, nomeDaColuna };
+}
 
-  // The axis: 0.7 px a minute over the occupied stretches; an empty one of 90 min or more folds to 14 px.
-  const trechos: { de: number; ate: number }[] = [];
-  for (const b of [...blocos].sort((a, c) => a.inicio - c.inicio)) {
-    const ultimo = trechos.slice(-1).pop();
-    if (ultimo && b.inicio <= ultimo.ate) ultimo.ate = Math.max(ultimo.ate, b.fim);
-    else trechos.push({ de: b.inicio, ate: b.fim });
-  }
-  const segmentos: { de: number; ate: number; y: number; px: number }[] = [];
-  const pausas: { y: number; a: number }[] = [];
-  let alto = 8, antes = -1;
-  for (const s of trechos) {
-    if (antes >= 0) {
-      const vao = s.de - antes, dobra = vao >= 90;
-      const tamanho = dobra ? 14 : vao * 0.7;
-      if (dobra) pausas.push({ y: alto, a: tamanho });
-      segmentos.push({ de: antes, ate: s.de, y: alto, px: tamanho / vao });
-      alto += tamanho;
-    }
-    segmentos.push({ de: s.de, ate: s.ate, y: alto, px: 0.7 });
-    alto += (s.ate - s.de) * 0.7;
-    antes = s.ate;
-  }
-  alto = segmentos.length ? alto + 8 : 0;
-  if (!alto && !diaInteiro.length) {
+/**
+ * The week: days across, and only the bands that have a class, each start time a band; a dotted cut
+ * stands for a long empty stretch. A block is its group's color and corner, and its sigla.
+ */
+function semana(q: QuadroDoWidget, v: Vista, itens: ItemDoCalendario[], corDe: (g: string) => number): number {
+  const { t, largura } = v;
+  const { colunas, blocos, diaInteiro, choques } = blocosDaSemana(v, itens, corDe);
+  if (!blocos.length && !diaInteiro.length) {
     q.estado = 'sumiu';
     return 0;
   }
-  const yDe = (m: number) => {
-    const s = segmentos.find((x) => m <= x.ate) ?? segmentos.slice(-1).pop();
-    return s ? s.y + (Math.min(Math.max(m, s.de), s.ate) - s.de) * s.px : 0;
-  };
-
-  const EIXO = 40, tela = novaTela(v.z, t);
-  const coluna = (largura - EIXO - 8) / colunas.length;
+  const EIXO = 40, ALTO = 52, tela = novaTela(v.z, t);
+  const coluna = (largura - EIXO) / colunas.length;
   const hoje = isoDoDia(v.hoje), diaDeHoje = item(DIAS, semanaDoDia(v.hoje)) ?? '';
-  colunas.forEach((c, i) => tela.texto(EIXO + i * coluna, 7, coluna, nomeDaColuna(c), {
-    fonte: 'titulo', tamanho: 12, linha: 17, alinhar: 'center', cor: (c.data ? c.data === hoje : c.dia === diaDeHoje) ? 'destaque' : 'apagado',
+  colunas.forEach((c, i) => tela.texto(EIXO + i * coluna, 0, coluna, c.data ? `${c.dia} ${Number(c.data.slice(8, 10))}` : c.dia, {
+    fonte: 'mono', tamanho: 12, linha: 18, alinhar: 'center', cor: (c.data ? c.data === hoje : c.dia === diaDeHoje) ? 'destaque' : 'apoio',
   }));
-  let topo = 24, filas = 0;
+  let y = 26, filas = 0;
   colunas.forEach((_, i) => diaInteiro.filter((k) => k.coluna === i).forEach((k, n) => {
     const m = matiz(k.cor, t);
-    tela.caixa(EIXO + i * coluna + 1.5, topo + 2 + n * 20, coluna - 3, 18, m.borda, { raio: 4 });
-    tela.caixa(EIXO + i * coluna + 4.5, topo + 2 + n * 20, coluna - 6, 18, m.fundo, { raio: 3 });
-    tela.texto(EIXO + i * coluna + 7.5, topo + 4.5 + n * 20, coluna - 10, k.rotulo, { tamanho: 10, linha: 13 });
+    tela.caixa(EIXO + i * coluna + 2, y + n * 22, coluna - 4, 20, m.fundo, { raio: m.redondo ? 10 : 5 });
+    tela.texto(EIXO + i * coluna + 7, y + 2 + n * 22, coluna - 12, k.rotulo, { tamanho: 10, linha: 16, cor: m.texto });
     filas = Math.max(filas, n + 1);
   }));
-  if (filas) topo += filas * 20 + 2;
-  const linha = tinta(t.texto, 0.08, t.fundo);
-  for (const p of pausas) tela.caixa(EIXO, topo + p.y, largura - EIXO - 8, p.a, tinta(t.texto, 0.04, t.fundo));
-  if (alto) colunas.slice(1).forEach((_, i) => tela.caixa(EIXO + (i + 1) * coluna, topo, 1, alto, linha));
+  if (filas) y += filas * 22 + 6;
   const inicios = [...new Set(blocos.map((b) => b.inicio))].sort((a, b) => a - b);
-  const fins = [...new Set(blocos.map((b) => b.fim))].filter((m) => !inicios.includes(m)).sort((a, b) => a - b);
-  const marcas: number[] = [];
-  for (const m of [...inicios, ...fins]) {
-    if (marcas.some((x) => Math.abs(yDe(x) - yDe(m)) < 14)) continue;
-    marcas.push(m);
-    tela.caixa(EIXO - 4, topo + yDe(m), largura - EIXO - 4, 1, linha);
-    tela.texto(0, topo + yDe(m) - 7, EIXO - 7, hora(m), { fonte: 'mono', tamanho: 10, linha: 14, cor: 'apagado', alinhar: 'end' });
-  }
-  for (const b of blocos) {
-    const m = matiz(b.cor, t);
-    const faixa = coluna / b.faixas, l = faixa - 3;
-    const x = EIXO + b.coluna * coluna + b.faixa * faixa + 1.5, y = topo + yDe(b.inicio) + 1;
-    const a = topo + yDe(b.fim) - y - 1;
-    tela.caixa(x, y, l, a, m.borda, { raio: 6 });
-    tela.caixa(x + 3, y, l - 3, a, m.fundo, { raio: 5 });
-    if (b.codigo) {
-      // The sigla whole when it fits at 9.5 px (Roboto Mono advances 0.6 em), else split after its letters.
-      const inteira = l - 9 >= 7 * 0.6 * 9.5;
-      const fonte = Math.max(8, Math.min(12, Math.floor(((l - 9) / ((inteira ? 7 : 4) * 0.6)) * 2) / 2));
-      const alt = Math.ceil(fonte * 1.2);
-      const cabem = Math.max(1, Math.floor((a - 4) / alt));
-      const partes = (inteira ? [b.rotulo] : [b.rotulo.slice(0, 3), b.rotulo.slice(3)]).slice(0, cabem);
-      partes.forEach((s, i) => tela.texto(x + 7, y + 2 + i * alt, l - 8, s, { fonte: 'mono', tamanho: fonte, linha: alt }));
-      const resta = Math.floor((a - 4 - partes.length * alt) / 12);
-      if (b.marcas.length && resta >= 1) {
-        tela.texto(x + 7, y + 2 + partes.length * alt, l - 8, juntar(b.marcas.map(rotuloDaTurma)), { fonte: 'mono', tamanho: Math.min(10, fonte), linha: 12, linhas: Math.min(2, resta) });
-      }
-    } else tela.texto(x + 7, y + 2, l - 9, b.rotulo, { tamanho: 10.5, linha: 13, linhas: Math.max(1, Math.floor((a - 4) / 13)) });
-    if (b.choque) tela.contorno(x, y, l, a, 'texto', 1.5, { raio: 6, tracejada: true });
-  }
-  q.pecas = tela.pecas;
-  q.largura = largura * v.z;
-  q.altura = (topo + alto) * v.z;
-  q.avisos = choques;
-  return blocos.filter((b) => b.codigo).reduce((s, b) => s + b.fim - b.inicio, 0);
-}
-
-function mes(q: QuadroDoWidget, v: Vista, itens: ItemDoCalendario[], corDe: (g: string) => number): void {
-  const { d, t, datas, largura } = v;
-  const numero = (iso: string) => datas.dias(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), Number(iso.slice(8, 10)));
-  const de = d.de ? numero(d.de) : v.hoje, ate = d.ate ? numero(d.ate) : de + 30;
-  const celula = (largura - 16) / 7, tela = novaTela(v.z, t);
-  NOMES.forEach((n, i) => tela.texto(8 + i * celula, 0, celula, n, { fonte: 'titulo', tamanho: 12, linha: 17, alinhar: 'center', cor: 'apagado' }));
-  let y = 19;
-  for (let s = de - semanaDoDia(de); s <= ate; s += 7) {
-    tela.caixa(8, y, largura - 16, 1, tinta(t.texto, 0.08, t.fundo));
-    let alto = 54;
-    for (let i = 0; i < 7; i++) {
-      const dia = s + i, x = 8 + i * celula, iso = isoDoDia(dia);
-      const doDia = itens.filter((k) => k.data === iso);
-      const opacidade = dia >= de && dia <= ate ? 1 : 0.35;
-      tela.texto(x + 2, y + 3, celula - 4, String(Number(iso.slice(8, 10))), { fonte: 'mono', tamanho: 10, linha: 13, cor: dia === v.hoje ? 'destaque' : 'apagado', opacidade });
-      doDia.slice(0, 2).forEach((k, n) => {
-        const m = matiz(corDe(k.grupo), t), topo = y + 18 + n * 14;
-        tela.caixa(x + 2, topo, celula - 4, 12, m.borda, { raio: 3, opacidade });
-        tela.caixa(x + 4, topo, celula - 6, 12, m.fundo, { raio: 2, opacidade });
-        tela.texto(x + 6, topo, celula - 9, k.rotulo, { fonte: k.tipo === 'aula' ? 'mono' : 'corpo', tamanho: 9, linha: 12, opacidade });
-      });
-      if (doDia.length > 2) {
-        tela.texto(x + 2, y + 46, celula - 4, `+${doDia.length - 2}`, { fonte: 'mono', tamanho: 9, linha: 12, cor: 'apagado', opacidade });
-        alto = 60;
-      }
+  let fimAntes = -1;
+  for (const inicio of inicios) {
+    const daFaixa = blocos.filter((b) => b.inicio === inicio);
+    if (fimAntes >= 0) {
+      // A long empty stretch is a dotted cut; a short one, a plain gap.
+      if (inicio - fimAntes >= 90) for (let x = EIXO; x < largura - 4; x += 5) tela.circulo(x, y + 4, 0.9, t.apoio);
+      y += 8;
     }
-    y += alto;
+    tela.caixa(EIXO - 2, y, largura - EIXO + 2, ALTO, t.peca, { raio: 16 });
+    tela.texto(0, y + 6, EIXO - 8, horaCurta(inicio), { fonte: 'mono', tamanho: 11, linha: 16, cor: 'apoio' });
+    colunas.forEach((_, i) => {
+      const aqui = daFaixa.filter((b) => b.coluna === i);
+      const parte = coluna / Math.max(1, aqui.length);
+      aqui.forEach((b, k) => {
+        const m = matiz(b.cor, t);
+        const l = Math.min(parte - 6, 58), a = ALTO - 8;
+        const x = EIXO + i * coluna + k * parte + (parte - l) / 2, yy = y + 4;
+        tela.caixa(x, yy, l, a, m.fundo, { raio: m.redondo ? Math.min(l, a) / 2 : 9 });
+        // The sigla split after its letters (MAC / 0110), or a label in two lines.
+        const partes = b.codigo && /^[A-Z]{3}\d{4}$/.test(b.rotulo) ? [b.rotulo.slice(0, 3), b.rotulo.slice(3)] : [b.rotulo];
+        if (partes.length === 2) partes.forEach((s, n) => tela.texto(x, yy + a / 2 - 13 + n * 13, l, s, { fonte: 'mono', tamanho: 11, linha: 13, alinhar: 'center', cor: m.texto }));
+        else tela.texto(x + 4, yy + 4, l - 8, b.rotulo, { tamanho: 10, linha: 13, linhas: 3, alinhar: 'center', cor: m.texto });
+        if (b.choque) tela.contorno(x - 2, yy - 2, l + 4, a + 4, 'texto', 1.5, { raio: m.redondo ? Math.min(l, a) / 2 + 2 : 11, tracejada: true });
+      });
+    });
+    fimAntes = Math.max(fimAntes, ...daFaixa.map((b) => b.fim));
+    y += ALTO;
   }
   q.pecas = tela.pecas;
   q.largura = largura * v.z;
   q.altura = y * v.z;
+  q.avisos = choques;
+  return blocos.filter((b) => b.codigo).reduce((s, b) => s + b.fim - b.inicio, 0);
 }
 
-type LinhaDoDia = { x: ItemDoCalendario; ate: string };
+/** More than three disciplines: one day at a time, its classes in the agenda's format. */
+function diaPorVez(q: QuadroDoWidget, v: Vista, itens: ItemDoCalendario[], corDe: (g: string) => number): number {
+  const { colunas, blocos, choques, nomeDaColuna } = blocosDaSemana(v, itens, corDe);
+  const usadas = colunas.filter((_, i) => blocos.some((b) => b.coluna === i));
+  if (!usadas.length) {
+    q.estado = 'sumiu';
+    return 0;
+  }
+  const chave = (c: Coluna) => c.data || c.dia;
+  const hoje = isoDoDia(v.hoje), diaDeHoje = item(DIAS, semanaDoDia(v.hoje)) ?? '';
+  const atual = usadas.find((c) => chave(c) === v.escolha) ?? usadas.find((c) => (c.data ? c.data === hoje : c.dia === diaDeHoje)) ?? usadas[0];
+  q.chips = usadas.map((c, i) => fila(i, { a: c.dia, acao: chave(c), ativa: c === atual, rotulo: nomeDaColuna(c) }));
+  const indice = colunas.indexOf(atual);
+  q.filas = blocos.filter((b) => b.coluna === indice).sort((a, b) => a.inicio - b.inicio).map((b, i) => fila(i, {
+    tipo: 'aula', a: hora(b.inicio), b: b.codigo && b.titulo ? b.titulo : b.rotulo,
+    c: `até ${hora(b.fim)}${b.codigo && b.titulo ? ` · ${b.rotulo}` : ''}${b.choque ? ' · choca com outra' : ''}`, cor: matiz(b.cor, v.t).borda,
+  }));
+  q.avisos = choques;
+  return blocos.filter((b) => b.codigo).reduce((s, b) => s + b.fim - b.inicio, 0);
+}
 
-function agenda(q: QuadroDoWidget, v: Vista, itens: ItemDoCalendario[], corDe: (g: string) => number): void {
-  const { t, datas } = v;
-  const dias = new Map<string, LinhaDoDia[]>(), primeiro = new Map<string, LinhaDoDia>();
+/**
+ * The month: the answer's day a square in orange, the other days with something round and light,
+ * Sunday first; under it a short list, the answer's first.
+ */
+function mes(q: QuadroDoWidget, v: Vista, itens: ItemDoCalendario[]): void {
+  const { d, t, datas, largura } = v;
+  const numero = (iso: string) => datas.dias(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), Number(iso.slice(8, 10)));
+  const de = d.de ? numero(d.de) : v.hoje, ate = d.ate ? numero(d.ate) : de + 30;
+  const pedido = v.p.itens.split(',').filter((x) => x !== '');
+  const daResposta = itens.filter((x) => x.id === pedido[0]);
+  const dias = new Set(itens.map((x) => x.data ?? '')), dela = new Set(daResposta.map((x) => x.data ?? ''));
+  const celula = (largura - 8) / 7, tela = novaTela(v.z, t), ALTO = 40;
+  ['d', 's', 't', 'q', 'q', 's', 's'].forEach((n, i) => tela.texto(4 + i * celula, 0, celula, n, { fonte: 'mono', tamanho: 12, linha: 18, alinhar: 'center', cor: 'apoio' }));
+  // Sunday first: Monday is 0 in `semanaDoDia`.
+  const domingo = (dia: number) => (semanaDoDia(dia) + 1) % 7;
+  let y = 26;
+  for (let s = de - domingo(de); s <= ate; s += 7) {
+    for (let i = 0; i < 7; i++) {
+      const dia = s + i, iso = isoDoDia(dia);
+      if (dia < de || dia > ate) continue;
+      const cx = 4 + i * celula + celula / 2, cy = y + ALTO / 2, r = Math.min(17, celula / 2 - 2);
+      const resposta = dela.has(iso), marcado = !resposta && dias.has(iso);
+      if (resposta) tela.caixa(cx - r, cy - r, 2 * r, 2 * r, '#f1863d', { raio: 9 });
+      else if (marcado) tela.circulo(cx, cy, r, t.escuro ? tinta(t.destaque, 0.24, t.fundo) : tinta(t.destaque, 0.12, t.fundo));
+      tela.texto(cx - r, cy - 9, 2 * r, String(Number(iso.slice(8, 10))), {
+        tamanho: 14, linha: 18, alinhar: 'center', fonte: dia === v.hoje ? 'titulo' : 'corpo',
+        cor: resposta ? 'sobre-marca' : dia === v.hoje ? 'destaque' : 'texto',
+      });
+    }
+    y += ALTO;
+  }
+  q.pecas = tela.pecas;
+  q.largura = largura * v.z;
+  q.altura = y * v.z;
+  const porData = (a: ItemDoCalendario, b: ItemDoCalendario) => ((a.data ?? '') < (b.data ?? '') ? -1 : (a.data ?? '') > (b.data ?? '') ? 1 : 0);
+  const lista = [...daResposta.sort(porData), ...itens.filter((x) => x.id !== pedido[0]).sort(porData)].slice(0, 4);
+  q.filas = lista.map((x, i) => fila(i, { tipo: 'item', a: x.data ? diaCurto(x.data) : '', b: x.titulo, ativa: x.id === pedido[0] }));
+}
+
+/** The agenda: the date in mono on a day's first row, the title beside it, no box. */
+function agenda(q: QuadroDoWidget, v: Vista, itens: ItemDoCalendario[]): void {
+  const vistos = new Map<string, FilaDoWidget>();
   const porData = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-  for (const x of [...itens].sort((a, b) => porData(a.data ?? '', b.data ?? ''))) {
-    if (!x.data) continue;
+  const hoje = isoDoDia(v.hoje);
+  let ultimoDia = '';
+  const ordem = [...itens].filter((x) => !!x.data)
+    .sort((a, b) => porData(a.data ?? '', b.data ?? '') || Number(!a.dia_inteiro) - Number(!b.dia_inteiro) || porData(a.inicio ?? '', b.inicio ?? ''));
+  for (const x of ordem) {
+    const data = x.data ?? '';
     const chave = `${x.id}|${x.inicio ?? ''}`;
-    const visto = primeiro.get(chave);
+    const visto = vistos.get(chave);
+    // A span of days is one row: "até" its last.
     if (visto && x.dia_inteiro) {
-      visto.ate = x.data;
+      visto.c = [`até ${diaCurto(data)}`, ...visto.c.split(' · ').filter((s) => s !== '' && !s.startsWith('até '))].join(' · ');
       continue;
     }
-    const linha: LinhaDoDia = { x, ate: '' };
-    primeiro.set(chave, linha);
-    dias.set(x.data, [...(dias.get(x.data) ?? []), linha]);
-  }
-  const hoje = isoDoDia(v.hoje);
-  for (const [data, linhas] of dias) {
-    const semanal = semanaDoDia(datas.dias(Number(data.slice(0, 4)), Number(data.slice(5, 7)), Number(data.slice(8, 10))));
-    q.filas.push(fila(q.filas.length, { tipo: 'dia', a: `${item(NOMES, semanal) ?? ''}, ${diaMes(data)}`, ativa: data === hoje }));
-    const ordem = [...linhas].sort((a, b) => Number(!a.x.dia_inteiro) - Number(!b.x.dia_inteiro) || porData(a.x.inicio ?? '', b.x.inicio ?? ''));
-    for (const { x, ate } of ordem) {
-      const aula = x.tipo === 'aula';
-      const site = /^https?:\/\/([^/?#\s]+)\S*$/i.exec(x.url ?? '');
-      q.filas.push(fila(q.filas.length, {
-        tipo: 'item', cor: matiz(corDe(x.grupo), t).borda, a: ate ? `até ${diaMes(ate)}` : x.dia_inteiro || !x.inicio ? 'dia todo' : `${x.inicio}–${x.fim ?? ''}`,
-        b: aula ? `${x.rotulo} ${x.titulo}` : x.titulo, c: [x.local ?? '', aula ? '' : x.detalhe].filter((s) => s !== '').join(' · '),
-        link: site ? x.url ?? '' : '', d: site ? site[1] : '',
-      }));
-    }
+    const aula = x.tipo === 'aula';
+    const site = /^https?:\/\/([^/?#\s]+)\S*$/i.exec(x.url ?? '');
+    const linha = fila(q.filas.length, {
+      tipo: 'item', a: data !== ultimoDia ? diaCurto(data) : '', ativa: data === hoje,
+      b: aula ? `${x.rotulo} ${x.titulo}` : x.titulo,
+      c: [x.dia_inteiro || !x.inicio ? '' : `${x.inicio}–${x.fim ?? ''}`, x.local ?? '', aula ? '' : x.detalhe].filter((s) => s !== '').join(' · '),
+      link: site ? x.url ?? '' : '', d: site ? site[1] : '',
+    });
+    ultimoDia = data;
+    vistos.set(chave, linha);
+    q.filas.push(linha);
   }
 }
 
 function calendario(q: QuadroDoWidget, v: Vista): void {
-  const { d, t } = v;
+  const { d } = v;
   const itens = d.itens ?? [], grupos = d.grupos ?? [];
   const visao = d.visao ?? v.p.visao;
   if (!itens.length) {
@@ -796,9 +877,11 @@ function calendario(q: QuadroDoWidget, v: Vista): void {
     return;
   }
   const corDe = (g: string) => Math.max(0, grupos.findIndex((x) => x.chave === g));
+  const disciplinas = grupos.filter((g) => g.tipo === 'aula').length;
   let aula = 0;
-  if (visao === 'mes') mes(q, v, itens, corDe);
-  else if (visao === 'agenda') agenda(q, v, itens, corDe);
+  if (visao === 'mes') mes(q, v, itens);
+  else if (visao === 'agenda') agenda(q, v, itens);
+  else if (disciplinas > 3) aula = diaPorVez(q, v, itens, corDe);
   else aula = semana(q, v, itens, corDe);
   const periodo = d.de ? (d.ate ? `${diaMes(d.de)} a ${diaMes(d.ate)}` : diaMes(d.de)) : '';
   const nomeDoMes = d.de ? item(MESES, Number(d.de.slice(5, 7)) - 1) ?? '' : '';
@@ -807,14 +890,6 @@ function calendario(q: QuadroDoWidget, v: Vista): void {
   const eventos = new Set(itens.filter((x) => x.tipo === 'evento').map((x) => x.id)).size;
   q.detalhe = [aula ? `${duracao(aula)} de aula${d.de ? '' : ' por semana'}` : '', eventos ? `${eventos} evento${eventos > 1 ? 's' : ''}` : ''].filter((s) => s !== '').join(' · ');
   q.fonte = (d.fontes ?? []).join(' · ');
-  q.legenda = grupos.map((g: GrupoDoCalendario, i) => {
-    const m = matiz(i, t), deAula = g.tipo === 'aula', corte = g.nome.indexOf(' ');
-    const turmas = [...new Set(itens.filter((x) => x.grupo === g.chave && x.tipo === 'aula').map((x) => x.detalhe))];
-    return fila(i, {
-      tipo: 'grupo', cor: m.borda, fundo: m.fundo, a: deAula ? `${corte < 0 ? g.nome : g.nome.slice(0, corte)} ${juntar(turmas.map(rotuloDaTurma))}` : '',
-      b: deAula ? (corte < 0 ? '' : g.nome.slice(corte + 1)) : g.nome, c: [g.detalhe, g.patrocinado ? 'patrocinado' : ''].filter((s) => s !== '').join(' · '),
-    });
-  });
   q.avisos = [...q.avisos, ...(d.avisos ?? [])];
 }
 
@@ -839,6 +914,7 @@ function moldura(q: QuadroDoWidget, p: PedidoDeWidget, largura: number, z: numbe
     q.fonte = 'USP Avalia · opinião de alunos';
   } else if (p.tipo === 'onibus') por('Próximos ônibus', 'Não consegui atualizar os horários. Toque em atualizar para tentar novamente.', 72);
   else if (p.tipo === 'curriculo') por('Grade curricular', 'Não consegui consultar o JupiterWeb agora.', 160);
+  else if (p.tipo === 'cardapio') por('Cardápio', 'Não consegui consultar o cardápio agora.', 160);
   else por(p.visao === 'mes' ? 'Mês' : p.visao === 'agenda' ? 'Agenda' : 'Semana', 'Não consegui carregar o calendário agora.', 160);
 }
 
@@ -857,6 +933,7 @@ export function quadroDoWidget(p: PedidoDeWidget, estado: string, buscando: bool
   const v: Vista = {
     p, d: dados ?? vazia, largura, altura, z, t: temaDe(tema), nativo, escolha, agora, buscando,
     hoje: Math.floor((agora + offset * 60000) / 86400000), datas,
+    minuto: Math.floor((((agora + offset * 60000) / 60000) % 1440 + 1440) % 1440),
   };
   if (p.tipo === 'mapa') mapa(q, v);
   else if (p.tipo === 'lugar') lugar(q, v);
@@ -864,6 +941,7 @@ export function quadroDoWidget(p: PedidoDeWidget, estado: string, buscando: bool
   else if (p.tipo === 'avaliacao') avaliacao(q, v);
   else if (p.tipo === 'onibus') onibus(q, v);
   else if (p.tipo === 'curriculo') curriculo(q, v, requisitos, estadoDosRequisitos);
+  else if (p.tipo === 'cardapio') cardapio(q, v);
   else calendario(q, v);
   return q;
 }

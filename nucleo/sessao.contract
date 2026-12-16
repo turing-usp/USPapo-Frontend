@@ -11,7 +11,7 @@ members App
   state fotoMeta = "" persist
   // The account's sign-in methods ("email", "google"), comma-joined.
   state provedores = "" persist
-  // The launch: the opening animation runs until the session is known.
+  // The launch: no opening screen; the stored session is refreshed while the home is already up.
   state iniciou = false
   state sessaoPronta = false
   state sessaoValida = false

@@ -37,8 +37,9 @@ scripts/construir.sh android [--local]    # dist/android/uspapo.apk (arm64; prec
 scripts/construir.sh linux [--local]      # dist/linux/: uspapo, uspapo.desktop, uspapo.png
 ```
 
-Sem `--local`, aponta para produção. Com `--local`, usa `SUPABASE_URL`, `SUPABASE_ANON_KEY` e
-`BACKEND_URL` do ambiente ou do `.env`. No emulador, ligue as portas com `adb reverse tcp:8000 tcp:8000`
+**Sem `--local`, aponta para produção**, mesmo que `SUPABASE_URL` e `BACKEND_URL` estejam no
+ambiente: um login de teste feito nesse build vai para o Supabase de produção. Com `--local`, usa
+`SUPABASE_URL`, `SUPABASE_ANON_KEY` e `BACKEND_URL` do ambiente ou do `.env`. No emulador, ligue as portas com `adb reverse tcp:8000 tcp:8000`
 e `adb reverse tcp:54321 tcp:54321`. `PACOTE=org.turingusp.uspapo.exact` instala ao lado do app atual.
 
 Na primeira vez, o build do Android aplica `plataformas/android/exact-android.patch` no checkout do
@@ -48,13 +49,21 @@ Exact. Se o remendo do repositório mudou, desfaça o antigo antes:
 git -C "$EXACT_SRC" apply --reverse <versão antiga do remendo>
 ```
 
-Para mudar o remendo, edite o checkout, gere o arquivo de novo com `git diff` (e os arquivos novos) e
-mantenha as linhas de descrição e `Base:`.
+Para mudar o remendo, edite o checkout, gere o arquivo de novo com `git diff` (marque os arquivos
+novos com `git add -N`) e mantenha as linhas de descrição e `Base:`. O build recusa um checkout que não
+bate com o remendo do repositório, então um remendo esquecido aparece no build seguinte. Confira se
+ele se aplica à base limpa:
+
+```bash
+git -C "$EXACT_SRC" worktree add --detach /tmp/base 1a938ab224b9c82ca812321c11fa2da48b9ca252
+git -C /tmp/base apply --check "$PWD/plataformas/android/exact-android.patch"
+git -C "$EXACT_SRC" worktree remove --force /tmp/base
+```
 
 ## Conferir
 
 ```bash
-bun test tests && exact check web
+bun test tests && exact check web && python3 scripts/contraste.py
 (cd "$(scripts/construir.sh preparar android)" && exact check android)
 ```
 
@@ -92,9 +101,12 @@ desinstalar, use a chave que o EAS guarda (`eas credentials`). Não há OTA.
 `~/.local/share/applications` e `uspapo.png` como ícone `uspapo`. Os dados ficam em
 `$XDG_DATA_HOME/uspapo`. `USPAPO_DEPURAR=1` imprime o console; `USPAPO_BACKEND` troca o backend.
 
-## Comunicados (novidades e avisos)
+## Comunicados (patrocínio, avisos e novidades)
 
-Um comunicado aparece no app sem atualização nenhuma. Pela linha de comando
+Um comunicado aparece no app sem atualização nenhuma. O patrocínio do dia (`patrocinio`, no máximo um
+ativo por vez, com `--patrocinador` e `--link`) ocupa o cartão do início e a pílula da conversa; avisos
+e novidades vão para o Mural, e um aviso ocupa o cartão quando não há patrocínio. Os fatos de um
+patrocínio (local, horas, prazo) são uma lista Markdown no texto. Pela linha de comando
 (no repositório do backend, com a service key):
 
 ```bash
@@ -102,6 +114,8 @@ export SUPABASE_URL=https://<projeto>.supabase.co SUPABASE_SERVICE_KEY=...
 python scripts/comunicados.py publicar novidade "Novidades do USPapo" novidades.md --imagem tela.png
 python scripts/comunicados.py publicar aviso "Manutenção programada" manutencao.md \
   --pilula "USPapo entrará em manutenção" --imagem horario.png --fim 2026-10-04T04:00-03:00
+python scripts/comunicados.py publicar patrocinio "Estágio em dados" fatos.md --patrocinador "Empresa" \
+  --link https://empresa.com/vagas --inicio 2026-12-17T00:00-03:00 --fim 2026-12-18T00:00-03:00
 python scripts/comunicados.py listar
 python scripts/comunicados.py retirar 3f2a      # id ou começo do id
 python scripts/comunicados.py remover 3f2a      # só depois de retirar: apaga linha e imagens
@@ -112,18 +126,20 @@ insira uma linha em `comunicados` (Table Editor):
 
 | Coluna | O que colocar |
 |---|---|
-| `tipo` | `novidade` (vidro gigante, abre uma vez) ou `aviso` (pílula que abre o vidro) |
+| `tipo` | `patrocinio`, `aviso` ou `novidade` (o app antigo só conhece os dois últimos) |
+| `patrocinador`, `link` | só no `patrocinio`, e obrigatórios nele: o nome (até 80) e o `https://` do botão principal |
 | `titulo` | até 120 caracteres |
 | `texto` | Markdown (negrito, listas, links, tabelas) |
 | `imagens` | novidade e aviso: até 6, caminhos dentro do bucket (`2026-10-01-novidades/tela.png`) ou URLs completas |
-| `pilula` | só para aviso: o texto curto da pílula (até 60 caracteres) |
+| `pilula` | só para aviso: o texto curto que aparece no cartão e no Mural (até 60 caracteres) |
 | `plataformas` | vazio = todas; ou `{android}`, `{web}`, `{android,ios}` |
 | `inicio` / `fim` | quando entra e sai do ar (vazio = agora / nunca) |
 | `ativo` | `false` retira o comunicado |
 
 **Retirar:** `retirar` (ou `ativo = false`) tira o comunicado em até ~2
-minutos. O app relê a lista ao abrir, ao voltar para ele (se passaram mais de 30 s) e a cada 2 minutos enquanto está aberto: a pílula
-some e o vidro aberto fecha. Uma novidade já vista não volta a abrir.
+minutos. O app relê a lista ao abrir, ao voltar para ele (se passaram mais de 30 s) e a cada 2 minutos
+enquanto está aberto: o cartão e a pílula somem, e a folha aberta fecha. Nada abre sozinho: uma
+novidade espera no Mural, com o contador.
 
 **Remover de vez:** `remover` apaga do banco um comunicado já retirado e as
 imagens dele no bucket (mantém as que outro comunicado também usa). Com o
@@ -151,7 +167,7 @@ lá, a equipe envia pela rota `POST /api/patrocinio/arquivos`, descrita nos docu
 
 | Mudou | Rode | Gera |
 |---|---|---|
-| ícones ou marca (`scripts/graficos/`) | `bun scripts/graficos/gerar.ts && python3 scripts/desenhos.py` | `ui/graficos.contract`, `plataformas/android/desenhos.contract` |
+| ícones ou marca (`scripts/graficos/`) | `bun scripts/graficos/gerar.ts && python3 scripts/fonte_dos_desenhos.py && python3 scripts/desenhos.py` | `ui/graficos.contract`, `plataformas/android/desenhos.contract`, `assets/fonts/Desenhos.ttf` (os desenhos como glifos, para o Android) |
 | o campus no OpenStreetMap | `node scripts/mapa-campus.mjs && python3 scripts/mapa.py` | `assets/mapa/campus.json`, `ui/campus.contract`, `plataformas/android/campus.contract` |
 | o ícone do app | `node scripts/icones.mjs` (ImageMagick 7) | `assets/images/`, `assets/marca/`, `public/` |
 

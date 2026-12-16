@@ -1,56 +1,163 @@
 # Interface
 
-Segue o manual de identidade do Turing USP (2021) e reproduz o app em Expo.
+Segue o manual de identidade do Turing USP (2021) e o redesenho aprovado em dezembro de 2026: uma
+superfície só, dois temas, nada de vidro.
 
 ## Onde está cada coisa
 
 | Arquivo | Conteúdo |
 |---|---|
-| `ui/base.contract` | Estilos de texto, vidro, botões, interruptor, cartão, erro, marca |
-| `ui/plataforma.contract` | O que varia por plataforma: toque, desfoque, trechos de texto, riscos de mapa |
-| `ui/rico.contract` | O Markdown de uma resposta |
-| `ui/widgets.contract` | Moldura, desenho e tela cheia dos widgets |
+| `ui/base.contract` | Textos, botões (principal, de ícone, redondo), linha e grupo de linhas (C9), interruptor, seletor de tema, estado, cartão, erro, o carregamento |
+| `ui/plataforma.contract` | O que varia por plataforma: toque, foco, trechos de texto, riscos de mapa, a alça da folha |
+| `ui/rico.contract` | O Markdown de uma resposta (tabela só com linhas finas, rolando de lado) |
+| `ui/widgets.contract` | O desenho dos widgets e o widget ampliado (`VisualizadorDeWidget`) |
 | `ui/desenhos.contract`, `graficos.contract`, `campus.contract` | Ícones, marca e base do mapa (gerados) |
-| `telas/*.contract` | abertura, entrar, início, chat, gaveta, chrome, ajustes, comunicados, patrocínio, métricas |
+| `telas/inicio`, `chat`, `gaveta`, `ajustes` | T1 início, T2 a T4 conversa, T5 conversas, T6 Você |
+| `telas/avisos` | Cartão do aviso, pílula, aviso aberto e o Mural (T7, T8) |
+| `telas/folha`, `campo` | A folha de baixo e o que ela mostra (T9 "+"); o campo, a névoa, a brasa e a confirmação |
+| `telas/busca`, `entrar`, `patrocinio`, `metricas` | T11 busca, T12 entrada, painel de patrocínio, métricas |
+
+## Princípios
+
+- **Uma superfície só** em cada tela: `folha`, branco ou preto puro. Nada de faixa, moldura, contorno
+  ou sombra.
+- **A `janela` tingida só aparece atrás de algo aberto**: gaveta, folha de baixo, a moldura do
+  computador.
+- **Sem vidro e sem desfoque**, também nos controles do widget ampliado (fundo `peca` opaco).
+- **Brasa** (luz laranja e amarela) só atrás do campo: fraca em repouso, cheia enquanto pensa.
+- **Ícone no lugar de texto** quando o sentido é óbvio, sempre com `aria-label`.
+- **Um carregamento só**: as lâminas da marca girando (`Carregando`, `MarcaAnimada`). Nenhum círculo.
+- **A frase da resposta é o título do widget**: sem moldura, título, legenda nem rodapé.
 
 ## Cores
 
-Só a paleta do manual, variando a opacidade. Papéis por tema em [`app.forma`](../app.forma).
+Só a paleta do manual, variando a opacidade. Os papéis estão em [`app.forma`](../app.forma), cada um
+com o seu uso:
 
-| Cor | Hex | | Cor | Hex |
-|---|---|---|---|---|
-| laranja | `#f1863d` | | grafite | `#272830` |
-| azul | `#0660a2` | | cinza | `#494c56` |
-| amarelo | `#ffbf00` | | cinza claro | `#6d737c` |
-| azul escuro | `#2b4e72` | | claro | `#ededf5` |
-| branco | `#ffffff` | | preto | só no OLED e em sombras |
+| Papel | Claro | Escuro | Uso |
+|---|---|---|---|
+| `janela` | `#e3e5ee` | `#091017` | atrás do que está aberto; gaveta; moldura do computador |
+| `folha` | `#ffffff` | `#000000` | fundo de toda tela |
+| `peca` | `#ededf5` | `#202127` | linha, balão, botão tonal, folha de baixo |
+| `trilho` | `#d2d7e3` | `#2d2f35` | peça dentro de peça, trilho, toque |
+| `campo` | `#f2f2f8` | `#23242b` | fundo do campo de pergunta |
+| `texto` / `apoio` | `#272830` / `#5b5c62` | `#ffffff` / `#b2b2b2` | texto e texto secundário |
+| `destaque` | `#0660a2` | `#f1863d` | ícone ativo, trajeto, estado |
+| `destaque.fraco` | `#e1ecf4` | `#351d0d` | dia com evento no mês |
+| `linha` | `#e5e5e6` | `#242424` | só em tabela |
+| `marca` / `sobre-marca` | `#f1863d` / `#272830` | igual | ação principal |
+| `aviso` / `sobre-aviso` | `#ffbf00` / `#272830` | `#ebb000` / `#272830` | patrocínio e contador do Mural |
 
-- Sem vermelho nem verde: um erro é o ícone de alerta laranja ao lado do texto.
-- Conteúdo sobre laranja é grafite. Destaque é azul no claro e laranja nos escuros.
-- Temas: sistema, claro, escuro e OLED (escuro com fundo preto; os papéis `oled.*`).
+- Sem vermelho nem verde: um erro é o ícone de alerta ao lado de uma frase.
+- Conteúdo sobre laranja e amarelo é grafite.
+- Dois temas, claro e escuro (preto puro). `tema` salvo como `oled`, de versões antigas, vale como
+  escuro.
 
-## Fontes
+**Contraste se mede, não se olha.** `python3 scripts/contraste.py` compõe cada papel (com a opacidade)
+sobre o fundo onde ele aparece e confere 4,5 para texto e 3 para gráfico, inclusive as tintas dos
+widgets. Hoje: 28 pares, nenhum abaixo; o mais apertado é `apoio` sobre `trilho` no claro (4,62). Sai
+com erro quando um par cai. Um par novo de texto e fundo entra em `PARES`, no próprio script.
 
-Changa em títulos e botões, M PLUS 1p em texto, Roboto Mono em código e detalhes. A Orbitron é só do
-logotipo do Turing, em desenho. `Secao` recebe o texto já em maiúsculas.
+### Cor nunca fala sozinha
+
+`marca` sobre `folha` clara tem 2,56: o laranja nunca é o único sinal de nada (o script mostra esse par
+como informativo). Só laranja e azul continuam distintos em todo tipo de daltonismo, então só esse par
+separa dados; laranja com amarelo, e azul com azul-escuro, não separam nada sozinhos. Na grade, cada
+disciplina difere por cor, **forma** (canto quadrado ou redondo) e sigla (`matiz`, em
+`nucleo/widgets.ts`). O estado de uma conversa é um ícone, não uma cor.
+
+## Fontes e medidas
+
+Changa em títulos e botões, M PLUS 1p em texto, Roboto Mono em dado curto. A Orbitron é só do logotipo
+do Turing, em desenho, e a marca do Turing não recebe efeito. Título de tela 36, de folha 28, texto 16
+(linha 1,6), apoio 13 a 14; nunca menos de 12. Margem lateral 16; alvo de toque de 44 px no mínimo.
+
+## Camadas
+
+- **Folha de baixo** (C7, `telas/folha.contract`): uma só, para o menu da conversa, o "+", o aviso
+  aberto, as fontes e o motivo do "não gostei". No celular sobe sobre a `janela` e a conversa recua
+  para 0,95 com raio 30; no computador é um painel de 392 px à direita. Fecha arrastando para baixo,
+  tocando fora, com Voltar ou Escape.
+- **Gaveta** (T5): a conversa desliza 300 px à direita, escala 0,92 e ganha raio 34. No computador é
+  fixa, e no início vira um trilho de 72 px.
+- **Confirmação com desfazer**: toma o lugar do campo por 5 s (aviso oculto) ou 6 s (conversa apagada).
+
+## Campo
+
+Uma linha que cresce até seis; "+" à esquerda; o último botão é enviar (quadrado laranja) ou, enquanto
+responde, parar (círculo laranja). O ditado não existe no Exact: o microfone fica escondido. O texto da
+conversa some em uma névoa antes do campo, e atrás dele fica a brasa: imagens de
+`assets/brasa/` a 0,45 de opacidade em repouso e cheias enquanto pensa, respirando em 6 s. A névoa do
+topo da conversa é a de baixo girada (`rotate="180deg"`).
+
+Enviar do início foca o campo da conversa. Sem isso, o Chrome mostrava o anel de foco em volta do quadro
+da rota, porque o foco anterior estava em um campo de texto.
+
+## Início, avisos e Mural
+
+O início cabe sem rolar em 390×844: marca de 72 px (abre a gaveta) e "Hoje / na USP", o cartão do
+aviso, o grupo "Hoje na USP" (ônibus, prato do dia, próximo prazo; tocar envia a pergunta), "Volte
+para" e a assinatura do Turing. Em tela baixa somem a assinatura e depois a terceira conversa. Sem
+`/api/hoje`, o grupo dá lugar a sugestões; sem conversas, a primeira visita mostra a marca grande e
+três sugestões.
+
+No máximo um patrocínio por dia, amarelo, com maleta, trilhas discretas e **"patrocinado" sempre
+escrito**. Um aviso da equipe tem a mesma forma em `peca`, com sino. O patrocínio ocupa o cartão do
+início e a pílula da conversa; sem ele, um aviso. Abrir mostra a folha com o botão principal (link
+externo) e "perguntar ao USPapo". Fechar não oculta: só "Ocultar aviso", no fim da folha, oculta, e
+só neste aparelho. O Mural (`/mural`) mostra tudo o que está em vigor e não foi ocultado, com um
+contador amarelo dos não lidos na gaveta. Não há opção para desligar o patrocínio.
+
+## Sem internet
+
+T13: a marca, as trilhas do Turing, "Sem internet" e "O que você escrever fica guardado e sai quando a
+rede voltar". O campo continua ("Escreva mesmo assim"); uma pergunta enviada aparece na conversa como
+"Na fila: sai quando a rede voltar" e sai sozinha quando a rede volta. Funciona na web, no Linux e no
+Android.
 
 ## Widgets
-
-A moldura tem título, detalhe, ações, o desenho e o rodapé (fonte dos dados e marca). **Ampliar** abre
-o widget em tela cheia, redesenhado para o espaço, com zoom de 100% a 400%; arraste para mover.
-**Atualizar** existe só no de ônibus.
 
 `nucleo/widgets.ts` devolve um `QuadroDoWidget`: `pecas` (caixa, contorno, texto, etiqueta, toque) em
 posição absoluta e `filas` no fluxo. O comentário de cada componente em `ui/widgets.contract` diz o que
 vai em cada campo da fila. As cores de fundo saem prontas de lá; texto e borda citam um papel.
 
+| Widget | Como fica |
+|---|---|
+| Trajeto (`mapa`) | mapa sem moldura; passos em linha vertical, cheia no ônibus e pontilhada a pé, minutos à direita |
+| Ônibus (`onibus`) | régua de tempo por sentido: o próximo em laranja, os seguintes em pontos; atualiza sozinha |
+| Semana (`grade`) | só as faixas com aula; com mais de três disciplinas, um dia por vez |
+| Mês e agenda (`calendario`) | o dia da resposta quadrado e laranja, outros redondos; data em mono com o título ao lado |
+| Lugar (`lugar`) | mapa com pino; "Ir até lá" (envia a pergunta do trajeto), copiar, abrir fora |
+| Avaliação (`avaliacao`) | nota grande, votos, barras finas |
+| Currículo (`curriculo`) | trilhas com dobras de 45° e ponto redondo; a disciplina da pergunta cheia |
+| Sala (`sala`) | lista no formato da agenda e o mapa do lugar |
+| Cardápio (`cardapio`) | almoço e jantar em dois ícones; prato, opção vegetal, acompanhamento, doce |
+
+**Ampliar** abre o widget na tela toda (no computador, no painel à direita), redesenhado para o espaço,
+com zoom de 100% a 400%; arraste para mover. O crédito © OpenStreetMap fica no canto do mapa.
+
 Fórmulas em LaTeX (`\( \)`, `\[ \]`, `$$ $$`) viram texto em Unicode: `x² + √(y)/2`. Um `$` sozinho é
 dinheiro.
 
+## Movimento
+
+Só `transform` e opacidade. Folha e gaveta: `cubic-bezier(.2,0,0,1)`, 280 a 320 ms. Ao abrir, a
+marca e o campo já estão no lugar e o resto sobe 16 px, um bloco depois do outro. As lâminas giram,
+dobram e viram o cursor laranja, que anda com o texto e some no fim. O toque tinge o botão (`trilho`)
+e vibra no Android; o botão não estica, porque o host web do Exact recusa uma escala de toque ao lado
+dos valores calculados que esses botões levam.
+
+"Reduzir movimento" (`prefersReducedMotion`; no Android, "Remover animações") troca deslize por troca
+direta, para a brasa, deixa as lâminas paradas e mostra a resposta inteira de uma vez. O Android não
+anima por quadros-chave: lá o movimento é `transition` ou um passo por temporizador.
+
 ## Acessibilidade
 
-Todo botão de ícone tem `aria-label`; "reduzir movimento" tira as animações; toda ação por gesto tem um
-botão equivalente. Confira contraste com cálculo, não a olho.
+Todo botão de ícone tem `aria-label`, e todo desenho decorativo tem `alt=""` ou `aria-hidden`; o widget
+tem um rótulo no contêiner. Foco visível: contorno laranja de 2 px no computador. Toda ação por gesto
+tem um botão equivalente. Conferido em 360×640 sem cortes (início, conversa, régua de ônibus, mês,
+lugar, gaveta). No Android, o tamanho de fonte do sistema ainda não chega ao texto desenhado
+([arquitetura.md](arquitetura.md)).
 
 ## O que falta em relação ao app em Expo
 
@@ -64,7 +171,8 @@ Limites do Exact hoje, sem contorno no código do app:
 | Enviar e baixar o `.ics` de uma entidade | não | não | não havia |
 | Compartilhar o texto de uma mensagem | sim | depende do sistema | não |
 | Pinça para zoom | não | não | não (use + e −) |
+| Tamanho de fonte do sistema | zoom do navegador | zoom | não |
 
-Também mudaram: conversas não ficam guardadas para ler sem internet; fórmulas são texto, não KaTeX;
-no Android não há desfoque, sombra nem as animações de entrada, e um campo de busca não abre o teclado
-sozinho. Não há versão para iPhone nem atualização pelo ar (OTA): cada mudança no Android é um APK novo.
+Também mudaram: conversas não ficam guardadas para ler sem internet; fórmulas são texto, não KaTeX; e
+um campo de busca não abre o teclado sozinho no Android. Não há versão para iPhone nem atualização
+pelo ar (OTA): cada mudança no Android é um APK novo.

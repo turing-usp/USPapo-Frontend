@@ -68,6 +68,8 @@ component AvisoAberto:
     atualizar: action
     abrir: action(string)
     perguntar: action
+    perguntarDoWidget: action(string)
+    copiar: action(string)
     ocultar: action
   view:
     column gap=16:
@@ -75,7 +77,7 @@ component AvisoAberto:
       for u in imagens key=u:
         image u width="100%" aspect-ratio="16 / 9" object-fit="cover" border-radius=24 alt=""
       if blocos.filter(b => b.tipo != "lista").length > 0:
-        Rico(blocos=blocos.filter(b => b.tipo != "lista"), quadros=quadros, refazer=refazer, cursor=false, escolher=escolher, ampliar=ampliar, atualizar=atualizar, abrir=abrir)
+        Rico(blocos=blocos.filter(b => b.tipo != "lista"), quadros=quadros, refazer=refazer, cursor=false, escolher=escolher, ampliar=ampliar, atualizar=atualizar, abrir=abrir, perguntar=perguntarDoWidget, copiar=copiar)
       for b in blocos.filter(x => x.tipo == "lista").slice(0, 2) key=b.id:
         Grupo():
           for it, i in b.itens key=it.id:

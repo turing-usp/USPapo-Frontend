@@ -3,9 +3,10 @@
 // deadline: a press sends its question) or, without it, suggestions; "Volte para" with up to three
 // conversations; the Turing signature; the field at the foot with the ember. It fits 390 × 844
 // without scrolling: shorter screens drop the signature, then the third conversation. With no
-// conversation yet (T14) the mark is 190 px over three suggestions.
+// conversation yet (T14) the mark is 190 px over three suggestions. Without a network (T13) the
+// Turing trails say so, and what is written waits in the queue.
 use BotaoDeIcone, Assinatura, Grupo, FileiraDeToque, Legenda, Corpo, Titulo, Carregando, posicaoNoGrupo from "../ui/base.contract"
-use Icone, Logo from "../ui/desenhos.contract"
+use Icone, Logo, Trilhas from "../ui/desenhos.contract"
 use Tocavel, TocavelProximo from "../ui/plataforma.contract"
 use Doca from "./campo.contract"
 use CartaoDoAviso from "./avisos.contract"
@@ -19,6 +20,7 @@ component Inicio:
     sugestoes: LinhaDeHoje[]
     recentes: Conversa[]
     primeira: bool
+    semRede: bool
     avisoTitulo: string
     avisoApoio: string
     patrocinado: bool
@@ -41,7 +43,16 @@ component Inicio:
     column width="100%" height="100%" position="relative":
       scroll width="100%" height="100%":
         column width="100%" max-width=(largo ? 752 : 560) margin-left="auto" margin-right="auto" gap=16 padding-left=16 padding-right=16 padding-top=(largo ? "40px" : "calc(env(safe-area-inset-top) + 16px)") padding-bottom="calc(env(safe-area-inset-bottom) + 120px)" box-sizing="border-box":
-          if primeira:
+          if semRede:
+            row:
+              button press=gaveta aria-label="Conversas" appearance="none" display="flex" class=TocavelProximo width=48 height=48 margin-left=-6 border-radius=9999 align-items="center" justify-content="center" flex-shrink=0 box-sizing="border-box":
+                Logo(tamanho=34, cor="marca")
+            column align-items="center" gap=8 padding-top=(altura < 700 ? 0 : 56):
+              column opacity=0.28 align-items="center":
+                Trilhas(cor="destaque", largura=(altura < 700 ? 240 : 340), altura=(altura < 700 ? 120 : 170))
+              text "Sem internet" class=Titulo font-size=30 line-height="36px" text-align="center" role="heading" aria-level=1 padding-top=24
+              text "O que você escrever fica guardado e sai quando a rede voltar." class=Corpo color="apoio" text-align="center" padding-left=30 padding-right=30
+          elif primeira:
             row justify-content="flex-end":
               BotaoTemporario(ligado=temporario, press=alternarTemporario)
             column align-items="center" gap=24 padding-top=(altura < 700 ? 8 : 40):
@@ -93,7 +104,7 @@ component Inicio:
       if largo:
         row position="absolute" top=20 right=20:
           BotaoTemporario(ligado=temporario, press=alternarTemporario)
-      Doca(valor=rascunho, dica="Pergunte sobre a USP", respondendo=false, pensando=false, confirmacao=confirmacao, editar=editar, enviar=enviar, parar=enviar, mais=mais, desfazer=desfazer)
+      Doca(valor=rascunho, dica=(semRede ? "Escreva mesmo assim" : "Pergunte sobre a USP"), respondendo=false, pensando=false, confirmacao=confirmacao, editar=editar, enviar=enviar, parar=enviar, mais=mais, desfazer=desfazer)
 
 component BotaoTemporario:
   props:

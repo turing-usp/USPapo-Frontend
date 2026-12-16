@@ -1,10 +1,10 @@
 // USPapo: Turing USP's assistant for questions about the USP (docs/arquitetura.md).
 // The root holds every request and timer (Contract keeps them at the root): sessao, conversa,
 // historico and preferencias are its members files; telas/ draws the screens.
-use Vista, Relogio, Metadados, MetadadosDoApp, Usuario, Sessao, Cadastrado, Nada, Perfil, LinhaDeConversa, LinhaDeMensagem, Par, Iniciado, Evento, Lote, Parou, Trecho, Item, Celula, LinhaDeTabela, Bloco, Turno, Conversa, Avaliacao, NotaDaqui, Identidade, Fatos, LinhaDeMemoria, ItemDeMemoria, Resultado, AjustesDoAuth, Comunicado, DadosDoWidget, PedidoDeWidget, QuadroDoWidget, Requisito, PontoDoLugar, ArquivoDaEntidade, Entidade, PainelDoPatrocinio, Kpis, DiaDaSerie, Provedor, FerramentaUsada, FonteCitada, Tema, UsuarioAtivo, ItemDeFeedback, FeedbackDoPeriodo, Resumo, Indicador, BarraDoDia, GraficoDeDias, ItemDeRanking, RankingDoPeriodo, LinhaDeNumeros, TabelaDeNumeros, AvaliacaoRecebida, PainelDeMetricas, Chegada, LinhaDaParada, GrupoDoCalendario, ItemDoCalendario, DisciplinaDoCurriculo, SemestreDoCurriculo, Optativas, HorarioDaSala, TurmaDaSala, Predio, QuesitoAvaliado, DisciplinaAvaliada, PecaDoWidget, RiscoDoWidget, LinhaDoQuesito, FilaDoWidget, Hoje, LinhaDeHoje from "./nucleo/tipos.contract"
+use Vista, Relogio, Metadados, MetadadosDoApp, Usuario, Sessao, Cadastrado, Nada, Perfil, LinhaDeConversa, LinhaDeMensagem, Par, Iniciado, Evento, Lote, Parou, Trecho, Item, Celula, LinhaDeTabela, Bloco, Turno, Conversa, Avaliacao, NotaDaqui, Identidade, Fatos, LinhaDeMemoria, ItemDeMemoria, Resultado, AjustesDoAuth, Comunicado, DadosDoWidget, PedidoDeWidget, QuadroDoWidget, Requisito, PontoDoLugar, ArquivoDaEntidade, Entidade, PainelDoPatrocinio, Kpis, DiaDaSerie, Provedor, FerramentaUsada, FonteCitada, Tema, UsuarioAtivo, ItemDeFeedback, FeedbackDoPeriodo, Resumo, Indicador, BarraDoDia, GraficoDeDias, ItemDeRanking, RankingDoPeriodo, LinhaDeNumeros, TabelaDeNumeros, AvaliacaoRecebida, PainelDeMetricas, Chegada, LinhaDaParada, GrupoDoCalendario, ItemDoCalendario, DisciplinaDoCurriculo, SemestreDoCurriculo, Optativas, HorarioDaSala, TurmaDaSala, Predio, QuesitoAvaliado, DisciplinaAvaliada, PecaDoWidget, RiscoDoWidget, LinhaDoQuesito, FilaDoWidget, Hoje, LinhaDeHoje, Pagina from "./nucleo/tipos.contract"
 use Entrar, Cadastro, Redefinir from "./telas/entrar.contract"
 use Inicio from "./telas/inicio.contract"
-use Chat, rotuloDaFonte, fontesDe from "./telas/chat.contract"
+use Chat, rotuloDaFonte, fontesDe, fontesDosWidgets from "./telas/chat.contract"
 use Ajustes from "./telas/ajustes.contract"
 use Patrocinio from "./telas/patrocinio.contract"
 use Metricas from "./telas/metricas.contract"
@@ -250,6 +250,7 @@ source pararTurno(token: string, conversa_id: string, ordem: number) -> Parou:
 component App:
   resource vista = exactViewport() as shape Vista
   resource relogio = exactTime() as shape Relogio
+  resource pagina = exactPage() as shape Pagina
   members "./nucleo/preferencias.contract"
   members "./nucleo/toque.contract"
   members "./nucleo/externo.contract"
@@ -275,6 +276,8 @@ component App:
   derive altura = largo ? vista.height - 24 : vista.height
   derive escuro = tema == "dark" || tema == "oled" || (tema == "system" && vista.prefersColorScheme == "dark")
   derive parado = vista.prefersReducedMotion
+  // T13: no network. The home says so, and a question sent waits in the queue (nucleo/conversa).
+  derive semRede = !pagina.onLine
   derive recuada = !largo && (folha != "" || gavetaAberta)
   derive falhouAtual = turnos.filter(t => t.erro != "").length > 0
   derive turnoDasFontes = folha == "fontes" ? turnos.filter(t => `${t.ordem}` == folhaAlvo).slice(0, 1) : []
@@ -339,6 +342,14 @@ component App:
   action perguntarDoAmpliado:
     fecharAmpliado()
     perguntarNoChat()
+  // A widget's question ("Ir até lá"): asked in the conversation it sits in, or in a new one.
+  action perguntarDoWidget(texto: string):
+    fecharAmpliado()
+    fecharFolha()
+    if top(nav).name == "chat" && conversaAtual != "" && !respondendo:
+      enviarTurno(texto)
+    else:
+      perguntarNovo(texto)
   view:
     // Edge to edge: the app paints under the system bars (its theme, not the system's) and every
     // screen pads the safe-area insets itself. The window color is the frame; one surface holds the
@@ -365,9 +376,9 @@ component App:
           elif e.name == "retorno" || (principal && !entrou):
             column flex=1:
           elif e.name == "inicio":
-            Inicio(rascunho=rascunho, temporario=temporarioProximo, linhas=linhasDoHoje, sugestoes=sugestoes, recentes=recentes, primeira=(historicoCarregou && !failed(conversasLidas) && conversasLidas.length == 0), avisoTitulo=(match destaque { case some(c) => c.titulo, case none => "" }), avisoApoio=(match destaque { case some(c) => apoioDoAviso(c), case none => "" }), patrocinado=destaqueEhPatrocinio, confirmacao=confirmacao, novas=novas, editar=editarRascunho, enviar=perguntarNovo(rascunho), perguntar=perguntarNovo, abrir=abrirConversa, gaveta=abrirGaveta, alternarTemporario=alternarTemporario, abrirAviso=abrirAviso, mais=abrirFolha("mais", ""), desfazer=desfazer)
+            Inicio(rascunho=rascunho, temporario=temporarioProximo, linhas=linhasDoHoje, sugestoes=sugestoes, recentes=recentes, primeira=(historicoCarregou && !failed(conversasLidas) && conversasLidas.length == 0), semRede=semRede, avisoTitulo=(match destaque { case some(c) => c.titulo, case none => "" }), avisoApoio=(match destaque { case some(c) => apoioDoAviso(c), case none => "" }), patrocinado=destaqueEhPatrocinio, confirmacao=confirmacao, novas=novas, editar=editarRascunho, enviar=enviarDoInicio, perguntar=perguntarNovo, abrir=abrirConversa, gaveta=abrirGaveta, alternarTemporario=alternarTemporario, abrirAviso=abrirAviso, mais=abrirFolha("mais", ""), desfazer=desfazer)
           elif e.name == "chat":
-            Chat(turnos=turnos, blocos=blocos, quadros=quadros, refazer=refazer, escolher=escolherNoWidget, ampliar=ampliarWidget, atualizar=atualizarOnibus, respondendo=respondendo, ordemAtual=ordemAtual, fase=faseDoAndamento, d=dAndamento, etapa=etapa, revelado=revelado, rascunho=rascunhoDoChat, carregando=carregandoChat, temporario=chatTemporario, notas=notas, avaliacaoFalha=avaliacaoFalha, aviso=pilulaDoAviso, patrocinado=destaqueEhPatrocinio, confirmacao=confirmacao, editar=editarRascunhoDoChat, enviar=perguntarNoChat, parar=pararResposta, tentar=tentarDeNovo, avaliar=avaliar, copiar=copiar, compartilhar=compartilhar, abrir=abrirLink, fontes=abrirFontes, novo=novoChat, gaveta=abrirGaveta, abrirAviso=abrirAviso, mais=abrirFolha("mais", ""), desfazer=desfazer)
+            Chat(turnos=turnos, blocos=blocos, quadros=quadros, refazer=refazer, escolher=escolherNoWidget, ampliar=ampliarWidget, atualizar=atualizarOnibus, respondendo=respondendo, ordemAtual=ordemAtual, fase=faseDoAndamento, d=dAndamento, etapa=etapa, revelado=revelado, rascunho=rascunhoDoChat, carregando=carregandoChat, temporario=chatTemporario, notas=notas, avaliacaoFalha=avaliacaoFalha, aviso=pilulaDoAviso, patrocinado=destaqueEhPatrocinio, confirmacao=confirmacao, editar=editarRascunhoDoChat, enviar=perguntarNoChat, parar=pararResposta, tentar=tentarDeNovo, avaliar=avaliar, copiar=copiar, compartilhar=compartilhar, abrir=abrirLink, perguntarDoWidget=perguntarDoWidget, fontes=abrirFontes, novo=novoChat, gaveta=abrirGaveta, abrirAviso=abrirAviso, mais=abrirFolha("mais", ""), desfazer=desfazer)
           elif e.name == "busca":
             Busca(busca=busca, encontradas=encontradas, prontas=prontas, editar=editarBusca, voltar=irInicio, abrir=abrirConversa, perguntar=perguntarDaBusca)
           elif e.name == "mural":
@@ -387,7 +398,7 @@ component App:
             button press=fecharGaveta aria-label="Fechar conversas" appearance="none" position="absolute" inset=0 border-width=0 padding=0 background-color="transparent" box-sizing="border-box":
       if principal && entrou && ampliado != "":
         for q in quadrosAmpliados key=q.chave:
-          VisualizadorDeWidget(quadro=q, buscando=refazer.includes(q.chave), abrir=abrirLink, escolher=escolherNoWidget, atualizar=atualizarOnibus, fechar=fecharAmpliado, mudarZoom=mudarZoom)
+          VisualizadorDeWidget(quadro=q, buscando=refazer.includes(q.chave), abrir=abrirLink, escolher=escolherNoWidget, atualizar=atualizarOnibus, perguntar=perguntarDoWidget, copiar=copiar, fechar=fecharAmpliado, mudarZoom=mudarZoom)
         // T10: the field stays under the expanded widget.
         if !largo && top(nav).name == "chat":
           column position="absolute" inset=0 z-index=56 pointer-events="none":
@@ -401,10 +412,10 @@ component App:
             Mais(temporario=(top(nav).name == "chat" ? chatTemporario : temporarioProximo), alternarTemporario=temporarioDaFolha, mural=muralDaFolha, buscar=irBusca, preencher=preencher)
           elif folha == "aviso":
             for c in comunicadosAqui.slice(0, 20).filter(x => x.id == comunicadoAberto).slice(0, 1) key=c.id:
-                  AvisoAberto(comunicado=c, imagens=imagensDoComunicado, blocos=blocosDoComunicado, quadros=quadros, refazer=refazer, escolher=escolherNoWidget, ampliar=ampliarWidget, atualizar=atualizarOnibus, abrir=abrirLink, perguntar=perguntarDoAviso, ocultar=ocultarAviso)
+                  AvisoAberto(comunicado=c, imagens=imagensDoComunicado, blocos=blocosDoComunicado, quadros=quadros, refazer=refazer, escolher=escolherNoWidget, ampliar=ampliarWidget, atualizar=atualizarOnibus, abrir=abrirLink, perguntar=perguntarDoAviso, perguntarDoWidget=perguntarDoWidget, copiar=copiar, ocultar=ocultarAviso)
           elif folha == "fontes":
             for t in turnoDasFontes key=t.ordem:
-              Fontes(fontes=fontesDe(t), rotulos=fontesDe(t).map(u => rotuloDaFonte(u)), abrir=abrirLink)
+              Fontes(fontes=fontesDe(t), rotulos=fontesDe(t).map(u => rotuloDaFonte(u)), extras=fontesDosWidgets(t, quadros), abrir=abrirLink)
           elif folha == "motivo":
             Motivo(motivo=motivo, comentario=comentario, enviando=enviandoForm, escolher=escolherMotivo, editar=editarComentario, enviar=enviarFeedback)
       if camadaAberta:

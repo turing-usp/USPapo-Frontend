@@ -8,6 +8,9 @@ use Campo, RegrasDeSenha from "./entrar.contract"
 use Avatar from "./gaveta.contract"
 use ItemDeMemoria from "../nucleo/tipos.contract"
 
+// The app's version (scripts/construir.sh reads it for the Android build).
+fn versao() -> string = "0.0.1"
+
 component Ajustes:
   props:
     tema: string
@@ -94,5 +97,5 @@ component Ajustes:
             FileiraDeToque(icone="sair", texto="Sair", apoio="", posicao=(trocando && !gerencia && !admin ? "unica" : "ultima"), valor="", fim="", press=sair)
           column align-items="center" gap=8 padding-top=16:
             button press=abrir("https://uspapo.turingusp.com") aria-label="Site do USPapo" appearance="none" border-width=0 background-color="transparent" padding=4 cursor="pointer" box-sizing="border-box":
-              text "USPapo 0.0.1 · uspapo.turingusp.com" class=Detalhe
+              text `USPapo ${versao()} · uspapo.turingusp.com` class=Detalhe
             Assinatura(inicio=false)

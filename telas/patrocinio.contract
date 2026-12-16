@@ -1,7 +1,7 @@
 // Patrocínio: the files of the entities this account manages (a student union; the developers manage
 // every one). A calendar (.ics) becomes the events USPapo answers with. Sending and downloading a
 // file need a file picker, which no host here has (docs/fluxos.md).
-use Botao, BotaoDeIcone, Interruptor, Erro, Cartao, Estado, Corpo, Suave, Legenda, Detalhe, Titulo from "../ui/base.contract"
+use Botao, BotaoDeIcone, Interruptor, Erro, Cartao, Carregando, Estado, Corpo, Suave, Legenda, Detalhe, Titulo from "../ui/base.contract"
 use Icone from "../ui/desenhos.contract"
 use Campo from "./entrar.contract"
 use Entidade, ArquivoDaEntidade from "../nucleo/tipos.contract"
@@ -50,7 +50,8 @@ component Patrocinio:
         if falhou:
           Estado(titulo="", mensagem="Não consegui concluir agora. Tente de novo.", acao="Tentar de novo", agir=reler)
         elif carregando && entidades.length == 0:
-          text "Carregando…" class=Suave
+          column align-items="center" padding=48:
+            Carregando(tamanho=34, cor="marca")
         elif entidades.length == 0:
           Estado(titulo="", mensagem="Esta conta não gerencia nenhuma entidade. Fale com a equipe do USPapo.", acao="", agir=reler)
         else:
@@ -84,7 +85,7 @@ component Arquivo:
     confirmar: action(string)
     apagar: action
   view:
-    column gap=8 padding=12 border-radius=12 border-width=1 border-style="solid" border-color="linha":
+    column gap=8 padding=12 border-radius=16 background-color="folha":
       if editando:
         column gap=8:
           Campo(icone="editar", valor=nome, rotulo="Nome do calendário", email=false, completar="off", senha=false, olho=false, verSenha=false, editar=digitar, enviar=salvar, alternar=salvar)

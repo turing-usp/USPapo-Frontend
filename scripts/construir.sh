@@ -193,7 +193,7 @@ case "$host" in
         trap 'rm -rf "$palco" "$saida"' EXIT
         # The launcher icon and the version the settings show. The system refuses an update whose
         # code is not higher: the hour of the build, unless VERSION_CODE says otherwise.
-        versao=$(sed -n 's/.*rotulo="Versão", valor="\([^"]*\)".*/\1/p' telas/ajustes.contract)
+        versao=$(sed -n 's/^fn versao() -> string = "\([^"]*\)".*/\1/p' telas/ajustes.contract)
         : "${versao:?telas/ajustes.contract sem a linha da versão}"
         export EXACT_ANDROID_RES="$raiz/plataformas/android/res"
         export EXACT_ANDROID_VERSION="$versao:${VERSION_CODE:-$(date +%y%m%d%H)}"

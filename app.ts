@@ -184,7 +184,7 @@ function fluxo(semente: number, ...chaves: number[]): () => number {
 }
 
 /** Three of the home screen's suggestions, a new draw each launch (the old app's sortear). */
-export function sortearPerguntas(semente: number): number[] {
+function sortearPerguntas(semente: number): number[] {
   const proximo = fluxo(semente, 7);
   return [0, 1, 2, 3, 4, 5].map((i) => [proximo(), i] as const).sort((a, b) => a[0] - b[0]).slice(0, 3).map(([, i]) => i);
 }

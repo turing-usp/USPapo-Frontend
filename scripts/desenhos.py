@@ -110,10 +110,10 @@ def main() -> None:
         "    altura: number",
         "    cor: string",
         "  view:",
-        "    column position=\"relative\" width=(altura * 8.660254037844386 / 17) height=altura flex-shrink=0 aria-hidden=true:",
+        # The frame box is centred on the mark's box, so flex centring places the glyph: no negative offsets.
+        "    column width=(altura * 8.660254037844386 / 17) height=altura flex-shrink=0 align-items=\"center\" justify-content=\"center\" overflow=\"visible\" aria-hidden=true:",
     ]
-    s.append('      text glifoDoQuadro(d) position="absolute" left=(altura * -0.103847577293368 / 17) '
-             'top=(altura * -1.782050807568877 / 17) font-family="Desenhos" font-weight=400 '
+    s.append('      text glifoDoQuadro(d) flex-shrink=0 font-family="Desenhos" font-weight=400 '
              'font-size=(altura * 20.564101615137755 / 17) line-height=1 color=cor white-space="pre"')
     s += [
         "",

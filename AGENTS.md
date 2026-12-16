@@ -16,7 +16,8 @@ backend's docs/contratos.md owns the HTTP and widget contract.
 bun test tests                                               # pure logic (what CI runs)
 exact check web                                              # Contract: types and rules
 (cd "$(scripts/construir.sh preparar android)" && exact check android)
-scripts/construir.sh <web|android|linux> [--local]           # builds into dist/
+python3 scripts/contraste.py                                 # contrast of app.forma's roles
+scripts/construir.sh <web|android|linux> [--local]           # builds into dist/ (production without --local)
 ```
 
 Setting up the tools, building and publishing: [docs/fluxos.md](docs/fluxos.md).
@@ -34,7 +35,7 @@ Setting up the tools, building and publishing: [docs/fluxos.md](docs/fluxos.md).
 - Every `persist` state also goes in `web_settings` (app.json), or it is lost at each web deploy.
 - Visual identity (Turing manual): only the palette of `app.forma`, variations by opacity; no red or
   green; content on orange is graphite; Changa for titles, M PLUS 1p for text, Roboto Mono for code
-  and details. Check contrast with a script, not by eye.
+  and details. Check contrast with `scripts/contraste.py`, not by eye.
 - Language: comments in English, short; identifiers follow the existing vocabulary (Portuguese
   domain names); user-facing text and docs in pt-BR.
 - Fix the class of bug, not the example; prefer a general component over a special case.

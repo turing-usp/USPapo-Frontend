@@ -1,6 +1,6 @@
 // Painel de métricas (admins, on the web): KPIs, daily columns, rankings, providers, who asks the
 // most and the answers' ratings, as nucleo/metricas.ts writes them.
-use Botao, Cartao, Estado, Secao, Suave, Legenda, Detalhe from "../ui/base.contract"
+use Botao, Cartao, Carregando, Estado, Secao, Suave, Legenda, Detalhe from "../ui/base.contract"
 use Icone from "../ui/desenhos.contract"
 use Tocavel from "../ui/plataforma.contract"
 use Cabecalho from "./patrocinio.contract"
@@ -34,7 +34,7 @@ component Metricas:
           Estado(titulo="Não consegui carregar as métricas", mensagem="Confira se esta conta tem acesso ao painel e tente de novo.", acao="Tentar de novo", agir=reler)
         elif painel.indicadores.length == 0:
           column align-items="center" padding=48:
-            progress aria-label="Carregando" width=20 height=20 color="marca"
+            Carregando(tamanho=34, cor="marca")
         else:
           column gap=16 opacity=(carregando ? 0.6 : 1):
             row flex-wrap="wrap" gap=12:
@@ -127,7 +127,7 @@ component ItemAvaliado:
     aberto: bool
     abrir: action
   view:
-    column gap=8 padding=12 border-radius=12 border-width=1 border-style="solid" border-color="linha":
+    column gap=8 padding=12 border-radius=16 background-color="folha":
       button press=abrir aria-expanded=aberto aria-label=a.pergunta appearance="none" display="flex" class=Tocavel flex-direction="row" align-items="center" gap=8 border-radius=8 width="100%":
         Icone(nome=(a.tipo == "like" ? "like" : "dislike"), cor=(a.tipo == "like" ? "destaque" : "texto"), tamanho=18, traco=1.8)
         column flex=1 min-width=0 align-items="flex-start":

@@ -28,7 +28,8 @@ members App
   state andamentoDesde = 0
 
   resource sugestoes = sugestoesDoInicio() with relogio.seed as shape LinhaDeHoje[]
-  // A question sent before the session opened waits here (the turn is already on screen).
+  // A question sent before the session opened, or without a network, waits here (the turn is already
+  // on screen).
   state naFila = false
   // Conversations left while answering: their answer is new until opened again.
   state novas: string[16] = []
@@ -47,7 +48,7 @@ members App
 
   task sondar when respondendo:
     every(350, sondarEventos)
-  task enviarFila when naFila && sessaoValida:
+  task enviarFila when naFila && sessaoValida && !semRede:
     after(1, enviarDaFila)
   task andar when faseDoAndamento != "" && faseDoAndamento != "escrevendo":
     every(33, andarAndamento)
@@ -61,9 +62,14 @@ members App
   // Enter sends: a line break typed at the end of the draft is the send key, not text.
   action editarRascunho(v: string):
     if enterEnvia(v, rascunho):
-      perguntarNovo(rascunho)
+      enviarDoInicio()
     else:
       rascunho = v
+  // Sent from the home's field: the chat's field keeps the focus (the keyboard stays where the person
+  // was typing; the route frame would take it and draw its focus ring around the whole conversation).
+  action enviarDoInicio:
+    perguntarNovo(rascunho)
+    focus("pergunta")
   action editarRascunhoDoChat(v: string):
     if enterEnvia(v, rascunhoDoChat):
       perguntarNoChat()
@@ -165,10 +171,11 @@ members App
       rascunhoDoChat = ""
       turnos = [Turno(ordem=0, pergunta=pergunta, resposta="", fontes=[], completo=false, erro="", nota="")]
       seguirTurno(0, false)
-      if sessaoValida:
+      if sessaoValida && !semRede:
         send inicio = iniciarTurno(token, pergunta, temporario, vazio, id, id, 0)
       else:
         naFila = true
+        etapa = semRede ? "Na fila: sai quando a rede voltar" : ""
       tocar("impact-light")
       nav = go(nav, path("chat", id))
 
@@ -176,6 +183,7 @@ members App
   action enviarDaFila:
     let vazio = turnos.filter(t => false).map(t => Par(pergunta=t.pergunta, resposta=t.resposta))
     naFila = false
+    etapa = ""
     match first(turnos.filter(t => t.ordem == 0)):
       case some(t):
         send inicio = iniciarTurno(token, t.pergunta, chatTemporario, vazio, conversaAtual, conversaAtual, 0)

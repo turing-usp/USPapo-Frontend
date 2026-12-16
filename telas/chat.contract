@@ -15,6 +15,8 @@ fn semEsquema(u: string) -> string = u.startsWith("https://") ? u.slice(8) : (u.
 fn semWww(u: string) -> string = u.startsWith("www.") ? u.slice(4) : u
 fn dominio(url: string) -> string = rotuloDaFonte(url).split("/").at(0) ?? ""
 fn fontesDe(t: Turno) -> string[] = t.fontes.slice(0, 20).filter(u => u.startsWith("http"))
+// The sources of the turn's widgets (its fences: the type and every field in the answer's text).
+fn fontesDosWidgets(t: Turno, quadros: QuadroDoWidget[]) -> string[] = quadros.slice(0, 64).filter(q => q.fonte != "" && q.estado == "pronto" && t.resposta.includes(`uspapo-${q.chave.split(" ").at(0) ?? ""}`) && q.chave.split(" ").slice(1, 30).filter(p => !t.resposta.includes(p)).length == 0).map(q => q.fonte)
 
 // What is copied or shared: the answer without its widget blocks.
 fn semWidgets(texto: string) -> string = `${texto.split("```uspapo-").slice(0, 1).join("")}${texto.split("```uspapo-").slice(1, 40).map(p => p.split("```").slice(1, 40).join("```")).join("")}`.trim()
@@ -52,6 +54,7 @@ component Chat:
     copiar: action(string)
     compartilhar: action(string)
     abrir: action(string)
+    perguntarDoWidget: action(string)
     fontes: action(number)
     novo: action
     gaveta: action
@@ -80,9 +83,9 @@ component Chat:
                   Andamento(d=d, estado=(fase == "assentar" || fase == "assento" ? (t.erro != "" ? "erro" : "parado") : "pensando"), texto=(t.erro != "" ? t.erro : (t.nota != "" ? t.nota : (etapa != "" ? etapa : "Pensando"))), tentar=tentar)
                 else:
                   if t.resposta != "":
-                    Rico(blocos=(blocos.at(i) ?? []), quadros=quadros, refazer=refazer, cursor=(t.ordem == ordemAtual && (respondendo || revelado < t.resposta.length)), escolher=escolher, ampliar=ampliar, atualizar=atualizar, abrir=abrir)
+                    Rico(blocos=(blocos.at(i) ?? []), quadros=quadros, refazer=refazer, cursor=(t.ordem == ordemAtual && (respondendo || revelado < t.resposta.length)), escolher=escolher, ampliar=ampliar, atualizar=atualizar, abrir=abrir, perguntar=perguntarDoWidget, copiar=copiar)
                   if t.completo && t.erro == "" && !(t.ordem == ordemAtual && revelado < t.resposta.length):
-                    Acoes(turno=t, nota=notaDe(notas, t.ordem), falhou=(avaliacaoFalha == t.ordem), temporario=temporario, animar=(t.ordem == ordemAtual), copiar=copiar, compartilhar=compartilhar, avaliar=avaliar, fontes=fontes(t.ordem))
+                    Acoes(turno=t, extras=fontesDosWidgets(t, quadros), nota=notaDe(notas, t.ordem), falhou=(avaliacaoFalha == t.ordem), temporario=temporario, animar=(t.ordem == ordemAtual), copiar=copiar, compartilhar=compartilhar, avaliar=avaliar, fontes=fontes(t.ordem))
                   if t.erro != "" && !respondendo:
                     Andamento(d=d, estado="erro", texto=t.erro, tentar=tentar)
                   if t.nota != "":
@@ -116,7 +119,8 @@ component BarraDaConversa:
             if aviso != "":
               PilulaDoAviso(texto=aviso, patrocinado=patrocinado, press=abrirAviso)
           BotaoDeIcone(icone="novo", rotulo="Novo chat", tamanho=22, lado=44, ativo=false, press=novo)
-      image (escuro ? "assets/brasa/nevoa-topo-escuro.png" : "assets/brasa/nevoa-topo-claro.png") alt="" width="100%" height=20 object-fit="fill" display="block"
+      // The field's mist upside down: the image the home already loaded, so it draws offline too.
+      image (escuro ? "assets/brasa/nevoa-escuro.png" : "assets/brasa/nevoa-claro.png") alt="" width="100%" height=20 object-fit="fill" display="block" rotate="180deg"
 
 // The question: a tonal bubble on the right.
 component Pergunta:
@@ -139,6 +143,7 @@ keyframes aparece
 component Acoes:
   props:
     turno: Turno
+    extras: string[]
     nota: string
     falhou: bool
     temporario: bool
@@ -157,23 +162,23 @@ component Acoes:
         if ehWeb():
           BotaoDeIcone(icone="compartilhar", rotulo="Compartilhar a resposta", tamanho=18, lado=40, ativo=false, press=compartilhar(semWidgets(turno.resposta)))
         column flex=1:
-        if fontesDe(turno).length > 0:
-          PilhaDeFontes(fontes=fontesDe(turno), press=fontes)
+        if fontesDe(turno).length + extras.length > 0:
+          PilhaDeFontes(rotulos=fontesDe(turno).map(u => dominio(u)).concat(extras), press=fontes)
       if falhou:
         Erro(mensagem="Não foi possível salvar a avaliação.", centro=false)
 
 // The sources, closed: up to three discs (each site's initial) and how many; the sheet lists them.
 component PilhaDeFontes:
   props:
-    fontes: string[]
+    rotulos: string[]
     press: action
   view:
-    button press=press aria-label=(fontes.length == 1 ? "1 fonte consultada" : `${fontes.length} fontes consultadas`) appearance="none" display="flex" class=TocavelTonal flex-direction="row" align-items="center" gap=8 height=36 padding-left=6 padding-right=12 border-radius=9999 box-sizing="border-box":
+    button press=press aria-label=(rotulos.length == 1 ? "1 fonte consultada" : `${rotulos.length} fontes consultadas`) appearance="none" display="flex" class=TocavelTonal flex-direction="row" align-items="center" gap=8 height=36 padding-left=6 padding-right=12 border-radius=9999 box-sizing="border-box":
       row:
-        for u, i in fontes.slice(0, 3) key=i:
+        for r, i in rotulos.slice(0, 3) key=i:
           column width=24 height=24 margin-left=(i == 0 ? 0 : -8) border-radius=9999 border-width=2 border-style="solid" border-color="peca" align-items="center" justify-content="center" background-color=(i % 2 == 0 ? "destaque" : "texto") box-sizing="border-box":
-            text dominio(u).slice(0, 1).toUpperCase() font-family="Changa" font-weight=500 font-size=11 line-height="14px" color="folha"
-      text `${fontes.length}` font-family="RobotoMono" font-size=13 line-height="18px" color="texto"
+            text r.slice(0, 1).toUpperCase() font-family="Changa" font-weight=500 font-size=11 line-height="14px" color="folha"
+      text `${rotulos.length}` font-family="RobotoMono" font-size=13 line-height="18px" color="texto"
 
 // A turn's progress line: the blades (turning, folding into the cursor, or settled) and the
 // backend's status, or an error with "Tentar de novo", or a note.

@@ -20,6 +20,8 @@ component Rico:
     escolher: action(string, string)
     ampliar: action(string)
     atualizar: action
+    perguntar: action(string)
+    copiar: action(string)
   view:
     column width="100%":
       for b, k in blocos key=b.id:
@@ -56,6 +58,6 @@ component Rico:
         elif b.tipo == "widget":
           for q in quadros.filter(x => x.chave == `${b.widget} ${b.campos}`).slice(0, 1) key=q.chave:
             column margin-bottom=14:
-              Widget(quadro=q, buscando=refazer.includes(q.chave), abrir=abrir, escolher=escolher, ampliar=ampliar, atualizar=atualizar)
+              Widget(quadro=q, buscando=refazer.includes(q.chave), abrir=abrir, escolher=escolher, ampliar=ampliar, atualizar=atualizar, perguntar=perguntar, copiar=copiar)
       if cursor && (blocos.length == 0 || ["codigo", "regua", "tabela", "widget"].includes(blocos.at(blocos.length - 1)?.tipo ?? "")):
         column width=3 height=20 border-radius=2 background-color="marca" margin-bottom=14 aria-hidden=true:

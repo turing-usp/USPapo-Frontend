@@ -1,8 +1,11 @@
 Exact Android host, what USPapo needs and the host lacks: a store for root `persist` state; the
 wall clock and the launch seed of `exactTime()`; rounded borders with per-side colors; system bar
-icons that contrast with the page under them; Back over a root screen with an open layer; no default focus highlight over the canvas; glyph
-sources that keep font-fallback runs (emoji) apart; and, in build.sh, the launcher icon, the version,
-one activity for links and release signing (EXACT_ANDROID_RES, _VERSION, _KEYSTORE...).
+icons that contrast with the page under them; Back over a root screen with an open layer; no
+default focus highlight over the canvas; glyph sources that keep font-fallback runs (emoji) apart;
+the system's dark scheme and "remove animations" in the viewport preferences; the network in
+`exactPage().onLine` (a default network with INTERNET), which the engine now also refreshes; and,
+in build.sh, the launcher icon, the version, one activity for links and release signing
+(EXACT_ANDROID_RES, _VERSION, _KEYSTORE...).
 Base: 1a938ab224b9c82ca812321c11fa2da48b9ca252
 
 diff --git a/Cargo.lock b/Cargo.lock
@@ -89,10 +92,20 @@ index 5ccc28e7..b3a3d483 100644
      y: Float,
      quietLo: Float,
 diff --git a/android/hybrid/app/src/main/java/exact/android/ExactActivity.kt b/android/hybrid/app/src/main/java/exact/android/ExactActivity.kt
-index 4f10c659..bf1c4aed 100644
+index 4f10c659..aa2e7ec7 100644
 --- a/android/hybrid/app/src/main/java/exact/android/ExactActivity.kt
 +++ b/android/hybrid/app/src/main/java/exact/android/ExactActivity.kt
-@@ -251,6 +251,17 @@ class ExactActivity : WakeActivity() {
+@@ -2,6 +2,9 @@ package exact.android
+ 
+ import android.content.Intent
+ import android.content.res.Configuration
++import android.net.ConnectivityManager
++import android.net.Network
++import android.net.NetworkCapabilities
+ import android.graphics.Color
+ import android.os.Build
+ import android.os.Bundle
+@@ -251,6 +254,17 @@ class ExactActivity : WakeActivity() {
          owner.post {
              if (owner.isClosed()) return@post
              Native.ensureLoaded()
@@ -110,7 +123,24 @@ index 4f10c659..bf1c4aed 100644
              val plan = assets.open("app.plan").use { it.readBytes() }
              val exlsManifest = try { exlsFuture.get() } catch (_: Throwable) { null }
              if (owner.isClosed()) return@post
-@@ -927,7 +938,7 @@ class ExactActivity : WakeActivity() {
+@@ -298,6 +312,8 @@ class ExactActivity : WakeActivity() {
+                 }
+                 sessionHandle = h
+                 drainOwner()
++                watchNetwork()
++                syncReducedMotion()
+             }
+             preloadCache.finishLaunch()
+         }
+@@ -717,6 +733,7 @@ class ExactActivity : WakeActivity() {
+         }
+         if (::videoHost.isInitialized) videoHost.onResume()
+         if (EXACT_LOCAL_CALLS) localCalls?.resumeCalls()
++        syncReducedMotion()
+         if (EXACT_NATIVE_VIEWS_ENABLED) nativeViewHost?.onResumeNativeViewHost()
+         worldHost.onResume()
+         deadlineWake.onResume()
+@@ -927,7 +944,7 @@ class ExactActivity : WakeActivity() {
          if (::dialogHost.isInitialized) {
              dialogHost.onThemeChanged(nextDark)
          }
@@ -119,10 +149,48 @@ index 4f10c659..bf1c4aed 100644
          paddedWindow?.let(::padSafeArea)
          owner.execute {
              val h = sessionHandle
-@@ -939,6 +950,24 @@ class ExactActivity : WakeActivity() {
+@@ -939,6 +956,62 @@ class ExactActivity : WakeActivity() {
          }
      }
  
++    private var networkCallback: ConnectivityManager.NetworkCallback? = null
++
++    // exactViewport().prefersReducedMotion: the system's "remove animations" (animator duration
++    // scale 0), read at launch and on every resume, since it changes in another app.
++    private fun syncReducedMotion() {
++        val reduced = android.provider.Settings.Global.getFloat(
++            contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
++        ) == 0f
++        owner.execute {
++            val h = sessionHandle
++            if (h != 0L && Native.setReducedMotion(h, reduced)) drainOwner()
++        }
++    }
++
++    // exactPage().onLine: whether the default network reaches the internet, as the web's
++    // navigator.onLine. Android may hand the app a placeholder default network with no INTERNET
++    // capability when every real one is gone, so presence alone is not enough.
++    private fun watchNetwork() {
++        val cm = getSystemService(ConnectivityManager::class.java) ?: return
++        fun send(online: Boolean) = owner.execute {
++            val h = sessionHandle
++            if (h != 0L && Native.setOnline(h, online)) drainOwner()
++        }
++        fun reaches(caps: NetworkCapabilities?) =
++            caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
++        send(reaches(cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }))
++        val callback = object : ConnectivityManager.NetworkCallback() {
++            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
++                send(reaches(caps))
++            override fun onLost(network: Network) = send(false)
++        }
++        try {
++            cm.registerDefaultNetworkCallback(callback)
++            networkCallback = callback
++        } catch (_: RuntimeException) {
++        }
++    }
++
 +    private var barsOverDark: Boolean? = null
 +
 +    // Edge to edge, the bars' icons sit on the page the app paints, whose theme may not be the
@@ -144,7 +212,7 @@ index 4f10c659..bf1c4aed 100644
      @Suppress("DEPRECATION")
      private fun applySystemBarAppearance(dark: Boolean) {
          if (Build.VERSION.SDK_INT >= 30) {
-@@ -1252,6 +1281,7 @@ class ExactActivity : WakeActivity() {
+@@ -1252,6 +1325,7 @@ class ExactActivity : WakeActivity() {
                          window.setBackgroundDrawable(null)
                      }
                      canvasView.onSceneUpdated()
@@ -152,6 +220,20 @@ index 4f10c659..bf1c4aed 100644
                      if (ExactPredictiveBack.ENABLED) {
                          canvasView.onPredictiveBackSceneUpdated(
                              ::dialogHost.isInitialized && dialogHost.hasOpenDialog(),
+@@ -1393,6 +1467,13 @@ class ExactActivity : WakeActivity() {
+     private fun nowMs(): Long = (SystemClock.uptimeMillis() - bootStartMs).coerceAtLeast(0L)
+ 
+     override fun onDestroy() {
++        networkCallback?.let { cb ->
++            try {
++                getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb)
++            } catch (_: RuntimeException) {
++            }
++        }
++        networkCallback = null
+         scene.layoutMotion.clear()
+         deadlineWake.onDestroy()
+         if (::dialogHost.isInitialized) dialogHost.onDestroy()
 diff --git a/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt b/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt
 index 105091dc..8166dd9c 100644
 --- a/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt
@@ -167,7 +249,7 @@ index 105091dc..8166dd9c 100644
  
      internal fun exposedAccessibilityIds(): Set<Int> = ax.exposedVirtualIds()
 diff --git a/android/hybrid/app/src/main/java/exact/android/Native.kt b/android/hybrid/app/src/main/java/exact/android/Native.kt
-index 5edaafb6..e7231cb8 100644
+index 5edaafb6..9e8c3818 100644
 --- a/android/hybrid/app/src/main/java/exact/android/Native.kt
 +++ b/android/hybrid/app/src/main/java/exact/android/Native.kt
 @@ -21,6 +21,8 @@ object Native {
@@ -179,6 +261,15 @@ index 5edaafb6..e7231cb8 100644
      @JvmStatic external fun launchUrls(planBytes: ByteArray, url: String): Array<String>
      @JvmStatic external fun launchRequests(planBytes: ByteArray, url: String): ByteArray?
  
+@@ -93,6 +95,8 @@ object Native {
+         nowMs: Long,
+     ): Float
+     @JvmStatic external fun setDark(handle: Long, dark: Boolean): Boolean
++    @JvmStatic external fun setReducedMotion(handle: Long, reduced: Boolean): Boolean
++    @JvmStatic external fun setOnline(handle: Long, online: Boolean): Boolean
+     @JvmStatic external fun invalidateTier2Env(handle: Long): Long
+     @JvmStatic external fun setSurfaceRecord(handle: Long, name: String, json: String): Boolean
+     @JvmStatic external fun takeSurfaceMessage(handle: Long): Array<String>?
 diff --git a/android/hybrid/app/src/main/java/exact/android/Tier2Shaper.kt b/android/hybrid/app/src/main/java/exact/android/Tier2Shaper.kt
 index c87f3afa..e660b5ab 100644
 --- a/android/hybrid/app/src/main/java/exact/android/Tier2Shaper.kt
@@ -355,7 +446,7 @@ index 59a38bbc..84020b02 100644
      engine.set_portable_symbols(true);
      engine.set_back_to_first_tab(cfg!(feature = "back-to-first-tab"));
 diff --git a/android/hybrid/src/jni.rs b/android/hybrid/src/jni.rs
-index 8df6029a..a676a0bb 100644
+index 8df6029a..11a2d3ad 100644
 --- a/android/hybrid/src/jni.rs
 +++ b/android/hybrid/src/jni.rs
 @@ -579,6 +579,31 @@ pub unsafe extern "C" fn Java_exact_android_Native_create(
@@ -390,8 +481,45 @@ index 8df6029a..a676a0bb 100644
  #[no_mangle]
  pub unsafe extern "C" fn Java_exact_android_Native_takeKept(
      env: JNIEnv,
+@@ -1219,6 +1244,36 @@ pub unsafe extern "C" fn Java_exact_android_Native_setDark(
+     u8::from(session.set_dark(dark != 0))
+ }
+ 
++/// The system's "remove animations" changed (`exactViewport().prefersReducedMotion`).
++#[no_mangle]
++pub unsafe extern "C" fn Java_exact_android_Native_setReducedMotion(
++    _env: JNIEnv,
++    _class: JClass,
++    handle: JLong,
++    reduced: JBoolean,
++) -> JBoolean {
++    if handle == 0 {
++        return 0;
++    }
++    let session = &mut *(handle as *mut Session);
++    u8::from(session.set_reduced_motion(reduced != 0))
++}
++
++/// The device's network changed (`exactPage().onLine`).
++#[no_mangle]
++pub unsafe extern "C" fn Java_exact_android_Native_setOnline(
++    _env: JNIEnv,
++    _class: JClass,
++    handle: JLong,
++    online: JBoolean,
++) -> JBoolean {
++    if handle == 0 {
++        return 0;
++    }
++    let session = &mut *(handle as *mut Session);
++    u8::from(session.set_online(online != 0))
++}
++
+ #[no_mangle]
+ pub unsafe extern "C" fn Java_exact_android_Native_lastError(
+     env: JNIEnv,
 diff --git a/android/hybrid/src/lib.rs b/android/hybrid/src/lib.rs
-index 99e2fbb6..a6ebfbde 100644
+index 99e2fbb6..97d46007 100644
 --- a/android/hybrid/src/lib.rs
 +++ b/android/hybrid/src/lib.rs
 @@ -40,6 +40,7 @@ mod local_calls;
@@ -402,43 +530,75 @@ index 99e2fbb6..a6ebfbde 100644
  #[cfg(all(exact_native, exact_native_views))]
  pub mod native_views;
  #[cfg(exact_canvas_images)]
-diff --git a/android/tool/src/native_views/resources.rs b/android/tool/src/native_views/resources.rs
-index e328b44f..2659afbe 100644
---- a/android/tool/src/native_views/resources.rs
-+++ b/android/tool/src/native_views/resources.rs
-@@ -243,7 +243,12 @@ impl Receipt {
- 
-     pub(crate) fn verify(mut self, manifest: Option<&[u8]>, modules: Option<&[u8]>) -> Result<()> {
-         let Some(bytes) = manifest else {
--            if self.files.len() > 1 {
-+            // The app's own launcher icon (build.sh, EXACT_ANDROID_RES) needs no provider.
-+            let of_a_library = |name: &&String| {
-+                name.as_str() != "resources.arsc"
-+                    && !(name.starts_with("res/mipmap") && name.contains("/ic_launcher"))
-+            };
-+            if self.files.keys().any(|name| of_a_library(&name)) {
-                 return Err("Android library resources require ExactResources.json".into());
-             }
-             return Ok(());
-diff --git a/engine/core-engine/src/routing.rs b/engine/core-engine/src/routing.rs
-index 3b5bfdbc..c7d32848 100644
---- a/engine/core-engine/src/routing.rs
-+++ b/engine/core-engine/src/routing.rs
-@@ -772,6 +772,12 @@ where
-         let (r, v) = ROUTES.then(|| self.session.as_ref()?.route())??;
-         r.back_top_visit(v)
-             .or_else(|| self.tab_return().map(|(visit, _)| visit))
-+            // A root with nothing to pop still takes Back while the control its `navigationBack`
-+            // names is mounted (a drawer or a pop-up over the first screen).
-+            .or_else(|| {
-+                let top = exact_route::top(&r.router(v)?)?.id;
-+                self.back_top_is_guarded().then_some(top)
-+            })
+@@ -161,6 +162,8 @@ pub struct Session {
+     scrollables: BTreeSet<u32>,
+     pub(crate) delta_buf: Vec<u8>,
+     dark: bool,
++    /// The system asks for no animations (`exactViewport().prefersReducedMotion`).
++    reduced_motion: bool,
+     pub(crate) pending_theme_refresh: bool,
+     pub(crate) flight: FlightState,
+     pub(crate) next_flight_seq: u64,
+@@ -362,6 +365,7 @@ impl Session {
+             scrollables: BTreeSet::new(),
+             delta_buf: Vec::with_capacity(16 * 1024),
+             dark: false,
++            reduced_motion: false,
+             pending_theme_refresh: false,
+             flight: FlightState::Idle,
+             next_flight_seq: 0,
+@@ -441,9 +445,41 @@ impl Session {
+         if !self.roots.is_empty() {
+             self.pending_theme_refresh = true;
+         }
++        self.sync_scheme();
+         true
      }
  
-     /// Visit ids removed if `Event::Back` fires right now, including live inspector
++    /// The device's network (`exactPage().onLine`); `false` when the engine refused it.
++    pub fn set_online(&mut self, online: bool) -> bool {
++        self.engine.set_window_online(online) == Verdict::Accepted
++    }
++
++    /// The system's "remove animations" (`exactViewport().prefersReducedMotion`).
++    /// Returns `true` when it changed.
++    pub fn set_reduced_motion(&mut self, reduced: bool) -> bool {
++        if self.reduced_motion == reduced {
++            return false;
++        }
++        self.reduced_motion = reduced;
++        self.sync_scheme();
++        true
++    }
++
++    /// Keep the viewport preferences on the system's: `prefersColorScheme` (bit 16) and
++    /// `prefersReducedMotion` (bit 1). Nothing until the first viewport; resizes keep the bits.
++    pub(crate) fn sync_scheme(&mut self) {
++        let mut sample = self.engine.viewport_sample();
++        if sample.width <= 0. || sample.height <= 0. {
++            return;
++        }
++        let set = u32::from(self.dark) * 16 | u32::from(self.reduced_motion);
++        let bits = (sample.preferences & !(16 | 1)) | set;
++        if bits != sample.preferences {
++            sample.preferences = bits;
++            let _ = self.engine.resize_with_sample(sample);
++        }
++    }
++
+     pub(crate) fn pump_loader(&mut self, now_ms: u64) {
+         #[cfg(all(exact_native, exact_dialogs))]
+         {
+@@ -809,6 +845,7 @@ impl Session {
+             let _ = insets;
+             self.engine_mut().resize(viewport)
+         };
++        self.sync_scheme();
+         self.pump_loader(now_ms);
+         v == Verdict::Accepted
+     }
 diff --git a/android/hybrid/src/settings.rs b/android/hybrid/src/settings.rs
-new file mode 100755
+new file mode 100644
 index 00000000..6e92fc4e
 --- /dev/null
 +++ b/android/hybrid/src/settings.rs
@@ -540,3 +700,103 @@ index 00000000..6e92fc4e
 +        }
 +    }
 +}
+diff --git a/android/hybrid/src/window.rs b/android/hybrid/src/window.rs
+index 3a2869ca..3cc4a2b6 100644
+--- a/android/hybrid/src/window.rs
++++ b/android/hybrid/src/window.rs
+@@ -102,6 +102,7 @@ impl Session {
+                 window.height - viewport.height
+             };
+             let verdict = self.engine_mut().resize_placed(sample, gap);
++            self.sync_scheme();
+             self.pump_loader(now_ms);
+             if !matches!(verdict, Verdict::Accepted | Verdict::Idle) {
+                 return None;
+diff --git a/android/tool/src/native_views/resources.rs b/android/tool/src/native_views/resources.rs
+index e328b44f..2659afbe 100644
+--- a/android/tool/src/native_views/resources.rs
++++ b/android/tool/src/native_views/resources.rs
+@@ -243,7 +243,12 @@ impl Receipt {
+ 
+     pub(crate) fn verify(mut self, manifest: Option<&[u8]>, modules: Option<&[u8]>) -> Result<()> {
+         let Some(bytes) = manifest else {
+-            if self.files.len() > 1 {
++            // The app's own launcher icon (build.sh, EXACT_ANDROID_RES) needs no provider.
++            let of_a_library = |name: &&String| {
++                name.as_str() != "resources.arsc"
++                    && !(name.starts_with("res/mipmap") && name.contains("/ic_launcher"))
++            };
++            if self.files.keys().any(|name| of_a_library(&name)) {
+                 return Err("Android library resources require ExactResources.json".into());
+             }
+             return Ok(());
+diff --git a/engine/core-data/src/host_facts.rs b/engine/core-data/src/host_facts.rs
+index 08020e3a..e03b87ad 100644
+--- a/engine/core-data/src/host_facts.rs
++++ b/engine/core-data/src/host_facts.rs
+@@ -223,6 +223,7 @@ pub fn reads_window(plan: &Plan, row: &ResourcesRow, change: Option<(Page, Page)
+                 "visibilityState" => change.is_none_or(|(a, b)| a.hidden != b.hidden),
+                 "persisted" => change.is_none_or(|(a, b)| a.persisted != b.persisted),
+                 "restores" => change.is_none_or(|(a, b)| a.restores != b.restores),
++                "onLine" => change.is_none_or(|(a, b)| a.on_line != b.on_line),
+                 _ => false,
+             })
+ }
+diff --git a/engine/core-engine/src/data.rs b/engine/core-engine/src/data.rs
+index a0f01b48..171aa580 100644
+--- a/engine/core-engine/src/data.rs
++++ b/engine/core-engine/src/data.rs
+@@ -201,6 +201,10 @@ impl<const EDITS: bool, const ROUTES: bool, const SELECT: u32>
+         Verdict::Accepted
+     }
+ 
++    pub fn set_window_online(&mut self, _on_line: bool) -> Verdict {
++        Verdict::Accepted
++    }
++
+     pub fn set_window_focus(&mut self, _focused: bool) -> Verdict {
+         Verdict::Accepted
+     }
+@@ -1357,6 +1361,25 @@ impl<const EDITS: bool, const ROUTES: bool, const SELECT: u32>
+             restores,
+             ..current
+         };
++        self.commit_window_page(current, page)
++    }
++
++    /// The host's network (`exactPage().onLine`), apart from the rest of the page sample.
++    pub fn set_window_online(&mut self, on_line: bool) -> Verdict {
++        let current = self
++            .host
++            .facts
++            .as_ref()
++            .and_then(|f| f.window_page)
++            .unwrap_or_default();
++        self.commit_window_page(current, exact_plan::page::Page { on_line, ..current })
++    }
++
++    fn commit_window_page(
++        &mut self,
++        current: exact_plan::page::Page,
++        page: exact_plan::page::Page,
++    ) -> Verdict {
+         if current == page {
+             return Verdict::Accepted;
+         }
+diff --git a/engine/core-engine/src/routing.rs b/engine/core-engine/src/routing.rs
+index 3b5bfdbc..c7d32848 100644
+--- a/engine/core-engine/src/routing.rs
++++ b/engine/core-engine/src/routing.rs
+@@ -772,6 +772,12 @@ where
+         let (r, v) = ROUTES.then(|| self.session.as_ref()?.route())??;
+         r.back_top_visit(v)
+             .or_else(|| self.tab_return().map(|(visit, _)| visit))
++            // A root with nothing to pop still takes Back while the control its `navigationBack`
++            // names is mounted (a drawer or a pop-up over the first screen).
++            .or_else(|| {
++                let top = exact_route::top(&r.router(v)?)?.id;
++                self.back_top_is_guarded().then_some(top)
++            })
+     }
+ 
+     /// Visit ids removed if `Event::Back` fires right now, including live inspector
