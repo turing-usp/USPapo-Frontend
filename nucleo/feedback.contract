@@ -1,0 +1,71 @@
+// The answers' ratings (Supabase, `mensagem_feedbacks`: one per person and turn). A press saves at
+// once; "Resposta ruim" also opens a form for the reason. What was pressed here shows over what was
+// read when the conversation opened, and comes back if it cannot be saved.
+use Avaliacao, NotaDaqui from "./tipos.contract"
+
+members App
+  resource avaliacoesLidas = lerAvaliacoes(token, uid, conversaAtual) when token != "" && sessaoValida && conversaAtual != "" && !chatTemporario as shape Avaliacao[]
+  // Presses of this launch; `nota` is "" once removed.
+  state avaliacoesDaqui: NotaDaqui[100] = []
+  mutation avaliacaoSalva as shape Avaliacao[] then salvouAvaliacao
+  mutation avaliacaoRemovida as shape Avaliacao[]
+  // The open form's turn (-1: none), what it holds, and how its sending went.
+  state formDeFeedback = -1
+  state motivo = ""
+  state comentario = ""
+  state enviandoForm = false
+  state feedbackEnviado = false
+  // The turn whose rating could not be saved (-1: none).
+  state avaliacaoFalha = -1
+  state avaliando = -1
+
+  derive notas = turnos.slice(0, 200).map(t => NotaDaqui(chave=conversaAtual, ordem=t.ordem, nota=notaDoTurno(avaliacoesDaqui, avaliacoesLidas, conversaAtual, t.ordem)))
+  derive avaliacaoRecusada = failed(avaliacaoSalva) || failed(avaliacaoRemovida)
+  task avaliacaoFalhou when avaliacaoRecusada && avaliando >= 0:
+    after(1, desfazerAvaliacao)
+
+  action avaliar(ordem: number, nota: string):
+    let nova = notaDoTurno(avaliacoesDaqui, avaliacoesLidas, conversaAtual, ordem) == nota ? "" : nota
+    if !pending(avaliacaoSalva) && !pending(avaliacaoRemovida):
+      avaliacoesDaqui = comNota(avaliacoesDaqui, conversaAtual, ordem, nova)
+      avaliando = ordem
+      avaliacaoFalha = -1
+      formDeFeedback = nova == "dislike" ? ordem : -1
+      motivo = ""
+      comentario = ""
+      feedbackEnviado = false
+      enviandoForm = false
+      if nova == "":
+        send avaliacaoRemovida = apagarAvaliacao(token, uid, conversaAtual, ordem)
+      else:
+        send avaliacaoSalva = salvarAvaliacao(token, conversaAtual, ordem, uid, nova, opcional(""), opcional(""))
+      tocar("selection")
+  action salvouAvaliacao:
+    if enviandoForm:
+      feedbackEnviado = true
+      enviandoForm = false
+      tocar("success")
+  action desfazerAvaliacao:
+    avaliacaoFalha = avaliando
+    if !enviandoForm:
+      avaliacoesDaqui = avaliacoesDaqui.slice(0, 100).filter(a => !(a.chave == conversaAtual && a.ordem == avaliando))
+      formDeFeedback = -1
+    enviandoForm = false
+    avaliando = -1
+    tocar("error")
+  action escolherMotivo(m: string):
+    motivo = motivo == m ? "" : m
+  action editarComentario(v: string):
+    comentario = v
+  action fecharFeedback:
+    formDeFeedback = -1
+  action enviarFeedback:
+    if formDeFeedback >= 0 && !pending(avaliacaoSalva):
+      enviandoForm = true
+      avaliando = formDeFeedback
+      avaliacaoFalha = -1
+      send avaliacaoSalva = salvarAvaliacao(token, conversaAtual, formDeFeedback, uid, "dislike", opcional(motivo), opcional(comentario.trim().slice(0, 2000)))
+
+fn comNota(notas: NotaDaqui[], chave: string, ordem: number, nota: string) -> NotaDaqui[100] = notas.slice(0, 100).filter(a => !(a.chave == chave && a.ordem == ordem)).slice(-99).concat([NotaDaqui(chave=chave, ordem=ordem, nota=nota)]).slice(0, 100)
+fn notaDoTurno(daqui: NotaDaqui[], lidas: Avaliacao[], chave: string, ordem: number) -> string = match first(daqui.slice(0, 100).filter(a => a.chave == chave && a.ordem == ordem)) { case some(a) => a.nota, case none => (match first(lidas.slice(0, 200).filter(a => a.mensagem_ordem == ordem)) { case some(a) => a.tipo, case none => "" }) }
+fn opcional(s: string) -> option<string> = s != "" ? some(s) : none

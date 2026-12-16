@@ -1,0 +1,113 @@
+use Trecho, RiscoDoWidget from "../nucleo/tipos.contract"
+// What differs by host, Android variant (see ui/plataforma.contract). Android has no pointer or
+// press states in Contract and no blur (see Desfoque).
+
+style Tocavel:
+  background-color="transparent" border-width=0 padding=0
+
+style PilulaDeVidro:
+  background-color="vidro.superficie" border-width=1 border-style="solid" border-color="filete.lados" border-top-color="filete.topo" box-shadow="0px 6px 10px sombra"
+
+// Android does not blur in Contract (the material is ignored), so translucent glass over moving
+// content would show it through, legible and noisy: fundoDoDesfoque backs the glass with the
+// screen's color instead, the look of a strong blur.
+style Desfoque:
+  backgroundMaterial="thin"
+
+fn fundoDoDesfoque(oled: bool) -> string = oled ? "oled.fundo" : "fundo"
+
+// A glass field.
+style CampoDeVidro:
+  border-width=1 border-style="solid" border-color="filete.lados" box-shadow="0px 6px 10px sombra"
+
+// The Google button: a glass pill.
+style PilulaDoGoogle:
+  background-color="vidro.superficie" border-width=1 border-style="solid" border-color="filete.lados" border-top-color="filete.topo" box-shadow="0px 6px 10px sombra"
+
+// Where Google sends the person back after Supabase's sign-in (in Supabase's redirect allowlist).
+fn retornoDoGoogle() -> string = "uspapofe://auth/callback"
+
+// An answer's inline runs. Android's text has no styled runs and its Markdown markup reads only
+// static text, so each run's words wrap in a row, styled by their run. A word keeps its trailing
+// space only when the run goes on, so punctuation after a bold run stays attached; an empty word
+// before the run's end is a space of its own (a run that opens with one, or a double space).
+component Linha:
+  props:
+    trechos: Trecho[]
+    md: string
+    tamanho: number
+    linha: string
+    familia: string
+    peso: number
+    cor: string
+    abrir: action(string)
+  view:
+    row flex-wrap="wrap" align-items="flex-end" min-width=0:
+      for r, i in trechos key=i:
+        for w, j in r.texto.slice(0, 4000).split(" ") key=j:
+          if w != "" || j < r.texto.slice(0, 4000).split(" ").length - 1:
+            if r.link != "":
+              link href=r.link text-decoration="none":
+                text (j < r.texto.slice(0, 4000).split(" ").length - 1 ? `${w} ` : w) font-family=familia font-weight=peso font-size=tamanho line-height=linha color="destaque" text-decoration-line="underline" white-space="pre"
+            elif r.codigo:
+              text (j < r.texto.slice(0, 4000).split(" ").length - 1 ? `${w} ` : w) font-family="RobotoMono" font-weight=400 font-size=(tamanho - 3) line-height=linha color=cor background-color="toque.forte" white-space="pre"
+            elif r.negrito:
+              text (j < r.texto.slice(0, 4000).split(" ").length - 1 ? `${w} ` : w) font-family="MPLUS1p" font-weight=700 font-size=tamanho line-height=linha color=(r.italico ? "apagado" : cor) text-decoration-line=(r.riscado ? "line-through" : "none") white-space="pre"
+            else:
+              text (j < r.texto.slice(0, 4000).split(" ").length - 1 ? `${w} ` : w) font-family=familia font-weight=peso font-size=tamanho line-height=linha color=(r.italico ? "apagado" : cor) text-decoration-line=(r.riscado ? "line-through" : "none") white-space="pre"
+
+// Where a history row's action menu sits. Android paints and hits a box only inside its parent's
+// box (native-view builds aside), so a menu floating under its row would be invisible and dead:
+// here it opens in the flow, under the row, and pushes the rows below it down.
+style MenuDaLinha:
+  align-self="flex-end" margin-top=4 margin-bottom=4
+
+// The drawer's search field.
+style CampoDeBusca:
+  border-width=2 border-style="solid" border-color="transparent"
+
+// Whether this is the website (its settings have no haptics).
+fn ehWeb() -> bool = false
+// The `plataformas` value an announcement names for this host.
+fn plataforma() -> string = "android"
+
+// The status bar's icons, light over a dark surface: a node over the bar, painted last.
+component BarraDeStatus:
+  props:
+    escuro: bool
+  view:
+    column position="absolute" top=0 left=0 right=0 height="env(safe-area-inset-top)" pointer-events="none" status-bar-style=(escuro ? "light-content" : "dark-content")
+
+// The conversation's scroller (scrollIntoView targets id "conversa"); a drag pulls the keyboard
+// down.
+component RolagemDaConversa:
+  slot
+  view:
+    scroll id="conversa" width="100%" height="100%" keyboardDismissMode="interactive":
+      children
+
+// Pressable without chrome. Android has no hit slop; its targets already meet 44 dp.
+style TocavelAmplo:
+  background-color="transparent" border-width=0 padding=0
+style TocavelProximo:
+  background-color="transparent" border-width=0 padding=0
+
+// A bare text field: Android draws no focus ring and its own caret. Its native field takes a fully
+// transparent background as unset and paints a gray: hence the near-transparent white (app.forma).
+style CampoNu:
+  background-color="quase-transparente"
+
+// Selection is the platform's own on Android.
+style Selecionavel:
+  min-width=0
+
+// A widget's strokes (a ride, a requirement's arrow) over its drawing: none here, as Android bakes its
+// vectors at build time; nucleo/widgets.ts sends the strokes as dots among the pieces.
+component Riscos:
+  props:
+    riscos: RiscoDoWidget[]
+    largura: number
+    altura: number
+    z: number
+  view:
+    column display="none"

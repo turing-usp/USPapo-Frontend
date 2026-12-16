@@ -1,0 +1,131 @@
+use Trecho, RiscoDoWidget from "../nucleo/tipos.contract"
+// What differs by host, web variant. scripts/construir.sh swaps in plataformas/<host>/ for other
+// hosts; keep every host's file declaring the same names.
+
+// A row or icon button that tints under the pointer and the finger.
+style Tocavel:
+  background-color="transparent" border-width=0 padding=0 cursor="pointer"
+  :hover:
+    background-color="toque.leve"
+  :active:
+    background-color="toque.forte"
+
+// A glass pill (the secondary button, a suggestion): it tints under the pointer.
+style PilulaDeVidro:
+  background-color="vidro.superficie" border-width=1 border-style="solid" border-color="filete.lados" border-top-color="filete.topo" box-shadow="0px 6px 10px sombra" cursor="pointer"
+  :hover:
+    background-color="vidro.denso"
+  :active:
+    background-color="vidro.denso"
+
+// Glass over moving content: the browser blurs what is behind it. A Desfoque box carries no
+// fill of its own; its glass child tints over the blur, and fundoDoDesfoque backs it.
+style Desfoque:
+  backdrop-filter="blur(18px)"
+
+// What a Desfoque box is backed with: nothing here, where the browser blurs.
+fn fundoDoDesfoque(oled: bool) -> string = "transparent"
+
+// A glass field: the brand ring while it has the focus.
+style CampoDeVidro:
+  border-width=1 border-style="solid" border-color="filete.lados" box-shadow="0px 6px 10px sombra"
+
+// The Google button: a glass pill (its own, as the G keeps its colors).
+style PilulaDoGoogle:
+  background-color="vidro.superficie" border-width=1 border-style="solid" border-color="filete.lados" border-top-color="filete.topo" box-shadow="0px 6px 10px sombra"
+  :hover:
+    background-color="vidro.denso"
+
+// Where Google sends the person back after Supabase's sign-in (in Supabase's redirect allowlist).
+fn retornoDoGoogle() -> string = "https://uspapo.turingusp.com/"
+
+// An answer's inline runs (bold, italic, code, strike, links) as one wrapped text.
+component Linha:
+  props:
+    trechos: Trecho[]
+    md: string
+    tamanho: number
+    linha: string
+    familia: string
+    peso: number
+    cor: string
+    abrir: action(string)
+  view:
+    text font-family=familia font-weight=peso font-size=tamanho line-height=linha color=cor white-space="pre-wrap" overflow-wrap="break-word":
+      for r, i in trechos key=i:
+        if r.link != "":
+          text r.texto href=r.link target="_blank" color="destaque" text-decoration-line="underline"
+        elif r.codigo:
+          text r.texto font-family="RobotoMono" font-weight=400 font-size=(tamanho - 3) background-color="toque.forte" border-radius=4
+        elif r.negrito:
+          text r.texto font-family="MPLUS1p" font-weight=700 color=(r.italico ? "apagado" : cor) text-decoration-line=(r.riscado ? "line-through" : "none")
+        else:
+          text r.texto color=(r.italico ? "apagado" : cor) text-decoration-line=(r.riscado ? "line-through" : "none")
+
+// Where a history row's action menu sits: floating under the row's kebab.
+style MenuDaLinha:
+  position="absolute" right=0 top=40 z-index=5
+
+// The drawer's search field: the brand ring while it has the focus.
+style CampoDeBusca:
+  border-width=2 border-style="solid" border-color="transparent"
+
+// Whether this is the website (its settings have no haptics).
+fn ehWeb() -> bool = true
+// The `plataformas` value an announcement names for this host.
+fn plataforma() -> string = "web"
+
+// The status bar's icons: the browser has none to set.
+component BarraDeStatus:
+  props:
+    escuro: bool
+  view:
+    column display="none"
+
+// The conversation's scroller (scrollIntoView targets id "conversa"); the browser's keyboard has
+// no drag-to-dismiss.
+component RolagemDaConversa:
+  slot
+  view:
+    scroll id="conversa" width="100%" height="100%":
+      children
+
+// Pressable without chrome, with a reach past its box (small targets).
+style TocavelAmplo:
+  background-color="transparent" border-width=0 padding=0 -exact-hit-slop=8
+style TocavelProximo:
+  background-color="transparent" border-width=0 padding=0 -exact-hit-slop=4
+
+// A bare text field: no focus ring (its container shows focus), the brand caret.
+style CampoNu:
+  outline="none" caret-color="marca" resize="none" background-color="transparent"
+
+// Text the person can select and copy.
+style Selecionavel:
+  user-select="text"
+
+// A widget's strokes (a ride, a requirement's arrow) over its drawing.
+component Riscos:
+  props:
+    riscos: RiscoDoWidget[]
+    largura: number
+    altura: number
+    z: number
+  view:
+    if riscos.length > 0:
+      svg position="absolute" left=0 top=0 width=largura height=altura viewBox=`0 0 ${largura / z} ${altura / z}` aria-hidden=true pointer-events="none":
+        for r in riscos key=r.id:
+          if r.tipo == "halo":
+            path d=r.d fill="none" stroke="fundo" stroke-width=7 stroke-linecap="round" stroke-linejoin="round"
+          elif r.tipo == "rota":
+            path d=r.d fill="none" stroke="destaque" stroke-width=4 stroke-linecap="round" stroke-linejoin="round"
+          elif r.tipo == "pe":
+            path d=r.d fill="none" stroke="apagado" stroke-width=2 stroke-dasharray="0.1 5" stroke-linecap="round"
+          elif r.tipo == "haloDaSeta":
+            path d=r.d fill="none" stroke="fundo" stroke-width=4 stroke-linecap="round"
+          elif r.tipo == "setaFraca":
+            path d=r.d fill="none" stroke="destaque" stroke-width=1.6 stroke-dasharray="5 4" stroke-linecap="round"
+          elif r.tipo == "setaConjunto":
+            path d=r.d fill="none" stroke="destaque" stroke-width=1.6 stroke-dasharray="1.5 3.5" stroke-linecap="round"
+          else:
+            path d=r.d fill="none" stroke="destaque" stroke-width=1.6 stroke-linecap="round" stroke-linejoin="round"

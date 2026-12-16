@@ -1,0 +1,125 @@
+// The conversation's widgets: each fence's reference is read once (GET /api/widget/{tipo}), one at
+// a time, and kept while the app is open; nucleo/widgets.ts lays the answers out. The next buses
+// are read again every 30 s for 15 minutes, then wait for "Atualizar".
+use DadosDoWidget, PedidoDeWidget, WidgetLido, EscolhaDoWidget, QuadroDoWidget, Requisito from "./tipos.contract"
+use ehWeb from "../ui/plataforma.contract"
+
+members App
+  state lidos: WidgetLido[64] = []
+  // What is being read, and the read references to read again (the buses).
+  state lendo = ""
+  state refazer: string[16] = []
+  state escolhas: EscolhaDoWidget[64] = []
+  // The open viewer's widget and its zoom.
+  state ampliado = ""
+  state zoom = 1
+  // The clock of the buses, and until when they are read by themselves.
+  state agoraDosOnibus = 0
+  state onibusAte = 0
+
+  mutation leituraDoWidget as shape DadosDoWidget then leuWidget
+  mutation leituraDosRequisitos as shape Requisito[] then leuRequisitos
+
+  derive referencias = blocos.slice(-60).map(bs => bs.slice(0, 200).filter(b => b.tipo == "widget" && b.nivel == 1).map(b => `${b.widget} ${b.campos}`)).flat().slice(0, 64)
+  resource pedidosDaTela = pedidosDeWidgets(referencias) as shape PedidoDeWidget[]
+  derive chavesLidas = lidos.slice(0, 64).map(l => l.chave)
+  // No more than `lidos` keeps, or the oldest would be evicted and read again for ever.
+  derive proximoPedido = pedidosDaTela.slice(0, 64).filter(p => !chavesLidas.includes(p.chave) || refazer.slice(0, 16).includes(p.chave)).slice(0, 1)
+  derive onibusDaTela = pedidosDaTela.slice(0, 96).filter(p => p.tipo == "onibus").map(p => p.chave).slice(0, 16)
+  derive falhaDoWidget = match failure(leituraDoWidget) { case some(f) => (f.message.slice(0, 300).includes("HTTP 404") ? "sumiu" : "falhou"), case none => "" }
+  derive falhaDosRequisitos = match failure(leituraDosRequisitos) { case some(f) => (f.message.slice(0, 300).includes("HTTP 404") ? "sumiu" : "falhou"), case none => "" }
+  derive nomeDoTema = oled ? "oled" : (escuro ? "escuro" : "claro")
+
+  // The column's inner width: the page's measure less its gutter and the frame's hairline.
+  derive larguraDoWidget = floor(min(768, largura)) - 34
+  resource quadros = desenharWidget(p, estadoDe(lidos, p.chave), refazer.slice(0, 16).includes(p.chave), dadosDe(lidos, p.chave), requisitosDe(lidos, p), estadoDe(lidos, `requisitos ${p.curso}`), escolhaDe(escolhas, p.chave), larguraDoWidget, 0, 1, nomeDoTema, !ehWeb(), (p.tipo == "onibus" ? relogio.epochAtZero + agoraDosOnibus : floor((relogio.epochAtZero + agora) / 600000) * 600000), relogio.utcOffset) for p in pedidosDaTela key=p.chave as shape QuadroDoWidget
+  // The viewer's copy, laid out for the screen at the chosen zoom.
+  derive pedidosAmpliados = pedidosDaTela.slice(0, 96).filter(p => p.chave == ampliado && ampliado != "").slice(0, 1)
+  resource quadrosAmpliados = desenharWidget(p, estadoDe(lidos, p.chave), refazer.slice(0, 16).includes(p.chave), dadosDe(lidos, p.chave), requisitosDe(lidos, p), estadoDe(lidos, `requisitos ${p.curso}`), escolhaDe(escolhas, p.chave), larguraAmpliada(p.tipo, largura), altura - 180, zoom, nomeDoTema, !ehWeb(), (p.tipo == "onibus" ? relogio.epochAtZero + agoraDosOnibus : floor((relogio.epochAtZero + agora) / 600000) * 600000), relogio.utcOffset) for p in pedidosAmpliados key=p.chave as shape QuadroDoWidget
+
+  task lerProximoWidget when lendo == "" && proximoPedido.length > 0 && token != "" && sessaoValida key=proximoPedido.map(p => p.chave).join(""):
+    after(1, lerWidgetSeguinte)
+  task widgetFalhou when falhaDoWidget != "" && lendo != "" && !lendo.startsWith("requisitos ") key=lendo:
+    after(1, naoLeuWidget)
+  task requisitosFalharam when falhaDosRequisitos != "" && lendo.startsWith("requisitos ") key=lendo:
+    after(1, naoLeuRequisitos)
+  task relogioDosOnibus when onibusDaTela.length > 0:
+    every(15000, passarOnibus)
+  task onibusChegaram when onibusDaTela.length > 0 key=onibusDaTela.join(" "):
+    after(1, abrirOnibus)
+
+  action lerWidgetSeguinte:
+    match first(proximoPedido):
+      case some(p):
+        lendo = p.chave
+        if p.tipo == "requisitos":
+          send leituraDosRequisitos = lerRequisitos(token, p.curso)
+        else:
+          send leituraDoWidget = lerWidget(token, p.tipo, p.linha, p.de, p.ate, p.origem, p.destino, p.linhas, p.paradas, p.visao, p.itens, p.curso, p.sigla, p.professor)
+      case none:
+        lendo = ""
+
+  action leuWidget:
+    match leituraDoWidget:
+      case some(d):
+        lidos = guardarLido(lidos.slice(0, 64), WidgetLido(chave=lendo, estado="pronto", dados=some(d), requisitos=[])).slice(0, 64)
+        fimDaLeitura()
+      case none:
+        fimDaLeitura()
+  action leuRequisitos:
+    match leituraDosRequisitos:
+      case some(r):
+        lidos = guardarLido(lidos.slice(0, 64), WidgetLido(chave=lendo, estado="pronto", dados=none, requisitos=r)).slice(0, 64)
+        fimDaLeitura()
+      case none:
+        fimDaLeitura()
+  action naoLeuWidget:
+    lidos = guardarLido(lidos.slice(0, 64), WidgetLido(chave=lendo, estado=falhaDoWidget, dados=none, requisitos=[])).slice(0, 64)
+    fimDaLeitura()
+  action naoLeuRequisitos:
+    lidos = guardarLido(lidos.slice(0, 64), WidgetLido(chave=lendo, estado=falhaDosRequisitos, dados=none, requisitos=[])).slice(0, 64)
+    fimDaLeitura()
+  action fimDaLeitura:
+    let chave = lendo
+    refazer = refazer.slice(0, 16).filter(c => c != chave)
+    agoraDosOnibus = performanceNow()
+    lendo = ""
+
+  action abrirOnibus:
+    agoraDosOnibus = performanceNow()
+    onibusAte = performanceNow() + 900000
+  // Every 15 s the minutes count down; every other one the buses are read again.
+  action passarOnibus:
+    let antes = agoraDosOnibus
+    let instante = performanceNow()
+    agoraDosOnibus = instante
+    if instante < onibusAte && floor(instante / 30000) != floor(antes / 30000):
+      refazer = onibusDaTela
+  action atualizarOnibus:
+    onibusAte = performanceNow() + 900000
+    refazer = onibusDaTela
+    tocar("selection")
+
+  action escolherNoWidget(chave: string, valor: string):
+    escolhas = [EscolhaDoWidget(chave=chave, valor=valor)].concat(escolhas.slice(0, 64).filter(e => e.chave != chave).slice(0, 63))
+    tocar("selection")
+  action ampliarWidget(chave: string):
+    ampliado = chave
+    zoom = 1
+    tocar("impact-light")
+  action fecharAmpliado:
+    ampliado = ""
+  action mudarZoom(passo: number):
+    zoom = passo == 0 ? 1 : max(1, min(4, proximoZoom(zoom, passo)))
+
+// The viewer's steps: 1, 1.25, 1.5, 2, 3, 4.
+fn proximoZoom(z: number, passo: number) -> number = passo > 0 ? (z < 1.25 ? 1.25 : (z < 1.5 ? 1.5 : (z < 2 ? 2 : (z < 3 ? 3 : 4)))) : (z > 3 ? 3 : (z > 2 ? 2 : (z > 1.5 ? 1.5 : (z > 1.25 ? 1.25 : 1))))
+
+// The width each type reads best at, up to the screen's.
+fn larguraAmpliada(tipo: string, largura: number) -> number = floor(min(largura - 34, tipo == "calendario" ? 768 : (tipo == "curriculo" || tipo == "mapa" ? 1024 : (tipo == "onibus" ? 520 : (tipo == "avaliacao" ? 560 : 640)))))
+
+fn guardarLido(lidos: WidgetLido[], novo: WidgetLido) -> WidgetLido[] = lidos.slice(0, 64).filter(l => l.chave != novo.chave).slice(-63).concat([novo])
+fn estadoDe(lidos: WidgetLido[], chave: string) -> string = match first(lidos.slice(0, 64).filter(l => l.chave == chave)) { case some(l) => l.estado, case none => "lendo" }
+fn dadosDe(lidos: WidgetLido[], chave: string) -> option<DadosDoWidget> = match first(lidos.slice(0, 64).filter(l => l.chave == chave)) { case some(l) => l.dados, case none => none }
+fn requisitosDe(lidos: WidgetLido[], p: PedidoDeWidget) -> Requisito[] = p.tipo != "curriculo" ? [] : (match first(lidos.slice(0, 64).filter(l => l.chave == `requisitos ${p.curso}`)) { case some(l) => l.requisitos, case none => [] })
+fn escolhaDe(escolhas: EscolhaDoWidget[], chave: string) -> string = match first(escolhas.slice(0, 64).filter(e => e.chave == chave)) { case some(e) => e.valor, case none => "" }

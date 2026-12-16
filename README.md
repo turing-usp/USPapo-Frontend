@@ -1,83 +1,53 @@
 # USPapo — Frontend
 
-App do USPapo, o assistente de IA da USP feito pelo Turing USP. Um só código
-Expo (React Native) gera o app Android, o app iOS e o site
-[uspapo.turingusp.com](https://uspapo.turingusp.com).
+App do USPapo, o assistente de IA da USP feito pelo Turing USP. Um só código em
+[Expo Exact](https://github.com/expo/exact) gera o site, o app Android e o app Linux.
 
-- **Stack:** Expo SDK 57, `expo-router`, React Native 0.86, React 19, TypeScript,
-  Reanimated, `supabase-js`, jest (`jest-expo`).
+- **Interface e estado:** Contract (`*.contract`), a linguagem do Exact.
+- **Lógica pura:** TypeScript (`app.ts` e `nucleo/*.ts`), sem E/S.
 - **Backend:** repositório `USPapo-Backend` (FastAPI no Render).
-- **Login e dados:** Supabase (Auth + tabelas com RLS).
+- **Login e dados:** Supabase (Auth e tabelas com RLS).
 
 ## Estrutura
 
 ```
-app/                 rotas (expo-router)
-  (auth)/            login, cadastro, redefinir senha, auth/callback
-  (main)/            início, chat/[id], configurações, patrocínio
-  (admin)/           painel de métricas (só web; o backend confere o papel)
-components/          interface (ui/, Glass, Movimento, Chrome, Composer, chat/ e widgets)
-lib/                 dados e regras: api (SSE), chat (barril: useChat, redutor, pendentes), auth (barril), conversations, cache,
-                     widgets e seus dados, notificações, comunicados, memória, patrocínio
-theme/               paleta do manual, papéis de cor por tema, fontes
-assets/              fontes, imagens do app, base do mapa do campus (campus.json)
-public/              favicon, ícones e manifest do site
-scripts/             KaTeX (postinstall: public/katex e lib/katex-css.generated.ts), cabeçalho do HTML web, proxy de dev, update.sh, mapa do campus
-tests/               jest (lib, hooks e proxy de dev)
+app.contract         raiz: fontes HTTP, rotas, estado e telas
+app.forma            cores por papel e por tema
+app.ts               o que o Contract chama em TypeScript (um export por chamada)
+app.json             nome, id, permissões e as chaves do que fica salvo no navegador
+nucleo/              estado e ações por assunto (*.contract) e lógica pura (*.ts)
+telas/               uma tela ou camada por arquivo
+ui/                  sistema visual: base, textos, widgets, desenhos e o que varia por plataforma
+plataformas/android/ o que o Android troca, e o remendo do Exact
+linux/               o programa Linux: janela WebKitGTK em volta do build web
+scripts/             builds, site da Vercel e geradores de desenhos
+assets/, public/     fontes, base do mapa; ícones e manifesto do site
+tests/               testes da lógica pura (bun)
 docs/                documentação
 ```
 
-Na raiz: `app.json` e `app.config.js` (Expo), `eas.json`, `fingerprint.config.js`,
-`metro.config.js`, `vercel.json`.
+## Começar
 
-## Rodando localmente
-
-Pré-requisitos: Node 22 e o backend rodando (veja o README do backend, que
-também sobe o Supabase local e cria as contas de teste).
+Instale as ferramentas uma vez ([docs/fluxos.md](docs/fluxos.md#preparar-a-máquina)) e suba o
+backend e o Supabase locais (README do backend). Depois:
 
 ```bash
-npm ci                 # postinstall gera public/katex e lib/katex-css.generated.ts (preciso para typecheck e jest)
-cp .env.example .env    # para dev local: Supabase local + EXPO_PUBLIC_BACKEND_URL=http://127.0.0.1:8000
-npm run web             # http://localhost:8081
-npm run android         # compila e instala num emulador/aparelho (precisa do Android SDK)
+cp .env.example .env                        # endereços locais
+bun test tests                              # lógica pura
+exact check web                             # tipos e regras do Contract
+scripts/construir.sh web --local            # dist/web
+scripts/construir.sh android --local        # dist/android/uspapo.apk (arm64)
+scripts/construir.sh linux --local          # dist/linux/uspapo
 ```
 
-Entre com `aluno@usp.br` / `Senha#Forte123` (ou `admin@usp.br` para ver o
-painel). O `.env` é só para desenvolvimento: builds de release (APK, EAS,
-Vercel) usam o `.env.production`, que aponta para produção.
+Sem `--local`, o build aponta para produção. Entre com `aluno@usp.br` / `Senha#Forte123` (ou
+`admin@usp.br` para ver o painel de métricas).
 
-## Verificações
-
-```bash
-npm run typecheck && npm run lint && npm test
-```
-
-O CI (`.github/workflows/testes.yml`) roda as três em todo push e PR.
-
-## Publicação
-
-| Onde | Como |
-|---|---|
-| Site | merge em `main` → Vercel roda `npm run export:web` (config em `vercel.json`) |
-| APK de teste | `npm run apk:preview` → `android/app/build/outputs/apk/release/app-release.apk` |
-| Atualização OTA | `npm run update:preview` (testadores) ou `npm run update:production` |
-| Lojas | `eas build --profile production` + `eas submit` |
-
-Mudanças só de JavaScript chegam aos apps por atualização OTA, sem
-reinstalar. Mudanças nativas (dependência nativa, plugin, ícone, campos
-nativos do `app.json`) mudam o *fingerprint* e exigem um binário novo. Se o
-app passa a depender de rota ou campo novo do backend, publique o backend
-**antes** do OTA ([docs/fluxos.md](docs/fluxos.md#atualizações-ota-expo-updates)).
-
-Fluxo de branches: pessoal → `dev` → `homolog` → `main`. Commits em inglês,
-no padrão *conventional commits*.
+Fluxo de branches: pessoal → `dev` → `homolog` → `main`. Commits em inglês, no padrão
+*conventional commits*.
 
 ## Documentação
 
-| Arquivo | O que explica |
-|---|---|
-| [docs/arquitetura.md](docs/arquitetura.md) | visão de sistema: contexto, módulos, uma pergunta de ponta a ponta, sessão, cache, notificações, atualizações, web |
-| [docs/contratos.md](docs/contratos.md) | lado cliente dos contratos: chamadas ao backend, acesso ao Supabase, armazenamento local, deep links, push, widgets, variáveis `EXPO_PUBLIC_*` |
-| [docs/interface.md](docs/interface.md) | camada de UI: componentes, vidro, movimento, gestos, widgets na tela, acessibilidade, tema e identidade visual |
-| [docs/fluxos.md](docs/fluxos.md) | operação: ambientes, APK, iPhone, OTA, lojas, Vercel, Firebase, comunicados, patrocínio, Google, ícones, CI |
-| [docs/testes.md](docs/testes.md) | como rodar os testes, convenções, o que cada arquivo cobre e lacunas |
+[docs/README.md](docs/README.md) diz qual documento é dono de cada assunto. O que esta versão ainda
+não faz em relação ao app em Expo está em
+[docs/interface.md](docs/interface.md#o-que-falta-em-relação-ao-app-em-expo).

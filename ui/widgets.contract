@@ -1,0 +1,358 @@
+// The answer's widgets (```uspapo-<tipo>``` fences), drawn from what nucleo/widgets.ts lays out: a
+// frame (title, actions, the widget, the source and the mark) and, full screen, the same widget
+// laid out again for the room there, with zoom. A type this app does not know is left out, never
+// printed raw (docs/contratos.md).
+use BotaoDeIcone, Erro, MarcaDagua, Legenda, Detalhe from "./base.contract"
+use Icone from "./desenhos.contract"
+use CampusDoMapa from "./campus.contract"
+use Riscos, Tocavel, Desfoque, fundoDoDesfoque from "./plataforma.contract"
+use QuadroDoWidget, PecaDoWidget, FilaDoWidget, LinhaDoQuesito from "../nucleo/tipos.contract"
+
+component Widget:
+  props:
+    quadro: QuadroDoWidget
+    buscando: bool
+    abrir: action(string)
+    escolher: action(string, string)
+    ampliar: action(string)
+    atualizar: action
+  view:
+    if quadro.estado != "sumiu":
+      column position="relative" border-radius=12 border-width=1 border-style="solid" border-color="linha" overflow="hidden":
+        row flex-wrap="wrap" align-items="baseline" column-gap=8 padding-left=16 padding-right=(quadro.tipo == "onibus" ? 72 : 40) padding-top=8:
+          text quadro.titulo font-family="Changa" font-weight=500 font-size=16 line-height="24px" color="texto"
+          if quadro.detalhe != "":
+            text quadro.detalhe class=Detalhe
+        column padding-top=4 min-height=(quadro.estado == "pronto" ? 0 : quadro.reserva):
+          if quadro.estado == "pronto":
+            CorpoDoWidget(quadro=quadro, abrir=abrir, escolher=escolher)
+          elif quadro.estado == "falhou":
+            column flex=1 align-items="center" justify-content="center" padding-left=16 padding-right=16:
+              text quadro.falha class=Legenda text-align="center"
+          else:
+            column flex=1 align-items="center" justify-content="center":
+              progress aria-label="Carregando" width=20 height=20 color="marca"
+        RodapeDoWidget(fonte=quadro.fonte)
+        row position="absolute" top=4 right=4:
+          if quadro.tipo == "onibus":
+            BotaoDeIcone(icone="atualizar", rotulo="Atualizar os horários", tamanho=16, lado=32, ativo=buscando, press=atualizar())
+          if quadro.estado == "pronto":
+            BotaoDeIcone(icone="expandir", rotulo=`Ampliar: ${quadro.titulo}`, tamanho=16, lado=32, ativo=false, press=ampliar(quadro.chave))
+
+// Where the data comes from, and the mark: one row, the same in the chat and full screen.
+component RodapeDoWidget:
+  props:
+    fonte: string
+  view:
+    row align-items="center" justify-content="space-between" gap=16 padding-left=16 padding-right=16 padding-top=4 padding-bottom=8:
+      text fonte class=Detalhe flex-shrink=1 min-width=0
+      column flex-shrink=0:
+        MarcaDagua()
+
+component CorpoDoWidget:
+  props:
+    quadro: QuadroDoWidget
+    abrir: action(string)
+    escolher: action(string, string)
+  view:
+    column gap=(8 * quadro.z):
+      if quadro.cabeca != "":
+        column padding-left=(16 * quadro.z) padding-right=(16 * quadro.z):
+          text quadro.cabeca font-family=(quadro.tipo == "sala" ? "MPLUS1p" : "Changa") font-weight=(quadro.tipo == "sala" ? 400 : 500) font-size=((quadro.tipo == "sala" ? 12 : 16) * quadro.z) line-height=(quadro.tipo == "sala" ? 1.417 : 1.5) color="texto"
+          if quadro.sub != "" && quadro.tipo != "sala":
+            text quadro.sub class=Legenda font-size=(12 * quadro.z) line-height=1.417
+      if quadro.chips.length > 0:
+        row flex-wrap="wrap" gap=(4 * quadro.z) padding-left=(16 * quadro.z) padding-right=(16 * quadro.z):
+          for c in quadro.chips key=c.id:
+            button press=escolher(quadro.chave, c.acao) aria-label=c.rotulo aria-pressed=c.ativa appearance="none" display="flex" class=Tocavel padding-left=(8 * quadro.z) padding-right=(8 * quadro.z) padding-top=(3 * quadro.z) padding-bottom=(3 * quadro.z) border-radius=9999 border-width=1 border-style="solid" border-color=(c.ativa ? "destaque" : "linha") background-color=(c.ativa ? "toque.destaque" : "transparent"):
+              text c.a font-family="RobotoMono" font-size=(12 * quadro.z) line-height=1.417 color=(c.ativa ? "destaque" : "texto")
+      if quadro.tipo == "curriculo" && quadro.filas.length > 0:
+        for f in quadro.filas key=f.id:
+          row gap=8 margin-left=(16 * quadro.z) margin-right=(16 * quadro.z) padding=8 border-radius=12 border-width=1 border-style="solid" border-color="destaque" background-color="toque.destaque" aria-live="polite":
+            column flex=1 min-width=0 gap=2:
+              row flex-wrap="wrap" align-items="baseline" column-gap=8:
+                text f.a font-family="RobotoMono" font-size=(14 * quadro.z) line-height=1.429 color="texto"
+                text f.b font-family="MPLUS1p" font-size=(14 * quadro.z) line-height=1.429 color="texto" flex-shrink=1
+              text f.c class=Detalhe font-size=(12 * quadro.z) line-height=1.417
+              text f.d class=Legenda color="texto" font-size=(12 * quadro.z) line-height=1.417
+            BotaoDeIcone(icone="fechar", rotulo="Fechar os requisitos", tamanho=16, lado=28, ativo=false, press=escolher(quadro.chave, ""))
+      if quadro.altura > 0:
+        TelaDoWidget(quadro=quadro, escolher=escolher)
+      if quadro.tipo == "onibus":
+        column padding-left=(16 * quadro.z) padding-right=(16 * quadro.z):
+          for f, i in quadro.filas key=f.id:
+            LinhaDeOnibus(fila=f, z=quadro.z, primeira=(i == 0))
+      elif quadro.tipo == "lugar":
+        column gap=(8 * quadro.z) padding-left=(16 * quadro.z) padding-right=(16 * quadro.z):
+          for f in quadro.filas key=f.id:
+            LinhaDeLugar(fila=f, z=quadro.z)
+      elif quadro.tipo == "sala":
+        column gap=(6 * quadro.z) padding-left=(16 * quadro.z) padding-right=(16 * quadro.z):
+          if quadro.sub != "":
+            text quadro.sub class=Legenda font-size=(12 * quadro.z) line-height=1.417
+          for f in quadro.filas key=f.id:
+            LinhaDeSala(fila=f, z=quadro.z)
+      elif quadro.tipo == "avaliacao":
+        column gap=(16 * quadro.z) padding-left=(16 * quadro.z) padding-right=(16 * quadro.z):
+          column gap=(4 * quadro.z):
+            for f in quadro.filas key=f.id:
+              LinhaDeAvaliacao(fila=f, z=quadro.z, escolher=escolher(quadro.chave, f.acao))
+          for f in quadro.filas.filter(x => x.ativa && x.quesitos.length > 0) key=f.id:
+            column gap=(8 * quadro.z):
+              for k in f.quesitos key=k.id:
+                LinhaDeQuesito(q=k, z=quadro.z)
+      elif quadro.tipo == "calendario" && quadro.filas.length > 0:
+        column gap=(4 * quadro.z) padding-left=(16 * quadro.z) padding-right=(16 * quadro.z):
+          for f, i in quadro.filas key=f.id:
+            LinhaDeAgenda(fila=f, z=quadro.z, primeira=(i == 0))
+      if quadro.legenda.length > 0:
+        LegendaDoWidget(quadro=quadro)
+      if quadro.notas.length > 0 || quadro.link != "":
+        column gap=2 padding-left=(16 * quadro.z) padding-right=(16 * quadro.z):
+          for n, i in quadro.notas key=i:
+            text n class=Legenda font-size=(12 * quadro.z) line-height=1.417
+          if quadro.link != "":
+            link href=quadro.link target="_blank" text-decoration="none":
+              text "Ver comentários no USP Avalia" font-family="MPLUS1p" font-size=(14 * quadro.z) line-height=1.429 color="destaque"
+      if quadro.avisos.length > 0:
+        column gap=4 padding-left=(16 * quadro.z) padding-right=(16 * quadro.z):
+          for a, i in quadro.avisos key=i:
+            Erro(mensagem=a, centro=false)
+
+// The absolute part: the campus under the pins, strokes, boxes, text and the presses over them.
+component TelaDoWidget:
+  props:
+    quadro: QuadroDoWidget
+    escolher: action(string, string)
+  view:
+    column position="relative" width=quadro.largura height=quadro.altura margin-left=(quadro.tipo == "curriculo" ? 16 * quadro.z : 0) overflow="hidden" background-color=(quadro.mapa ? "mapa" : "transparent"):
+      if quadro.mapa:
+        CampusDoMapa(x=quadro.mx, y=quadro.my, l=quadro.ml, a=quadro.ma, metros=quadro.metros)
+      if quadro.mapa:
+        Riscos(riscos=quadro.riscos, largura=quadro.largura, altura=quadro.altura, z=quadro.z)
+      for p in quadro.pecas.filter(x => x.tipo != "toque") key=p.id:
+        Peca(p=p)
+      if !quadro.mapa:
+        Riscos(riscos=quadro.riscos, largura=quadro.largura, altura=quadro.altura, z=quadro.z)
+      for p in quadro.pecas.filter(x => x.tipo == "toque") key=p.id:
+        button press=escolher(quadro.chave, p.acao) aria-label=p.rotulo aria-pressed=p.ativa appearance="none" class=Tocavel position="absolute" left=p.x top=p.y width=p.l height=p.a border-radius=p.raio:
+      if quadro.mapa && quadro.tipo != "mapa":
+        text "© OpenStreetMap" class=Detalhe position="absolute" right=4 bottom=2 font-size=(9 * quadro.z) line-height=1.333
+
+component Peca:
+  props:
+    p: PecaDoWidget
+  view:
+    if p.tipo == "caixa":
+      column position="absolute" left=p.x top=p.y width=p.l height=p.a border-radius=p.raio background-color=p.fundo opacity=(p.opacidade > 0.9 ? 1 : (p.opacidade > 0.5 ? 0.85 : (p.opacidade > 0.3 ? 0.35 : (p.opacidade > 0.25 ? 0.3 : 0.22)))) border-width=(p.espessura == 0 ? 0 : (p.espessura == 1 ? 1 : 1.5)) border-style=(p.tracejada ? "dashed" : "solid") border-color=(p.borda == "destaque" ? "destaque" : (p.borda == "texto" ? "texto" : "linha")) box-sizing="border-box" pointer-events="none":
+    elif p.tipo == "contorno":
+      column position="absolute" left=p.x top=p.y width=p.l height=p.a border-radius=p.raio opacity=(p.opacidade > 0.9 ? 1 : (p.opacidade > 0.5 ? 0.85 : (p.opacidade > 0.3 ? 0.35 : (p.opacidade > 0.25 ? 0.3 : 0.22)))) border-width=(p.espessura == 0 ? 0 : (p.espessura == 1 ? 1 : 1.5)) border-style=(p.tracejada ? "dashed" : "solid") border-color=(p.borda == "destaque" ? "destaque" : (p.borda == "texto" ? "texto" : "linha")) box-sizing="border-box" pointer-events="none":
+    elif p.tipo == "texto":
+      column position="absolute" left=p.x top=p.y width=p.l height=(p.linhas * p.linha) overflow="hidden" opacity=(p.opacidade > 0.9 ? 1 : (p.opacidade > 0.5 ? 0.85 : (p.opacidade > 0.3 ? 0.35 : (p.opacidade > 0.25 ? 0.3 : 0.22)))) justify-content=(p.linhas == 1 ? "center" : "flex-start") pointer-events="none":
+        if p.linhas == 1:
+          text p.texto width="100%" font-family=(p.fonte == "mono" ? "RobotoMono" : (p.fonte == "titulo" ? "Changa" : "MPLUS1p")) font-weight=(p.fonte == "titulo" ? 500 : 400) font-size=p.tamanho line-height=1.25 color=(p.cor == "destaque" ? "destaque" : (p.cor == "apagado" ? "apagado" : (p.cor == "fundo" ? "fundo" : "texto"))) text-align=(p.alinhar == "center" ? "center" : (p.alinhar == "end" ? "end" : "start")) white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        else:
+          text p.texto width="100%" font-family=(p.fonte == "mono" ? "RobotoMono" : (p.fonte == "titulo" ? "Changa" : "MPLUS1p")) font-weight=400 font-size=p.tamanho line-height=1.25 color=(p.cor == "destaque" ? "destaque" : (p.cor == "apagado" ? "apagado" : (p.cor == "fundo" ? "fundo" : "texto"))) overflow-wrap="anywhere"
+    else:
+      row position="absolute" left=p.x top=p.y width=p.l justify-content=(p.alinhar == "end" ? "flex-end" : "flex-start") pointer-events="none":
+        text p.texto max-width="100%" padding-left=5 padding-right=5 border-radius=4 background-color="etiqueta" box-sizing="border-box" font-family=(p.fonte == "mono" ? "RobotoMono" : (p.fonte == "titulo" ? "Changa" : "MPLUS1p")) font-weight=(p.fonte == "titulo" ? 500 : 400) font-size=p.tamanho line-height=1.25 color=(p.cor == "destaque" ? "destaque" : (p.cor == "apagado" ? "apagado" : (p.cor == "fundo" ? "fundo" : "texto"))) white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+
+// A line at the stop: a = the line, b = where to, c = the ones after, valor/nota = the next one.
+component LinhaDeOnibus:
+  props:
+    fila: FilaDoWidget
+    z: number
+    primeira: bool
+  view:
+    row align-items="center" gap=(16 * z) padding-top=(4 * z) padding-bottom=(4 * z) border-top-width=(primeira ? 0 : 1) border-top-style="solid" border-top-color="linha":
+      column flex=1 min-width=0 gap=2:
+        row align-items="center" gap=(8 * z) flex-wrap="wrap":
+          column padding-left=(7 * z) padding-right=(7 * z) padding-top=1 padding-bottom=1 border-radius=8 border-width=1 border-style="solid" border-color=(fila.ativa ? "destaque" : "realce"):
+            text fila.a font-family="RobotoMono" font-size=(14 * z) line-height=1.429 color="texto"
+          if fila.ativa:
+            text "BUSP" class=Detalhe color="destaque" font-size=(12 * z) line-height=1.417
+        text fila.b class=Legenda color="texto" font-size=(12 * z) line-height=1.417 white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        if fila.c != "":
+          text fila.c class=Detalhe font-size=(12 * z) line-height=1.417
+      if fila.valor != "":
+        column align-items="flex-end" gap=1:
+          text fila.valor font-family="Changa" font-weight=500 font-size=(20 * z) line-height=1.4 color=(fila.vivo ? "destaque" : "texto")
+          row align-items="center" gap=5:
+            if fila.vivo:
+              column width=7 height=7 border-radius=9999 background-color="destaque" animation="bate 1400ms ease-in-out infinite":
+            text fila.nota class=Detalhe font-size=(12 * z) line-height=1.417
+      else:
+        text fila.nota class=Legenda font-size=(12 * z) line-height=1.417
+
+keyframes bate
+  0% opacity=1
+  50% opacity=0.35
+  100% opacity=1
+
+// A pin's row: its number (with several), its name, and what it stands for.
+component LinhaDeLugar:
+  props:
+    fila: FilaDoWidget
+    z: number
+  view:
+    row gap=(8 * z):
+      if fila.numero > 0:
+        column width=(18 * z) height=(18 * z) border-radius=9999 align-items="center" justify-content="center" background-color="destaque" flex-shrink=0:
+          text `${fila.numero}` font-family="RobotoMono" font-size=(11 * z) line-height=1.273 color="fundo"
+      column flex=1 min-width=0:
+        text fila.a font-family="Changa" font-weight=500 font-size=(14 * z) line-height=1.429 color="texto"
+        for k in fila.quesitos key=k.id:
+          text (k.valor != "" ? `${k.nome} · ${k.valor}` : k.nome) class=Legenda font-size=(12 * z) line-height=1.417
+
+// A class: a = the day, b = the time, c = the room, d = the building.
+component LinhaDeSala:
+  props:
+    fila: FilaDoWidget
+    z: number
+  view:
+    row align-items="baseline" gap=(8 * z):
+      text fila.a width=(34 * z) flex-shrink=0 font-family="Changa" font-weight=500 font-size=(14 * z) line-height=1.429 color="texto"
+      text fila.b width=(90 * z) flex-shrink=0 class=Detalhe font-size=(12 * z) line-height=1.417 white-space="nowrap"
+      row flex=1 min-width=0 flex-wrap="wrap" align-items="baseline":
+        if fila.c != "":
+          text fila.c class=Detalhe color="texto" font-size=(12 * z) line-height=1.417
+        if fila.d != "":
+          text fila.d class=Legenda color=(fila.c != "" ? "texto" : "apagado") font-size=(12 * z) line-height=1.417 white-space="pre-wrap"
+
+// A graded course: a = its name, b = the sigla and the votes, valor = the mean over a bar.
+component LinhaDeAvaliacao:
+  props:
+    fila: FilaDoWidget
+    z: number
+    escolher: action
+  view:
+    button press=escolher aria-label=fila.rotulo aria-pressed=fila.ativa appearance="none" display="flex" class=Tocavel flex-direction="column" align-items="stretch" width="100%" padding=(8 * z) border-radius=12 border-width=1 border-style="solid" border-color=(fila.ativa ? "destaque" : "linha") background-color=(fila.ativa ? "toque.leve" : "transparent") box-sizing="border-box":
+      row align-items="center" gap=(8 * z):
+        column flex=1 min-width=0 align-items="flex-start":
+          text fila.a font-family="MPLUS1p" font-size=(14 * z) line-height=1.429 color="texto" text-align="start"
+          if fila.b != "":
+            text fila.b class=Detalhe font-size=(12 * z) line-height=1.417
+        text fila.valor font-family="Changa" font-weight=500 font-size=(20 * z) line-height=1.4 color=(fila.ativa ? "destaque" : "texto")
+      Barra(parte=fila.barra, altura=(4 * z), forte=fila.ativa)
+
+component LinhaDeQuesito:
+  props:
+    q: LinhaDoQuesito
+    z: number
+  view:
+    column gap=1:
+      row align-items="baseline" gap=(8 * z):
+        text (q.neutra ? `${q.nome} · alta é matéria puxada` : q.nome) class=Legenda color="texto" flex=1 min-width=0 font-size=(12 * z) line-height=1.417
+        text `${q.valor}${q.desvio}` class=Detalhe color="texto" font-size=(12 * z) line-height=1.417
+      Barra(parte=q.barra, altura=(6 * z), forte=!q.neutra)
+
+// A 0 to 1 share as a filled track.
+component Barra:
+  props:
+    parte: number
+    altura: number
+    forte: bool
+  view:
+    column height=(altura + 4) justify-content="center":
+      column height=altura border-radius=9999 background-color="toque.forte" width="100%":
+        column height=altura width=`${parte * 100}%` border-radius=9999 background-color=(forte ? "destaque" : "realce.forte"):
+
+// The agenda: a day's heading, then its items (a = the time, b = the title, c = where, d = the site).
+component LinhaDeAgenda:
+  props:
+    fila: FilaDoWidget
+    z: number
+    primeira: bool
+  view:
+    if fila.tipo == "dia":
+      text fila.a margin-top=(primeira ? 0 : 12 * z) font-family="Changa" font-weight=500 font-size=(14 * z) line-height=1.429 color=(fila.ativa ? "destaque" : "texto")
+    else:
+      row gap=(8 * z) align-items="stretch":
+        column width=3 border-radius=2 background-color=fila.cor flex-shrink=0:
+        column flex=1 min-width=0 align-items="flex-start":
+          text fila.a class=Detalhe color="texto" font-size=(12 * z) line-height=1.417
+          text fila.b font-family="MPLUS1p" font-size=(14 * z) line-height=1.429 color="texto"
+          if fila.c != "":
+            text fila.c class=Legenda font-size=(12 * z) line-height=1.417
+          if fila.link != "":
+            link href=fila.link target="_blank" text-decoration="none":
+              text fila.d font-family="MPLUS1p" font-size=(14 * z) line-height=1.429 color="destaque"
+
+// The trip's marks, or a calendar's groups (in two columns where they fit).
+component LegendaDoWidget:
+  props:
+    quadro: QuadroDoWidget
+  view:
+    if quadro.tipo == "mapa":
+      row flex-wrap="wrap" align-items="center" column-gap=16 row-gap=2 padding-left=16 padding-right=16:
+        for f in quadro.legenda key=f.id:
+          row align-items="center" gap=4:
+            if f.tipo == "cheio":
+              column width=10 height=10 border-radius=9999 background-color=f.cor:
+            elif f.tipo == "anel":
+              column width=10 height=10 border-radius=9999 border-width=2.5 border-style="solid" border-color="destaque" box-sizing="border-box":
+            else:
+              row gap=3 align-items="center":
+                column width=2 height=2 border-radius=9999 background-color=f.cor:
+                column width=2 height=2 border-radius=9999 background-color=f.cor:
+                column width=2 height=2 border-radius=9999 background-color=f.cor:
+            text f.a class=Detalhe
+    else:
+      row flex-wrap="wrap" column-gap=(24 * quadro.z) row-gap=(8 * quadro.z) padding-left=(16 * quadro.z) padding-right=(16 * quadro.z) padding-top=(4 * quadro.z):
+        for f in quadro.legenda key=f.id:
+          row gap=(8 * quadro.z) width=(quadro.largura >= 560 * quadro.z ? "calc(50% - 12px)" : "100%"):
+            row width=(12 * quadro.z) height=(12 * quadro.z) margin-top=(3 * quadro.z) border-radius=3 background-color=f.fundo flex-shrink=0:
+              column width=3 height="100%" border-radius=2 background-color=f.cor:
+            column flex=1 min-width=0:
+              row flex-wrap="wrap" align-items="baseline" column-gap=8:
+                if f.a != "":
+                  text f.a class=Detalhe color="texto" font-size=(12 * quadro.z) line-height=1.417
+                text f.b class=Legenda color="texto" font-size=(12 * quadro.z) line-height=1.417
+              if f.c != "":
+                text f.c class=Legenda font-size=(12 * quadro.z) line-height=1.417
+
+// Full screen: the widget laid out for the room, on a sheet that scrolls both ways when zoomed.
+component VisualizadorDeWidget:
+  props:
+    quadro: QuadroDoWidget
+    buscando: bool
+    abrir: action(string)
+    escolher: action(string, string)
+    atualizar: action
+    fechar: action
+    mudarZoom: action(number)
+  inject:
+    largura: number
+    altura: number
+    oled: bool
+  view:
+    column position="absolute" inset=0 z-index=60 background-color=(oled ? "oled.fundo" : "fundo") role="dialog" aria-label=quadro.titulo:
+      // One scroller an axis: Android pans a `scroll` in one direction.
+      scroll width="100%" height="100%":
+        column min-height="100%" justify-content="center" padding-top="calc(env(safe-area-inset-top) + 74px)" padding-bottom="calc(env(safe-area-inset-bottom) + 82px)" box-sizing="border-box":
+         scroll overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" width="100%":
+          column margin-left="auto" margin-right="auto" width=larguraDaFolha(quadro, largura) flex-shrink=0 padding-top=16 border-radius=16 border-width=1 border-style="solid" border-color="linha" box-sizing="border-box":
+            CorpoDoWidget(quadro=quadro, abrir=abrir, escolher=escolher)
+            RodapeDoWidget(fonte=quadro.fonte)
+      row position="absolute" top="calc(env(safe-area-inset-top) + 8px)" left=16 right=16 align-items="center" justify-content="space-between" gap=8 pointer-events="none":
+        column border-radius=9999 class=Desfoque background-color=fundoDoDesfoque(oled) min-width=0 flex-shrink=1 pointer-events="auto":
+          row align-items="center" gap=4 padding=4 padding-right=24 min-height=50 border-radius=9999 background-color="vidro.denso" border-width=1 border-style="solid" border-color="filete.lados" border-top-color="filete.topo" box-sizing="border-box":
+            BotaoDeIcone(icone="fechar", rotulo="Fechar", tamanho=20, lado=40, ativo=false, press=fechar())
+            column min-width=0 flex-shrink=1:
+              text quadro.titulo font-family="Changa" font-weight=500 font-size=16 line-height="22px" color="texto" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              if quadro.detalhe != "":
+                text quadro.detalhe class=Detalhe white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        if quadro.tipo == "onibus":
+          column border-radius=9999 class=Desfoque background-color=fundoDoDesfoque(oled) pointer-events="auto":
+            row padding=4 min-height=50 align-items="center" border-radius=9999 background-color="vidro.denso" border-width=1 border-style="solid" border-color="filete.lados" border-top-color="filete.topo" box-sizing="border-box":
+              BotaoDeIcone(icone="atualizar", rotulo="Atualizar os horários", tamanho=18, lado=40, ativo=buscando, press=atualizar())
+      row position="absolute" left=0 right=0 bottom="calc(env(safe-area-inset-bottom) + 16px)" justify-content="center" pointer-events="none":
+        column border-radius=9999 class=Desfoque background-color=fundoDoDesfoque(oled) pointer-events="auto":
+          row align-items="center" gap=4 padding=4 min-height=50 border-radius=9999 background-color="vidro.denso" border-width=1 border-style="solid" border-color="filete.lados" border-top-color="filete.topo" box-sizing="border-box":
+            BotaoDeIcone(icone="zoomMenos", rotulo="Diminuir", tamanho=20, lado=40, ativo=false, press=mudarZoom(-1))
+            button press=mudarZoom(0) aria-label="Voltar a 100%" appearance="none" display="flex" class=Tocavel align-items="center" justify-content="center" width=56 height=40 border-radius=9999:
+              text `${round(quadro.z * 100)}%` font-family="RobotoMono" font-size=14 line-height="20px" color="texto"
+            BotaoDeIcone(icone="zoomMais", rotulo="Aumentar", tamanho=20, lado=40, ativo=false, press=mudarZoom(1))
+
+// The sheet: the drawing's own width, or the reading width of the types that only flow.
+fn larguraDaFolha(q: QuadroDoWidget, largura: number) -> number = q.largura > 0 ? q.largura + (q.tipo == "curriculo" ? 32 * q.z : 0) + 2 : min(largura - 32, q.tipo == "onibus" ? 522 : (q.tipo == "avaliacao" ? 562 : 768)) * q.z

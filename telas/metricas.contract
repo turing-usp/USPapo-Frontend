@@ -1,0 +1,142 @@
+// Painel de métricas (admins, on the web): KPIs, daily columns, rankings, providers, who asks the
+// most and the answers' ratings, as nucleo/metricas.ts writes them.
+use Botao, Cartao, Estado, Secao, Suave, Legenda, Detalhe from "../ui/base.contract"
+use Icone from "../ui/desenhos.contract"
+use Tocavel from "../ui/plataforma.contract"
+use Cabecalho from "./patrocinio.contract"
+use PainelDeMetricas, GraficoDeDias, RankingDoPeriodo, TabelaDeNumeros, AvaliacaoRecebida from "../nucleo/tipos.contract"
+
+component Metricas:
+  props:
+    painel: PainelDeMetricas
+    carregando: bool
+    falhou: bool
+    janela: number
+    filtro: string
+    aberta: number
+    voltar: action
+    escolher: action(number)
+    reler: action
+    filtrar: action(string)
+    abrir: action(number)
+  inject:
+    largura: number
+  view:
+    scroll width="100%" height="100%":
+      column width="100%" max-width=1200 margin-left="auto" margin-right="auto" gap=16 padding=(largura < 640 ? 16 : 20) box-sizing="border-box":
+        row flex-wrap="wrap" align-items="center" justify-content="space-between" gap=12:
+          Cabecalho(titulo="Painel de métricas", rotulo="Voltar", voltar=voltar)
+          row flex-wrap="wrap" gap=4:
+            for j in [1, 7, 30, 90] key=j:
+              Botao(rotulo=(j == 1 ? "24 h" : `${j} dias`), icone="", primario=(janela == j), compacto=true, carregando=false, desabilitado=false, press=escolher(j))
+            Botao(rotulo="Atualizar", icone="atualizar", primario=false, compacto=true, carregando=false, desabilitado=carregando, press=reler)
+        if falhou:
+          Estado(titulo="Não consegui carregar as métricas", mensagem="Confira se esta conta tem acesso ao painel e tente de novo.", acao="Tentar de novo", agir=reler)
+        elif painel.indicadores.length == 0:
+          column align-items="center" padding=48:
+            progress aria-label="Carregando" width=20 height=20 color="marca"
+        else:
+          column gap=16 opacity=(carregando ? 0.6 : 1):
+            row flex-wrap="wrap" gap=12:
+              for k in painel.indicadores key=k.rotulo:
+                column flex-grow=1 flex-shrink=1 flex-basis=(largura < 640 ? "140px" : "170px") min-width=0:
+                  Cartao(titulo=""):
+                    column gap=4:
+                      text k.rotulo class=Suave
+                      text k.valor font-family="Changa" font-weight=500 font-size=30 line-height="38px" color="texto"
+                      text k.detalhe class=Legenda
+            row flex-wrap="wrap" gap=12:
+              for g in painel.graficos key=g.titulo:
+                column flex-grow=1 flex-shrink=1 flex-basis=(largura >= 1100 ? "31%" : (largura >= 720 ? "47%" : "97%")) min-width=0:
+                  Cartao(titulo=g.titulo):
+                    Colunas(grafico=g)
+            row flex-wrap="wrap" gap=12:
+              for r in painel.rankings key=r.titulo:
+                column flex-grow=1 flex-shrink=1 flex-basis="300px" min-width=0:
+                  Cartao(titulo=r.titulo):
+                    Ranking(ranking=r)
+            row flex-wrap="wrap" gap=12:
+              for t in painel.tabelas key=t.titulo:
+                column flex-grow=1 flex-shrink=1 flex-basis="480px" min-width=0:
+                  Cartao(titulo=t.titulo):
+                    Tabela(tabela=t)
+            Cartao(titulo="Avaliações das respostas"):
+              row flex-wrap="wrap" gap=4:
+                Botao(rotulo="Todos", icone="", primario=(filtro == "todos"), compacto=true, carregando=false, desabilitado=false, press=filtrar("todos"))
+                Botao(rotulo="Úteis", icone="", primario=(filtro == "like"), compacto=true, carregando=false, desabilitado=false, press=filtrar("like"))
+                Botao(rotulo="Não úteis", icone="", primario=(filtro == "dislike"), compacto=true, carregando=false, desabilitado=false, press=filtrar("dislike"))
+                Botao(rotulo="Com comentário", icone="", primario=(filtro == "comentario"), compacto=true, carregando=false, desabilitado=false, press=filtrar("comentario"))
+              for a in painel.avaliacoes.slice(0, 200).filter(x => filtro == "todos" || x.tipo == filtro || (filtro == "comentario" && x.comentario != "")) key=a.id:
+                ItemAvaliado(a=a, aberto=(aberta == a.id), abrir=abrir(a.id))
+              if painel.avaliacoes.slice(0, 200).filter(x => filtro == "todos" || x.tipo == filtro || (filtro == "comentario" && x.comentario != "")).length == 0:
+                text "Nenhuma avaliação neste filtro." class=Legenda
+
+// A single series, one column a day, its peak in words above.
+component Colunas:
+  props:
+    grafico: GraficoDeDias
+  view:
+    column gap=8:
+      text grafico.resumo class=Suave color="texto"
+      row gap=6 height=140:
+        column width=44 height=140 justify-content="space-between" align-items="flex-end" flex-shrink=0:
+          for m in grafico.marcas key=m:
+            text m class=Detalhe
+          text "0" class=Detalhe
+        row flex=1 min-width=0 height=140 align-items="flex-end" gap=2 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="realce":
+          for d, i in grafico.dias key=d.dia:
+            column flex=1 min-width=0 max-width=24 height=(d.parte * 139) border-top-left-radius=4 border-top-right-radius=4 background-color="destaque" title=`${d.dia}: ${d.valor}` aria-label=`${d.dia}: ${d.valor}`:
+      row justify-content="space-between" padding-left=50:
+        text (grafico.dias.map(d => d.dia).at(0) ?? "") class=Detalhe
+        text (grafico.dias.length > 1 ? (grafico.dias.map(d => d.dia).at(grafico.dias.length - 1) ?? "") : "") class=Detalhe
+
+component Ranking:
+  props:
+    ranking: RankingDoPeriodo
+  view:
+    column gap=8:
+      for i in ranking.itens key=i.id:
+        column gap=4:
+          row justify-content="space-between" gap=8:
+            text i.nome class=Suave color="texto" flex=1 min-width=0 white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+            text i.valor class=Suave
+          column height=8 border-radius=4 background-color="toque.forte":
+            column height=8 width=`${i.parte * 100}%` border-radius=4 background-color="destaque":
+      if ranking.itens.length == 0:
+        text "Sem dados no período." class=Legenda
+
+component Tabela:
+  props:
+    tabela: TabelaDeNumeros
+  view:
+    scroll overflow-x="scroll" overflow-y="hidden" width="100%":
+      column min-width="100%":
+        for l, n in tabela.linhas key=l.id:
+          row align-items="center" padding-top=4 padding-bottom=4 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="linha":
+            for c, k in l.celulas key=k:
+              if n == 0:
+                text c class=Secao width=(k == 0 ? 160 : 96) flex-shrink=0 text-align=(k == 0 ? "start" : "end")
+              else:
+                text c class=Detalhe color=(k == 0 ? "texto" : "apagado") width=(k == 0 ? 160 : 96) flex-shrink=0 text-align=(k == 0 ? "start" : "end") white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+      if tabela.linhas.length < 2:
+        text "Sem dados no período." class=Legenda
+
+component ItemAvaliado:
+  props:
+    a: AvaliacaoRecebida
+    aberto: bool
+    abrir: action
+  view:
+    column gap=8 padding=12 border-radius=12 border-width=1 border-style="solid" border-color="linha":
+      button press=abrir aria-expanded=aberto aria-label=a.pergunta appearance="none" display="flex" class=Tocavel flex-direction="row" align-items="center" gap=8 border-radius=8 width="100%":
+        Icone(nome=(a.tipo == "like" ? "like" : "dislike"), cor=(a.tipo == "like" ? "destaque" : "texto"), tamanho=18, traco=1.8)
+        column flex=1 min-width=0 align-items="flex-start":
+          text a.pergunta class=Suave color="texto" text-align="start"
+          text a.detalhe class=Legenda
+      if a.comentario != "":
+        text `“${a.comentario}”` class=Suave
+      if aberto:
+        column gap=4 padding-left=12 border-left-width=2 border-left-style="solid" border-left-color="marca":
+          text a.resposta class=Suave color="texto" white-space="pre-wrap" overflow-wrap="anywhere"
+          for f in a.fontes key=f:
+            text f class=Detalhe

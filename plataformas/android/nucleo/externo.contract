@@ -1,0 +1,9 @@
+// Leaving the app, Android variant: the host has no share sheet or URL command, so the share
+// button is hidden (telas/chat.contract) and links are `link href` elements; these stay as no-ops
+// for the shared screens' props.
+members App
+  state ultimoExterno = ""
+  action compartilhar(texto: string):
+    ultimoExterno = texto
+  action abrirLink(url: string):
+    ultimoExterno = url

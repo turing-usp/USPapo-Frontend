@@ -1,0 +1,60 @@
+// The drawings: icons, the USPapo mark (still and animated), the Turing wordmark and Google's G,
+// from ui/graficos.contract. Web variant (loops over the paths); Android refuses loops and
+// computed paths inside an SVG, so scripts/desenhos.py generates plataformas/android/desenhos.contract
+// with each drawing literal, chosen by a conditional (run it after changing ui/graficos.contract).
+use caminhosIcone, caminhosTuring, caminhosGoogle, marcaD, marcaCaixa, quadroCaixa from "./graficos.contract"
+
+component Icone:
+  props:
+    nome: string
+    cor: string
+    tamanho: number
+    traco: number
+  view:
+    if nome == "kebab":
+      svg width=tamanho height=tamanho viewBox="0 0 24 24" color=cor fill="currentColor" aria-hidden=true flex-shrink=0:
+        circle cx=12 cy=5.5 r=1.7
+        circle cx=12 cy=12 r=1.7
+        circle cx=12 cy=18.5 r=1.7
+    else:
+      svg width=tamanho height=tamanho viewBox="0 0 24 24" color=cor fill="none" stroke="currentColor" stroke-width=traco stroke-linecap="round" stroke-linejoin="round" aria-hidden=true flex-shrink=0:
+        for d in caminhosIcone(nome) key=d:
+          path d=d
+
+// The USPapo mark (the Lâminas logo), drawn from lib/logo's geometry.
+component Logo:
+  props:
+    tamanho: number
+    cor: string
+  view:
+    svg width=tamanho height=tamanho viewBox=marcaCaixa() color=cor fill="currentColor" aria-hidden=true flex-shrink=0:
+      path d=marcaD()
+
+// One frame of the mark's animation (graficos' quadros*): drawn in the frames' larger box, placed
+// so the still logo's box fills `altura` × its width, as the old MarcaAnimada.
+component MarcaAnimada:
+  props:
+    d: string
+    altura: number
+    cor: string
+  view:
+    column position="relative" width=(altura * 8.660254037844386 / 17) height=altura flex-shrink=0 aria-hidden=true:
+      svg position="absolute" left=(altura * -0.103847577293368 / 17) top=(altura * -1.782050807568877 / 17) width=(altura * 8.77 / 17) height=(altura * 20.564101615137755 / 17) viewBox=quadroCaixa() color=cor fill="currentColor":
+        path d=d
+
+component TuringWordmark:
+  props:
+    tamanho: number
+    branco: bool
+  view:
+    svg width=tamanho height=(tamanho * 36.14 / 142.53) viewBox="0 0 142.53 36.14" aria-hidden=true flex-shrink=0:
+      for d, i in caminhosTuring() key=i:
+        path d=d fill=(branco ? "#ffffff" : (i >= 1 && i <= 6 ? "#0660a2" : "#f1863d"))
+
+component GoogleG:
+  props:
+    tamanho: number
+  view:
+    svg width=tamanho height=tamanho viewBox="0 0 24 24" aria-hidden=true flex-shrink=0:
+      for d, i in caminhosGoogle() key=i:
+        path d=d fill=(i == 0 ? "#4285F4" : (i == 1 ? "#34A853" : (i == 2 ? "#FBBC05" : "#EA4335")))

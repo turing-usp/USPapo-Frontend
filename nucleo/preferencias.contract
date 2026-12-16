@@ -1,0 +1,40 @@
+// What the person chose and the app's chrome state: theme, haptics, the drawer, the temporary chat.
+members App
+  // "system", "light", "dark" or "oled"; the host's scheme follows it.
+  state tema = "system" persist
+  state vibracao = true persist
+  state temporarioProximo = false
+  state gavetaAberta = false
+  state gavetaMontada = false
+  // Counts the closes: each one restarts the unmount timer.
+  state fechamentos = 0
+
+  task esquema mount:
+    after(1, aplicarTema)
+  task desmontarGaveta when !gavetaAberta && gavetaMontada key=fechamentos:
+    after(240, desmontar)
+
+  action aplicarTema:
+    setScheme(tema == "light" ? "light" : (tema == "system" ? "system" : "dark"))
+  action escolherTema(t: string):
+    tema = t
+    setScheme(t == "light" ? "light" : (t == "system" ? "system" : "dark"))
+    tocar("selection")
+  action alternarVibracao:
+    let ligada = !vibracao
+    vibracao = ligada
+    tocarSe(ligada, "selection")
+  action alternarTemporario:
+    temporarioProximo = !temporarioProximo
+    tocar("selection")
+  action abrirGaveta:
+    gavetaMontada = true
+    gavetaAberta = true
+    tocar("impact-light")
+  action fecharGaveta:
+    gavetaAberta = false
+    fechamentos = fechamentos + 1
+    menuDe = ""
+    perfilAberto = false
+  action desmontar:
+    gavetaMontada = false

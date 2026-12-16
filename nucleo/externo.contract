@@ -1,0 +1,7 @@
+// Leaving the app, web variant: the browser's share sheet and new tabs (scripts/construir.sh swaps
+// in plataformas/android/nucleo/externo.contract for Android).
+members App
+  action compartilhar(texto: string):
+    share(text=texto)
+  action abrirLink(url: string):
+    openURL(url)

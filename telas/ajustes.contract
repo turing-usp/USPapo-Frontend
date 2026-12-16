@@ -1,0 +1,124 @@
+// Configurações: the account (password), theme, haptics (Android), the personal memory and about.
+use Botao, BotaoDeIcone, Interruptor, Erro, Cartao, Assinatura, Titulo, Corpo, Suave, Legenda, Detalhe, Link from "../ui/base.contract"
+use Icone from "../ui/desenhos.contract"
+use ehWeb from "../ui/plataforma.contract"
+use Campo, RegrasDeSenha from "./entrar.contract"
+use ItemDeMemoria from "../nucleo/tipos.contract"
+
+// A label and a technical value, the value in the detail face.
+component Linha:
+  props:
+    rotulo: string
+    valor: string
+  view:
+    row justify-content="space-between" align-items="center" gap=12:
+      text rotulo class=Corpo
+      text valor class=Detalhe flex-shrink=1 text-align="end"
+
+component OpcaoDeTema:
+  props:
+    rotulo: string
+    valor: string
+    tema: string
+    escolher: action(string)
+  inject:
+    largura: number
+  view:
+    column flex-grow=1 flex-basis=(largura >= 640 ? "0px" : "45%"):
+      Botao(rotulo=rotulo, icone="", primario=(tema == valor), compacto=true, carregando=false, desabilitado=false, press=escolher(valor))
+
+component Ajustes:
+  props:
+    tema: string
+    email: string
+    temSenha: bool
+    comGoogle: bool
+    vibracao: bool
+    trocando: bool
+    senhaAtual: string
+    senhaNova: string
+    confirma: string
+    verSenha: bool
+    salvando: bool
+    erro: string
+    feito: bool
+    memoriaVisivel: bool
+    memoriaAtiva: bool
+    itensDaMemoria: ItemDeMemoria[]
+    memoriaOcupada: bool
+    escolherTema: action(string)
+    alternarVibracao: action
+    abrirTroca: action
+    fecharTroca: action
+    editarAtual: action(string)
+    editarSenha: action(string)
+    editarConfirma: action(string)
+    alternarSenha: action
+    salvarSenha: action
+    alternarMemoria: action
+    esquecer: action(string)
+    esquecerTudo: action
+    gerencia: bool
+    irPatrocinio: action
+    abrir: action(string)
+  inject:
+  view:
+    scroll width="100%" height="100%":
+      column width="100%" max-width=1024 margin-left="auto" margin-right="auto" gap=16 padding-left=16 padding-right=16 padding-top="calc(env(safe-area-inset-top) + 68px)" padding-bottom="calc(env(safe-area-inset-bottom) + 20px)" box-sizing="border-box":
+        text "Configurações" class=Titulo role="heading" aria-level=1
+        Cartao(titulo="Conta"):
+          Linha(rotulo="E-mail", valor=email)
+          if comGoogle && !temSenha && !feito:
+            text "Você entra com o Google. Criando uma senha, também pode entrar com e-mail e senha." class=Legenda
+          if trocando:
+            column gap=8:
+              if temSenha:
+                Campo(icone="cadeado", valor=senhaAtual, rotulo="Senha atual", email=false, completar="current-password", senha=true, olho=true, verSenha=verSenha, editar=editarAtual, enviar=salvarSenha, alternar=alternarSenha)
+              Campo(icone="cadeado", valor=senhaNova, rotulo="Nova senha", email=false, completar="new-password", senha=true, olho=!temSenha, verSenha=verSenha, editar=editarSenha, enviar=salvarSenha, alternar=alternarSenha)
+              RegrasDeSenha(senha=senhaNova)
+              Campo(icone="cadeado", valor=confirma, rotulo="Confirme a nova senha", email=false, completar="new-password", senha=true, olho=false, verSenha=verSenha, editar=editarConfirma, enviar=salvarSenha, alternar=alternarSenha)
+              if erro != "":
+                Erro(mensagem=erro, centro=false)
+              row gap=8:
+                column flex=1:
+                  Botao(rotulo="Cancelar", icone="", primario=false, compacto=false, carregando=false, desabilitado=salvando, press=fecharTroca)
+                column flex=1:
+                  Botao(rotulo="Salvar", icone="", primario=true, compacto=false, carregando=salvando, desabilitado=false, press=salvarSenha)
+          else:
+            if feito:
+              row align-items="center" gap=8 aria-live="polite":
+                Icone(nome="check", cor="destaque", tamanho=16, traco=2.2)
+                text "Senha salva." class=Suave color="texto"
+            Botao(rotulo=(temSenha ? "Alterar senha" : "Criar senha"), icone="cadeado", primario=false, compacto=false, carregando=false, desabilitado=false, press=abrirTroca)
+        Cartao(titulo="Tema"):
+          row flex-wrap="wrap" gap=4 role="radiogroup":
+            OpcaoDeTema(rotulo="Sistema", valor="system", tema=tema, escolher=escolherTema)
+            OpcaoDeTema(rotulo="Claro", valor="light", tema=tema, escolher=escolherTema)
+            OpcaoDeTema(rotulo="Escuro", valor="dark", tema=tema, escolher=escolherTema)
+            OpcaoDeTema(rotulo="Escuro OLED", valor="oled", tema=tema, escolher=escolherTema)
+        if !ehWeb():
+          Cartao(titulo="Vibração"):
+            Interruptor(ligado=vibracao, rotulo="Resposta tátil ao tocar, enviar e receber", press=alternarVibracao)
+        if memoriaVisivel:
+          Cartao(titulo="Memória"):
+            Interruptor(ligado=memoriaAtiva, rotulo="Lembrar informações entre conversas", press=alternarMemoria)
+            text "O USPapo guarda sozinho o que você contar e que ajude em novas conversas (curso, turmas, interesses, rotina…) para personalizar as respostas. Você pode esquecer cada item aqui. Desligada, ele não lê nem salva nada." class=Legenda
+            if itensDaMemoria.length == 0:
+              text "Nada guardado ainda." class=Suave
+            for item in itensDaMemoria key=`${item.chave}:${item.valor}`:
+              row align-items="center" gap=12:
+                column flex=1:
+                  if item.rotulo != "":
+                    text item.rotulo class=Suave
+                  text item.valor class=Corpo
+                BotaoDeIcone(icone="fechar", rotulo=`Esquecer: ${item.valor}`, tamanho=16, lado=28, ativo=false, press=esquecer(item.valor))
+            Botao(rotulo="Apagar memória", icone="lixo", primario=false, compacto=false, carregando=memoriaOcupada, desabilitado=(itensDaMemoria.length == 0), press=esquecerTudo)
+        if gerencia:
+          Cartao(titulo="Patrocínio"):
+            text "Os calendários (.ics) da sua entidade: viram eventos que o USPapo mostra aos alunos." class=Legenda
+            Botao(rotulo="Gerenciar arquivos", icone="seta", primario=false, compacto=false, carregando=false, desabilitado=false, press=irPatrocinio)
+        Cartao(titulo="Sobre"):
+          Linha(rotulo="Versão", valor="0.0.1")
+          link href="https://uspapo.turingusp.com" text-decoration="none" display="flex" align-self="flex-start" box-sizing="border-box":
+            text "uspapo.turingusp.com" class=Link
+          Assinatura(inicio=true)

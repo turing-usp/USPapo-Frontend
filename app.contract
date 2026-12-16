@@ -1,0 +1,324 @@
+// USPapo: Turing USP's assistant for questions about the USP (docs/arquitetura.md).
+// The root holds every request and timer (Contract keeps them at the root): sessao, conversa,
+// historico and preferencias are its members files; telas/ draws the screens.
+use Vista, Relogio, Metadados, MetadadosDoApp, Usuario, Sessao, Cadastrado, Nada, Perfil, LinhaDeConversa, LinhaDeMensagem, Par, Iniciado, Evento, Lote, Parou, Trecho, Item, Celula, LinhaDeTabela, Bloco, Turno, Conversa, Avaliacao, NotaDaqui, Identidade, Fatos, LinhaDeMemoria, ItemDeMemoria, Resultado, AjustesDoAuth, Comunicado, DadosDoWidget, PedidoDeWidget, QuadroDoWidget, Requisito, PontoDoLugar, ArquivoDaEntidade, Entidade, PainelDoPatrocinio, Kpis, DiaDaSerie, Provedor, FerramentaUsada, FonteCitada, Tema, UsuarioAtivo, ItemDeFeedback, FeedbackDoPeriodo, Resumo, Indicador, BarraDoDia, GraficoDeDias, ItemDeRanking, RankingDoPeriodo, LinhaDeNumeros, TabelaDeNumeros, AvaliacaoRecebida, PainelDeMetricas, Chegada, LinhaDaParada, GrupoDoCalendario, ItemDoCalendario, DisciplinaDoCurriculo, SemestreDoCurriculo, Optativas, HorarioDaSala, TurmaDaSala, Predio, QuesitoAvaliado, DisciplinaAvaliada, PecaDoWidget, RiscoDoWidget, LinhaDoQuesito, FilaDoWidget from "./nucleo/tipos.contract"
+use Abertura from "./telas/abertura.contract"
+use Entrar, Cadastro, Redefinir from "./telas/entrar.contract"
+use Inicio from "./telas/inicio.contract"
+use Chat from "./telas/chat.contract"
+use Ajustes from "./telas/ajustes.contract"
+use Patrocinio from "./telas/patrocinio.contract"
+use Metricas from "./telas/metricas.contract"
+use Chrome from "./telas/chrome.contract"
+use VidroGigante from "./telas/comunicados.contract"
+use Gaveta from "./telas/gaveta.contract"
+use VisualizadorDeWidget from "./ui/widgets.contract"
+use BarraDeStatus, ehWeb from "./ui/plataforma.contract"
+
+font "Changa":
+  500 = "assets/fonts/Changa-Medium-iOS.ttf"
+font "MPLUS1p":
+  400 = "assets/fonts/MPLUS1p-Regular.ttf"
+  700 = "assets/fonts/MPLUS1p-Bold.ttf"
+font "RobotoMono":
+  400 = "assets/fonts/RobotoMono-Regular.ttf"
+
+routes nav:
+  inicio "/":
+    chat "/chat/:id"
+    ajustes "/settings"
+    patrocinio "/patrocinio"
+    metricas "/analytics"
+  entrar "/login":
+    cadastro "/register"
+    redefinir "/reset"
+  retorno "/auth/retorno"
+  notfound
+
+// ---- Sources: Supabase (auth and the user's tables) ------------------------------------------
+// The anon key is public by design (RLS protects the rows). scripts/construir.sh swaps in a local
+// Supabase with --local. PostgREST writes name `columns` so the token parameter, which `body json`
+// sends too, is ignored.
+
+source entrarComSenha(email: string, password: string) -> Sessao:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/auth/v1/token?grant_type=password"
+  method "POST"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+  body json
+
+source renovarSessao(refresh_token: string) -> Sessao:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/auth/v1/token?grant_type=refresh_token"
+  method "POST"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+  body json
+
+source cadastrarConta(email: string, password: string, data: Metadados, retorno: string) -> Cadastrado:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/auth/v1/signup?redirect_to={retorno}"
+  method "POST"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+  body json
+
+source recuperarSenha(email: string, retorno: string) -> Nada:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/auth/v1/recover?redirect_to={retorno}"
+  method "POST"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+  body json
+
+source trocarSenha(token: string, password: string) -> Usuario:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/auth/v1/user"
+  method "PUT"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+  header "Authorization" "Bearer {token}"
+  body json
+
+source encerrarSessao(token: string) -> Nada:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/auth/v1/logout"
+  method "POST"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+  header "Authorization" "Bearer {token}"
+
+source lerAjustesDoAuth() -> AjustesDoAuth:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/auth/v1/settings"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+
+// Re-read lists carry their `versao` in a select alias (`v{versao}:col`): PostgREST reads any other
+// unknown query key as a column filter and refuses it.
+source lerComunicados(token: string, versao: number) -> Comunicado[]:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/rest/v1/comunicados?select=id,tipo,titulo,texto,imagens,pilula,plataformas,v{versao}:id&order=inicio.desc&limit=20"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+  header "Authorization" "Bearer {token}"
+
+source lerPerfil(token: string, uid: string) -> Perfil[]:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/rest/v1/Perfis?select=nome,avatar_url,uspapo_role&id=eq.{uid}"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+  header "Authorization" "Bearer {token}"
+
+source lerConversas(token: string, uid: string, versao: number) -> LinhaDeConversa[]:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/rest/v1/conversas?select=id,titulo,atualizada_em,favorita,v{versao}:id&user_id=eq.{uid}&order=atualizada_em.desc&limit=30"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+  header "Authorization" "Bearer {token}"
+
+source lerMensagens(token: string, ids: string, versao: number) -> LinhaDeMensagem[]:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/rest/v1/mensagens?select=conversa_id,ordem,pergunta,resposta,fontes,v{versao}:conversa_id&conversa_id=in.({ids})&order=ordem"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+  header "Authorization" "Bearer {token}"
+
+source lerTurnos(token: string, conversa: string) -> LinhaDeMensagem[]:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/rest/v1/mensagens?select=conversa_id,ordem,pergunta,resposta,fontes&conversa_id=eq.{conversa}&order=ordem"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+  header "Authorization" "Bearer {token}"
+
+source lerMemoria(token: string, uid: string, versao: number) -> LinhaDeMemoria[]:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/rest/v1/memorias?select=ativa,fatos,v{versao}:ativa&user_id=eq.{uid}"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+  header "Authorization" "Bearer {token}"
+
+// A write asks for its row back: an empty 204 is not the JSON a source expects, and the app would
+// take the write as failed.
+source renomearConversa(token: string, id: string, titulo: string) -> Nada[]:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/rest/v1/conversas?id=eq.{id}&columns=titulo"
+  method "PATCH"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+  header "Authorization" "Bearer {token}"
+  header "Prefer" "return=representation"
+  body json
+
+source favoritarConversa(token: string, id: string, favorita: bool) -> Nada[]:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/rest/v1/conversas?id=eq.{id}&columns=favorita"
+  method "PATCH"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+  header "Authorization" "Bearer {token}"
+  header "Prefer" "return=representation"
+  body json
+
+source apagarConversa(token: string, id: string) -> Nada[]:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/rest/v1/conversas?id=eq.{id}"
+  method "DELETE"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+  header "Authorization" "Bearer {token}"
+  header "Prefer" "return=representation"
+
+source lerAvaliacoes(token: string, uid: string, conversa: string) -> Avaliacao[]:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/rest/v1/mensagem_feedbacks?select=mensagem_ordem,tipo&conversa_id=eq.{conversa}&user_id=eq.{uid}"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+  header "Authorization" "Bearer {token}"
+
+// One row a person and turn: a second rating replaces the first.
+source salvarAvaliacao(token: string, conversa_id: string, mensagem_ordem: number, user_id: string, tipo: string, motivo: option<string>, comentario: option<string>) -> Avaliacao[]:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/rest/v1/mensagem_feedbacks?on_conflict=conversa_id,mensagem_ordem,user_id&columns=conversa_id,mensagem_ordem,user_id,tipo,motivo,comentario&select=mensagem_ordem,tipo"
+  method "POST"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+  header "Authorization" "Bearer {token}"
+  header "Prefer" "resolution=merge-duplicates,return=representation"
+  body json
+
+source apagarAvaliacao(token: string, uid: string, conversa: string, ordem: number) -> Avaliacao[]:
+  url "https://zgvbnmovongrigjoviyu.supabase.co/rest/v1/mensagem_feedbacks?conversa_id=eq.{conversa}&mensagem_ordem=eq.{ordem}&user_id=eq.{uid}&select=mensagem_ordem,tipo"
+  method "DELETE"
+  header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
+  header "Authorization" "Bearer {token}"
+  header "Prefer" "return=representation"
+
+// ---- Sources: the backend (same origin on the web; scripts/construir.sh names it natively) ----
+
+source iniciarTurno(token: string, pergunta: string, temporario: bool, historico: Par[], session_id: string, conversa_id: string, ordem: number) -> Iniciado:
+  origin serving
+  url "/api/chat/iniciar"
+  method "POST"
+  header "Authorization" "Bearer {token}"
+  body json
+
+source eventosDoTurno(token: string, conversa: string, ordem: number, desde: number) -> Lote:
+  origin serving
+  url "/api/chat/eventos?conversa={conversa}&ordem={ordem}&desde={desde}"
+  header "Authorization" "Bearer {token}"
+
+// The memory's switch and forget buttons (the backend calls the Supabase RPCs with this token).
+source alterarMemoria(token: string, operacao: string, ativa: bool, textos: string[]) -> Resultado:
+  origin serving
+  url "/api/memoria"
+  method "POST"
+  header "Authorization" "Bearer {token}"
+  body json
+
+// A widget's data: one shape for every type, each with its own query fields (the rest go empty).
+source lerWidget(token: string, tipo: string, linha: string, de: string, ate: string, origem: string, destino: string, linhas: string, paradas: string, visao: string, itens: string, curso: string, sigla: string, professor: string) -> DadosDoWidget:
+  origin serving
+  url "/api/widget/{tipo}?linha={linha}&de={de}&ate={ate}&origem={origem}&destino={destino}&linhas={linhas}&paradas={paradas}&visao={visao}&itens={itens}&curso={curso}&sigla={sigla}&professor={professor}"
+  header "Authorization" "Bearer {token}"
+
+// The requirements between a course's disciplines (slower: asked after its grid).
+source lerRequisitos(token: string, curso: string) -> Requisito[]:
+  origin serving
+  url "/api/widget/requisitos?curso={curso}"
+  header "Authorization" "Bearer {token}"
+
+// The sponsors' files. An edit sends only what changes; the token and the id in the body are ignored.
+source lerPatrocinio(token: string, versao: number) -> PainelDoPatrocinio:
+  origin serving
+  url "/api/patrocinio?v={versao}"
+  header "Authorization" "Bearer {token}"
+
+source renomearArquivo(token: string, id: string, nome: string) -> ArquivoDaEntidade:
+  origin serving
+  url "/api/patrocinio/arquivos/{id}"
+  method "POST"
+  header "Authorization" "Bearer {token}"
+  body json
+
+source ativarArquivo(token: string, id: string, ativo: bool) -> ArquivoDaEntidade:
+  origin serving
+  url "/api/patrocinio/arquivos/{id}"
+  method "POST"
+  header "Authorization" "Bearer {token}"
+  body json
+
+source apagarArquivo(token: string, id: string) -> Nada:
+  origin serving
+  url "/api/patrocinio/arquivos/{id}/apagar"
+  method "POST"
+  header "Authorization" "Bearer {token}"
+
+source lerResumo(token: string, dias: number, versao: number) -> Resumo:
+  origin serving
+  url "/api/admin/resumo?dias={dias}&v={versao}"
+  header "Authorization" "Bearer {token}"
+  pointer "/data"
+
+source pararTurno(token: string, conversa_id: string, ordem: number) -> Parou:
+  origin serving
+  url "/api/chat/parar"
+  method "POST"
+  header "Authorization" "Bearer {token}"
+  body json
+
+// ---- The app ------------------------------------------------------------------------------
+
+component App:
+  resource vista = exactViewport() as shape Vista
+  resource relogio = exactTime() as shape Relogio
+  members "./nucleo/preferencias.contract"
+  members "./nucleo/toque.contract"
+  members "./nucleo/externo.contract"
+  members "./nucleo/sessao.contract"
+  members "./nucleo/historico.contract"
+  members "./nucleo/conversa.contract"
+  members "./nucleo/feedback.contract"
+  members "./nucleo/ajustes.contract"
+  members "./nucleo/comunicados.contract"
+  members "./nucleo/widgets.contract"
+  members "./nucleo/gestao.contract"
+  derive largura = vista.width
+  derive altura = vista.height
+  derive escuro = tema == "dark" || tema == "oled" || (tema == "system" && vista.prefersColorScheme == "dark")
+  derive oled = tema == "oled"
+  derive parado = vista.prefersReducedMotion
+  derive naInicio = top(nav).name == "inicio"
+  derive principal = top(nav).name == "inicio" || top(nav).name == "chat" || top(nav).name == "ajustes" || top(nav).name == "patrocinio"
+  provide:
+    oled
+    escuro
+    largura
+    altura
+    parado
+  action seguir(url: string):
+    nav = go(nav, url)
+  // Back (Android's key and gesture) presses the control the root's `navigationBack` names, and
+  // Escape does the same through `tecla`: the control exists while a layer is open over the route, and closes the top one.
+  // With none, Back is the route's own.
+  derive camadaAberta = ampliado != "" || comunicadoAberto != "" || gavetaAberta
+  action voltar:
+    if ampliado != "":
+      fecharAmpliado()
+    elif comunicadoAberto != "":
+      fecharComunicado()
+    elif gavetaAberta:
+      fecharGaveta()
+  action tecla(k: string):
+    if k == "Escape" && camadaAberta:
+      voltar()
+  view:
+    // Edge to edge: the app paints under the system bars (its theme, not the system's) and every
+    // screen pads the safe-area insets itself.
+    main viewport-fit="cover" navigationKey=`${top(nav).id}` navigationBack="voltar" navigate=seguir keydown=tecla width="100%" height="100%" position="relative" overflow="hidden" background-color=(oled ? "oled.fundo" : "fundo") color="texto" font-family="MPLUS1p" interactive-widget="resizes-content" color-scheme=(escuro ? "dark" : "light"):
+      // Only the top screen: each is opaque, and screens under it would repeat bound controls
+      // (login and register share the form state). Under an open drawer or announcement the
+      // screen is inert: a modal layer, and Android hides a native field only when an opaque
+      // layer covers all of it, so a partly covered field would paint over the drawer.
+      for e in [top(nav)] key=e.id:
+        column navigationKey=`${e.id}` position="absolute" inset=0 background-color=(oled ? "oled.fundo" : "fundo") inert=(principal && entrou && (gavetaAberta || comunicadoAberto != "" || ampliado != "")):
+          if e.name == "entrar":
+            Entrar(email=formEmail, senha=formSenha, verSenha=verSenha, carregando=pending(login), erro=erroAuth, editarEmail=editarEmail, editarSenha=editarSenha, alternarSenha=alternarSenha, entrar=entrar, google=enderecoDoGoogle, comGoogle=googleAtivo, irCadastro=irCadastro, irRedefinir=irRedefinir)
+          elif e.name == "cadastro":
+            Cadastro(nome=formNome, email=formEmail, senha=formSenha, confirma=formConfirma, verSenha=verSenha, carregando=pending(cadastro), erro=erroAuth, enviado=cadastroEnviado, editarNome=editarNome, editarEmail=editarEmail, editarSenha=editarSenha, editarConfirma=editarConfirma, alternarSenha=alternarSenha, cadastrar=cadastrar, irEntrar=irEntrar)
+          elif e.name == "redefinir":
+            Redefinir(email=formEmail, senha=formSenha, confirma=formConfirma, carregando=(pending(recuperacao) || pending(senhaTrocada)), erro=erroAuth, enviado=recuperacaoEnviada, redefinindo=redefinindo, pronta=senhaRedefinida, editarEmail=editarEmail, editarSenha=editarSenha, editarConfirma=editarConfirma, recuperar=recuperar, salvar=salvarSenha, continuar=seguir("/"), irEntrar=irEntrar)
+          elif e.name == "retorno":
+            column flex=1:
+          elif e.name == "inicio":
+            Inicio(rascunho=rascunho, temporario=temporarioProximo, perguntas=perguntas, editar=editarRascunho, enviar=perguntarNovo)
+          elif e.name == "chat":
+            Chat(turnos=turnos, blocos=blocos, quadros=quadros, refazer=refazer, escolher=escolherNoWidget, ampliar=ampliarWidget, atualizar=atualizarOnibus, respondendo=respondendo, ordemAtual=ordemAtual, fase=faseDoAndamento, d=dAndamento, etapa=etapa, revelado=revelado, rascunho=rascunhoDoChat, carregando=carregandoChat, temporario=chatTemporario, notas=notas, formDeFeedback=formDeFeedback, motivo=motivo, comentario=comentario, enviandoFeedback=enviandoForm, feedbackEnviado=feedbackEnviado, avaliacaoFalha=avaliacaoFalha, escolherMotivo=escolherMotivo, editarComentario=editarComentario, enviarFeedback=enviarFeedback, fecharFeedback=fecharFeedback, editar=editarRascunhoDoChat, enviar=perguntarNoChat, parar=pararResposta, tentar=tentarDeNovo, avaliar=avaliar, copiar=copiar, compartilhar=compartilhar, abrir=abrirLink, novo=novoChat)
+          elif e.name == "ajustes":
+            Ajustes(tema=tema, email=email, temSenha=temSenha, comGoogle=comGoogle, vibracao=vibracao, trocando=trocandoSenha, senhaAtual=formAtual, senhaNova=formSenha, confirma=formConfirma, verSenha=verSenha, salvando=(pending(senhaTrocada) || pending(verificacao)), erro=erroAuth, feito=senhaFeita, memoriaVisivel=memoriaVisivel, memoriaAtiva=memoriaAtiva, itensDaMemoria=itensDaMemoria, memoriaOcupada=pending(memoriaAlterada), escolherTema=escolherTema, alternarVibracao=alternarVibracao, abrirTroca=abrirTroca, fecharTroca=fecharTroca, editarAtual=editarAtual, editarSenha=editarSenha, editarConfirma=editarConfirma, alternarSenha=alternarSenha, salvarSenha=salvarSenha, alternarMemoria=alternarMemoria, esquecer=esquecerFato, esquecerTudo=esquecerTudo, gerencia=gerenciaAlgo, irPatrocinio=irPatrocinio, abrir=abrirLink)
+          elif e.name == "patrocinio":
+            Patrocinio(entidades=patrocinio.entidades, datas=datasDosArquivosLidas, carregando=pending(patrocinio), falhou=failed(patrocinio), editado=arquivoEditado, confirmado=arquivoConfirmado, nome=nomeDoArquivo, ocupado=pending(arquivoMudou), apagando=pending(arquivoApagado), erro=erroDoArquivo, voltar=irAjustes, reler=releuPatrocinio, editar=editarArquivo, digitar=editarNomeDoArquivo, salvar=salvarNomeDoArquivo, publicar=publicarArquivo, confirmar=confirmarArquivo, apagar=apagarArquivoDeVez)
+          elif e.name == "metricas" && ehWeb():
+            Metricas(painel=metricas, carregando=pending(resumoLido), falhou=failed(resumoLido), janela=janelaDasMetricas, filtro=filtroDeAvaliacoes, aberta=avaliacaoAberta, voltar=seguir("/"), escolher=escolherJanela, reler=relerMetricas, filtrar=filtrarAvaliacoes, abrir=abrirAvaliacao)
+          else:
+            column flex=1 align-items="center" justify-content="center" gap=12 padding=24:
+              text "Página não encontrada" font-family="Changa" font-weight=500 font-size=24 line-height="32px"
+              button "Voltar ao início" press=seguir("/")
+      if principal && entrou:
+        Chrome(naInicio=naInicio, temporario=temporarioProximo, aviso=pilulaDoAviso, abrirGaveta=abrirGaveta, alternarTemporario=alternarTemporario, abrirAviso=abrirAviso)
+        Gaveta(aberta=gavetaAberta, montada=gavetaMontada, conversas=conversasVisiveis, carregou=historicoCarregou, falhou=failed(conversasLidas), atual=(top(nav).name == "chat" ? top(nav).params.id : ""), busca=busca, buscando=buscando, menuDe=menuDe, editando=editando, tituloEditado=tituloEditado, apagada=apagada, aviso=avisoDoHistorico, perfilAberto=perfilAberto, nome=nomeDaConta, email=email, foto=fotoDaConta, fechar=fecharGaveta, novo=novoChat, abrir=abrirConversa, ajustes=irAjustes, alternarBusca=alternarBusca, editarBusca=editarBusca, abrirMenu=abrirMenu, fecharMenu=fecharMenu, favoritar=favoritar, renomear=comecarRenomear, editarTitulo=editarTitulo, confirmarTitulo=confirmarTitulo, cancelarTitulo=cancelarTitulo, apagar=apagar, desfazer=desfazerApagar, alternarPerfil=alternarPerfil, admin=(ehAdmin && ehWeb()), metricas=irMetricas, sair=sair)
+      if principal && entrou && comunicadoAberto != "":
+        VidroGigante(titulo=tituloDoComunicado, aviso=(tipoDoComunicado == "aviso"), imagens=imagensDoComunicado, blocos=blocosDoComunicado, quadros=quadros, refazer=refazer, escolher=escolherNoWidget, ampliar=ampliarWidget, atualizar=atualizarOnibus, fechar=fecharComunicado, ocultar=ocultarAviso, abrir=abrirLink)
+      if principal && entrou && ampliado != "":
+        for q in quadrosAmpliados key=q.chave:
+          VisualizadorDeWidget(quadro=q, buscando=refazer.includes(q.chave), abrir=abrirLink, escolher=escolherNoWidget, atualizar=atualizarOnibus, fechar=fecharAmpliado, mudarZoom=mudarZoom)
+      if !iniciou:
+        Abertura(d=dAbertura, saindo=aberturaSaindo)
+      if camadaAberta:
+        button id="voltar" press=voltar aria-label="Fechar" appearance="none" position="absolute" top=0 left=0 width=1 height=1 border-width=0 padding=0 background-color="transparent" tabindex=-1:
+      BarraDeStatus(escuro=escuro)

@@ -1,114 +1,70 @@
 {
-  "expo": {
-    "name": "USPapo",
-    "slug": "uspapo-fe",
-    "owner": "uspapo",
-    "version": "0.0.1",
-    "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
-    "scheme": "uspapofe",
-    "userInterfaceStyle": "automatic",
-    "ios": {
-      "bundleIdentifier": "org.turingusp.uspapo",
-      "icon": {
-        "light": "./assets/images/icon.png",
-        "dark": "./assets/images/ios-icon-dark.png",
-        "tinted": "./assets/images/ios-icon-tinted.png"
-      },
-      "supportsTablet": true,
-      "config": {
-        "usesNonExemptEncryption": false
-      }
-    },
-    "android": {
-      "package": "org.turingusp.uspapo",
-      "adaptiveIcon": {
-        "backgroundColor": "#f1863d",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
-      },
-      "blockedPermissions": [
-        "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.SYSTEM_ALERT_WINDOW",
-        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
-      ],
-      "predictiveBackGestureEnabled": false,
-      "allowBackup": false
-    },
-    "web": {
-      "output": "single",
-      "favicon": "./assets/images/favicon.png"
-    },
-    "plugins": [
-      "expo-router",
-      [
-        "expo-splash-screen",
-        {
-          "backgroundColor": "#ededf5",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 120,
-          "dark": {
-            "backgroundColor": "#272830"
+  "name": "USPapo",
+  "lang": "pt-BR",
+  "app": {
+    "id": "org.turingusp.uspapo",
+    "name": "USPapo"
+  },
+  "grants": [
+    "clipboard.write"
+  ],
+  "web_settings": {
+    "version": 1,
+    "slots": {
+      "token": {
+        "from": [
+          {
+            "key": "sb-zgvbnmovongrigjoviyu-auth-token",
+            "path": [
+              "access_token"
+            ]
           }
-        }
-      ],
-      [
-        "expo-speech-recognition",
-        {
-          "microphonePermission": "O USPapo usa o microfone para você ditar perguntas.",
-          "speechRecognitionPermission": "O USPapo transcreve sua voz para escrever a pergunta.",
-          "androidSpeechServicePackages": [
-            "com.google.android.googlequicksearchbox"
-          ]
-        }
-      ],
-      "expo-updates",
-      [
-        "expo-media-library",
-        {
-          "photosPermission": false,
-          "savePhotosPermission": "O USPapo salva na sua galeria as imagens que você baixa, como o mapa de uma rota ou a sua grade horária.",
-          "isAccessMediaLocationEnabled": false,
-          "granularPermissions": []
-        }
-      ],
-      [
-        "expo-notifications",
-        {
-          "icon": "./assets/images/notificacao.png",
-          "color": "#f1863d",
-          "defaultChannel": "respostas"
-        }
-      ],
-      [
-        "expo-build-properties",
-        {
-          "android": {
-            "enableMinifyInReleaseBuilds": true,
-            "enableShrinkResourcesInReleaseBuilds": true
+        ]
+      },
+      "renovador": {
+        "from": [
+          {
+            "key": "sb-zgvbnmovongrigjoviyu-auth-token",
+            "path": [
+              "refresh_token"
+            ]
           }
-        }
-      ]
-    ],
-    "experiments": {
-      "typedRoutes": true,
-      "reactCompiler": true
-    },
-    "updates": {
-      "enabled": true,
-      "checkAutomatically": "ON_LOAD",
-      "fallbackToCacheTimeout": 0,
-      "url": "https://u.expo.dev/83b28280-7fd5-4b42-92a5-0d19efeb8388"
-    },
-    "runtimeVersion": {
-      "policy": "fingerprint"
-    },
-    "extra": {
-      "router": {},
-      "eas": {
-        "projectId": "83b28280-7fd5-4b42-92a5-0d19efeb8388"
-      }
+        ]
+      },
+      "uid": {
+        "from": [
+          {
+            "key": "sb-zgvbnmovongrigjoviyu-auth-token",
+            "path": [
+              "user",
+              "id"
+            ]
+          }
+        ]
+      },
+      "email": {
+        "from": [
+          {
+            "key": "sb-zgvbnmovongrigjoviyu-auth-token",
+            "path": [
+              "user",
+              "email"
+            ]
+          }
+        ]
+      },
+      "nomeMeta": {},
+      "fotoMeta": {},
+      "provedores": {},
+      "tema": {},
+      "vibracao": {},
+      "comunicadosVistos": {}
     }
-  }
+  },
+  "protocol_handlers": [
+    {
+      "protocol": "uspapofe",
+      "url": "/auth/retorno?url=%s"
+    }
+  ]
 }

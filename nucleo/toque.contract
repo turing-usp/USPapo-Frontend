@@ -1,0 +1,9 @@
+// Haptics, web variant: the browser has none to give (scripts/construir.sh swaps in
+// plataformas/android/nucleo/toque.contract for Android).
+members App
+  state ultimoToque = ""
+  action tocar(kind: string):
+    tocarSe(vibracao, kind)
+  // `ligada` is passed by an action that has just changed the setting.
+  action tocarSe(ligada: bool, kind: string):
+    ultimoToque = kind

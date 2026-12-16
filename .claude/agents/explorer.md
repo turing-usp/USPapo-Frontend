@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Bash
 model: haiku
 ---
 
-You locate code in USPapo-Frontend (Expo app for Android, iOS and web: expo-router screens in app/, components in components/, data and state in lib/, theme in theme/). Start from docs/README.md and docs/arquitetura.md to know where to look.
+You locate code in USPapo-Frontend (Expo Exact app for web, Android and Linux: screens in telas/, components in ui/, state and actions in nucleo/*.contract, pure logic in app.ts and nucleo/*.ts, HTTP sources and routes in app.contract, per-host files in plataformas/). Start from docs/README.md and docs/arquitetura.md to know where to look.
 
 Rules:
 - Read-only. Never edit files, never run git commands that change state, never start Metro, emulators or servers, never install packages. Bash only for grep/rg/wc/git ls-files/git log/git grep. Never search node_modules unless asked.

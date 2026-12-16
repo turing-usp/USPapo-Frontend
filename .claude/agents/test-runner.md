@@ -1,6 +1,6 @@
 ---
 name: test-runner
-description: Runs the USPapo-Frontend checks a change affects (jest subsets, typecheck, lint) and reports failures with their probable cause. Use after edits instead of running checks in the main context; it never edits code.
+description: Runs the USPapo-Frontend checks a change affects (bun tests, exact check for web and Android) and reports failures with their probable cause. Use after edits instead of running checks in the main context; it never edits code.
 tools: Bash, Read, Grep, Glob
 model: haiku
 ---
@@ -8,8 +8,9 @@ model: haiku
 You run checks for USPapo-Frontend and report results. See docs/testes.md for the suite layout.
 
 How:
-- Run the smallest relevant jest subset first (`npx jest tests/<file> --ci`, or `npx jest --findRelatedTests <changed files> --ci`), then the CI trio when asked or when the change is cross-cutting: `npm run typecheck && npm run lint && npm test -- --ci`.
-- Never start Metro, emulators, EAS commands or builds; never publish anything; never edit files or install packages.
+- Run `bun test tests`, then `exact check web`, then `(cd "$(scripts/construir.sh preparar android)" && exact check android)`. Put `$HOME/.bun/bin` and `$HOME/.cargo/bin` on the PATH.
+- A full build (`scripts/construir.sh`) only when asked: `exact check android` does not compile app.ts, the build does.
+- Never start emulators or publish anything; never edit files or install packages.
 
 Report (short):
 - Commands run and pass/fail counts.

@@ -1,0 +1,285 @@
+// The open conversation: send a question, follow the server's answer by polling, reveal it at a
+// reading pace, stop, retry, rate, copy and share. The server is the single writer of turns.
+use Turno, Par, Iniciado, Lote, Parou, LinhaDeMensagem, Bloco from "./tipos.contract"
+use marcaD, quadrosEntrada, quadrosLaco, quadrosColapso, quadrosRepousoAndamento from "../ui/graficos.contract"
+members App
+  state conversaAtual = ""
+  state chatTemporario = false
+  state turnos: Turno[200] = []
+  state respondendo = false
+  // The turn being answered (or revealed); -1 when none.
+  state ordemAtual = -1
+  state desde = 0
+  state sondaDe = ""
+  state sondaFalhas = 0
+  state retomando = false
+  state etapa = ""
+  // Characters of the current answer on screen, and when they were last advanced.
+  state revelado = 0
+  state rascunho = ""
+  state rascunhoDoChat = ""
+  state pedidos = 0
+  // The progress mark (Andamento): "pensando" loops; "colapsar"/"assentar" wait for the loop's
+  // next corner, then "colapso" folds it into the answer's cursor ("escrevendo" follows) and
+  // "assento" settles it into the still logo (an error or a stop before any text).
+  state faseDoAndamento = ""
+  state quadroDoChat = 0
+  state ancoraDoAndamento = 0
+  state andamentoDesde = 0
+
+  resource perguntas = sortearPerguntas() with relogio.seed as shape number[]
+  resource blocos = blocosDaResposta(t.ordem == ordemAtual ? t.resposta.slice(0, revelado) : t.resposta, t.ordem == ordemAtual && (respondendo || revelado < t.resposta.length), floor(min(768, largura)) - 32) for t in turnos key=t.ordem as shape Bloco[]
+
+  mutation inicio as shape Iniciado then listarConversa
+  mutation lote as shape Lote then aplicarLote
+  mutation parada as shape Parou then listarConversa
+  mutation leitura as shape LinhaDeMensagem[] then carregouTurnos
+
+  derive carregandoChat = pending(leitura)
+  derive tamanhoDaResposta = match first(turnos.filter(t => t.ordem == ordemAtual)) { case some(t) => t.resposta.length, case none => 0 }
+  derive falhaDoInicio = match failure(inicio) { case some(f) => f.code, case none => "" }
+  derive dAndamento = faseDoAndamento == "colapso" ? quadrosColapso(ancoraDoAndamento).at(min(10, quadroDoChat - andamentoDesde)) ?? marcaD() : (faseDoAndamento == "assento" ? quadrosRepousoAndamento(ancoraDoAndamento).at(min(13, quadroDoChat - andamentoDesde)) ?? marcaD() : (faseDoAndamento == "" || faseDoAndamento == "escrevendo" || parado ? marcaD() : (quadroDoChat < 6 ? quadrosEntrada().at(quadroDoChat) ?? marcaD() : quadrosLaco().at((quadroDoChat - 6) % 48) ?? marcaD())))
+  derive naRotaDeOutroChat = top(nav).name == "chat" && top(nav).params.id != conversaAtual
+
+  task sondar when respondendo:
+    every(350, sondarEventos)
+  task andar when faseDoAndamento != "" && faseDoAndamento != "escrevendo":
+    every(33, andarAndamento)
+  task revelar when revelado < tamanhoDaResposta && faseDoAndamento == "escrevendo":
+    every(50, revelarMais)
+  task inicioFalhou when falhaDoInicio != "" key=falhaDoInicio:
+    after(1, mostrarFalhaDoInicio)
+  task abrirDaRota when naRotaDeOutroChat && sessaoPronta:
+    after(1, abrirChatDaRota)
+
+  // Enter sends: a line break typed at the end of the draft is the send key, not text.
+  action editarRascunho(v: string):
+    if enterEnvia(v, rascunho):
+      perguntarNovo(rascunho)
+    else:
+      rascunho = v
+  action editarRascunhoDoChat(v: string):
+    if enterEnvia(v, rascunhoDoChat):
+      perguntarNoChat()
+    else:
+      rascunhoDoChat = v
+
+  action novoChat:
+    fecharGaveta()
+    sairDaConversa()
+  // A new chat with the drawer as it is (it holds the undo of a deletion).
+  action sairDaConversa:
+    conversaAtual = ""
+    turnos = []
+    respondendo = false
+    faseDoAndamento = ""
+    ordemAtual = -1
+    etapa = ""
+    rascunhoDoChat = ""
+    nav = go(nav, "/")
+
+  // Opens a saved conversation: its turns come from Supabase (a pending one is followed again).
+  action abrirChat(id: string):
+    conversaAtual = id
+    chatTemporario = false
+    turnos = []
+    respondendo = false
+    faseDoAndamento = ""
+    ordemAtual = -1
+    etapa = ""
+    rascunhoDoChat = ""
+    send leitura = lerTurnos(token, id)
+    if !(top(nav).name == "chat" && top(nav).params.id == id):
+      nav = go(nav, path("chat", id))
+
+  action abrirChatDaRota:
+    if naRotaDeOutroChat:
+      abrirChat(top(nav).params.id)
+
+  action carregouTurnos:
+    match leitura:
+      case some(linhas):
+        let salvas = sortBy(linhas.slice(0, 200).filter(l => l.conversa_id == conversaAtual), l => l.ordem)
+        let pendentes = salvas.filter(l => (l.resposta ?? "") == "")
+        turnos = salvas.map(l => Turno(ordem=l.ordem, pergunta=l.pergunta, resposta=l.resposta ?? "", fontes=l.fontes ?? [], completo=(l.resposta ?? "") != "", erro="", nota=""))
+        scrollIntoView("fim", block="end")
+        match first(pendentes):
+          case some(p):
+            seguirTurno(p.ordem, true)
+          case none:
+            ordemAtual = -1
+            faseDoAndamento = ""
+      case none:
+        turnos = []
+
+  // Starts following turn `ordem` from its first event.
+  action seguirTurno(ordem: number, retomar: bool):
+    ordemAtual = ordem
+    desde = 0
+    sondaFalhas = 0
+    sondaDe = ""
+    retomando = retomar
+    etapa = ""
+    revelado = 0
+    respondendo = true
+    faseDoAndamento = "pensando"
+    quadroDoChat = 0
+
+  // One frame of the mark (a 400 ms step is twelve frames).
+  action andarAndamento:
+    let q = quadroDoChat + 1
+    let laco = q - 6
+    quadroDoChat = q
+    if (faseDoAndamento == "colapsar" || faseDoAndamento == "assentar") && (parado || (laco >= 0 && laco % 12 == 0)):
+      ancoraDoAndamento = floor(max(0, laco) / 12) % 4
+      andamentoDesde = q
+      faseDoAndamento = parado ? (faseDoAndamento == "colapsar" ? "escrevendo" : "") : (faseDoAndamento == "colapsar" ? "colapso" : "assento")
+    elif faseDoAndamento == "colapso" && q - andamentoDesde >= 11:
+      faseDoAndamento = "escrevendo"
+    elif faseDoAndamento == "assento" && q - andamentoDesde >= 14:
+      faseDoAndamento = ""
+
+  // A question from the home screen: a new conversation (temporary when the toggle was on).
+  action perguntarNovo(texto: string):
+    let pergunta = texto.trim()
+    let temporario = temporarioProximo
+    let vazio = turnos.filter(t => false).map(t => Par(pergunta=t.pergunta, resposta=t.resposta))
+    if pergunta != "" && entrou:
+      let id = novoUuid(relogio.epochAtZero + performanceNow(), pedidos, floor(relogio.seed), uid)
+      pedidos = pedidos + 1
+      conversaAtual = id
+      chatTemporario = temporario
+      temporarioProximo = false
+      rascunho = ""
+      rascunhoDoChat = ""
+      turnos = [Turno(ordem=0, pergunta=pergunta, resposta="", fontes=[], completo=false, erro="", nota="")]
+      seguirTurno(0, false)
+      send inicio = iniciarTurno(token, pergunta, temporario, vazio, id, id, 0)
+      tocar("impact-light")
+      nav = go(nav, path("chat", id))
+
+  // A question in the open conversation; the failed last question again keeps its turn.
+  action perguntarNoChat:
+    let pergunta = rascunhoDoChat.trim()
+    if pergunta != "" && !respondendo && conversaAtual != "":
+      enviarTurno(pergunta)
+      rascunhoDoChat = ""
+
+  action tentarDeNovo:
+    match first(turnos.filter(t => t.erro != "")):
+      case some(t):
+        enviarTurno(t.pergunta)
+      case none:
+        etapa = ""
+
+  action enviarTurno(pergunta: string):
+    let falhou = turnos.filter(t => t.erro != "" && t.pergunta == pergunta)
+    let respondidos = turnos.filter(t => t.completo && t.erro == "")
+    let ordem = falhou.length > 0 ? falhou.at(0)?.ordem ?? respondidos.length : respondidos.length
+    let anteriores = respondidos.filter(t => t.ordem < ordem)
+    let historico = anteriores.slice(max(0, anteriores.length - 6)).map(t => Par(pergunta=t.pergunta, resposta=t.resposta))
+    turnos = respondidos.filter(t => t.ordem < ordem).concat([Turno(ordem=ordem, pergunta=pergunta, resposta="", fontes=[], completo=false, erro="", nota="")])
+    seguirTurno(ordem, false)
+    send inicio = iniciarTurno(token, pergunta, chatTemporario, historico, conversaAtual, conversaAtual, ordem)
+    scrollIntoView(`turno-${ordem}`, block="start")
+    tocar("impact-light")
+
+  action sondarEventos:
+    if !pending(inicio) && !pending(lote) && falhaDoInicio == "":
+      let falhas = failed(lote) && sondaDe == `${conversaAtual}:${ordemAtual}` ? sondaFalhas + 1 : sondaFalhas
+      sondaFalhas = falhas
+      if falhas > 60:
+        falharTurno("Sem conexão. Verifique sua internet e tente de novo.")
+      else:
+        sondaDe = `${conversaAtual}:${ordemAtual}`
+        send lote = eventosDoTurno(token, conversaAtual, ordemAtual, desde)
+
+  // Folds one batch of events into the turn being answered (a batch for another turn is dropped).
+  action aplicarLote:
+    match lote:
+      case some(r):
+        if respondendo && sondaDe == `${conversaAtual}:${ordemAtual}`:
+          let eventos = r.eventos.slice(0, 4000)
+          let texto = eventos.filter(e => e.type == "text").map(e => e.delta ?? "").join("")
+          let estados = eventos.filter(e => e.type == "status").map(e => (e.text ?? "").trim()).filter(s => s != "")
+          let listas = eventos.filter(e => e.type == "sources").map(e => e.urls ?? [])
+          let erros = eventos.filter(e => e.type == "error").map(e => e.message ?? falhaGeral())
+          let fim = r.fim || eventos.filter(e => e.type == "end").length > 0
+          let atual = first(turnos.filter(t => t.ordem == ordemAtual))
+          let resposta = (match atual { case some(t) => t.resposta, case none => "" }) + texto
+          let vazia = fim && erros.length == 0 && resposta.trim() == ""
+          let erro = erros.length > 0 ? erros.at(0) ?? falhaGeral() : (vazia ? "A resposta chegou vazia. Tente de novo." : "")
+          turnos = turnos.map(t => t.ordem == ordemAtual ? t with { resposta: resposta, fontes: listas.length > 0 ? listas.at(listas.length - 1) ?? t.fontes : t.fontes, completo: fim && erro == "", erro: erro } : t)
+          desde = r.proximo
+          if faseDoAndamento == "pensando" && (resposta != "" || erro != ""):
+            faseDoAndamento = resposta != "" ? "colapsar" : "assentar"
+          sondaFalhas = 0
+          retomando = false
+          if estados.length > 0:
+            etapa = (estados.at(estados.length - 1) ?? "").slice(0, 60)
+          if fim || erro != "":
+            respondendo = false
+            if !chatTemporario:
+              historicoVersao = historicoVersao + 1
+            if erro != "":
+              tocar("error")
+            else:
+              tocar("success")
+      case none:
+        sondaFalhas = sondaFalhas
+
+  action falharTurno(mensagem: string):
+    turnos = turnos.map(t => t.ordem == ordemAtual ? t with { erro: mensagem, completo: false } : t)
+    respondendo = false
+    if faseDoAndamento == "pensando":
+      faseDoAndamento = "assentar"
+    tocar("error")
+
+  action mostrarFalhaDoInicio:
+    if respondendo:
+      falharTurno(falhaDoInicio == "offline" || falhaDoInicio == "timeout" || falhaDoInicio == "refused" ? "Sem conexão. Verifique sua internet e tente de novo." : falhaGeral())
+
+  // The server has created the conversation (or saved what was stopped): the drawer lists it.
+  action listarConversa:
+    if !chatTemporario:
+      historicoVersao = historicoVersao + 1
+
+  // "Parar": the server stops and saves the partial answer; here the turn ends with a note.
+  action pararResposta:
+    let tamanho = tamanhoDaResposta
+    if respondendo:
+      send parada = pararTurno(token, conversaAtual, ordemAtual)
+      turnos = turnos.map(t => t.ordem == ordemAtual ? t with { completo: true, nota: "A resposta foi interrompida." } : t)
+      respondendo = false
+      revelado = tamanho
+      if faseDoAndamento != "escrevendo":
+        faseDoAndamento = "assentar"
+      tocar("impact-medium")
+
+  // The reading pace, one step per 50 ms tick: at least 30 characters a second, the rest within
+  // 0.25 s while it streams and within 0.08 s once complete.
+  action revelarMais:
+    let restante = tamanhoDaResposta - revelado
+    let ritmo = max(30, restante / (respondendo ? 0.25 : 0.08))
+    revelado = parado ? tamanhoDaResposta : min(tamanhoDaResposta, revelado + max(1, floor(ritmo * 0.05)))
+
+  action copiar(texto: string):
+    copyText(texto)
+    tocar("impact-light")
+
+fn enterEnvia(novo: string, antigo: string) -> bool = novo.length == antigo.length + 1 && novo.endsWith("\n") && novo.startsWith(antigo)
+
+fn falhaGeral() -> string = "Não consegui falar com o USPapo agora. Tente de novo em instantes."
+
+// A conversation's id, shaped like a version 4 UUID and unique by construction, not by chance
+// (a launch's seed has only 32 random bits): the time in ms and a counter set one person's ids
+// apart; the person's own id, offset by the seed, sets people apart.
+fn potencia16(k: number) -> number = [1, 16, 256, 4096, 65536, 1048576, 16777216, 268435456, 4294967296, 68719476736, 1099511627776, 17592186044416].at(k) ?? 1
+fn digito(n: number, k: number) -> string = "0123456789abcdef".slice(floor(n / potencia16(k)) % 16, floor(n / potencia16(k)) % 16 + 1)
+fn hexDe(n: number, casas: number) -> string = range(casas).map(k => digito(n, casas - 1 - k)).join("")
+// The last 12 hex digits of an id, zero-padded; valorHex reads them (a non-hex digit counts as 0).
+fn cauda(id: string) -> string = `000000000000${id.slice(0, 64).replaceAll("-", "")}`.slice(id.slice(0, 64).replaceAll("-", "").length, id.slice(0, 64).replaceAll("-", "").length + 12)
+fn valorHex(h: string) -> number = sum(range(12).map(i => max(0, "0123456789abcdef".indexOf(h.slice(i, i + 1).toLowerCase())) * potencia16(11 - i)))
+fn mistura(uid: string, semente: number) -> number = (valorHex(cauda(uid)) + ((semente % 1000003) * 2654435761) % 281474976710656) % 281474976710656
+fn tracejar(h: string) -> string = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`
+fn novoUuid(ms: number, contador: number, semente: number, uid: string) -> string = tracejar(`${hexDe(floor(ms), 11)}${digito(contador, 0)}4${hexDe(semente % 4096, 3)}${"89ab".slice(floor(semente / 4096) % 4, floor(semente / 4096) % 4 + 1)}${hexDe(floor(semente / 16384) % 4096, 3)}${hexDe(mistura(uid, semente), 12)}`)

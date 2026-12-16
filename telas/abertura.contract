@@ -1,0 +1,13 @@
+// The opening: the mark turns while the session loads (at least two steps), settles into the
+// still logo, then fades over the first screen (docs/interface.md).
+use MarcaAnimada from "../ui/desenhos.contract"
+
+component Abertura:
+  props:
+    d: string
+    saindo: bool
+  inject:
+    escuro: bool
+  view:
+    column position="absolute" inset=0 z-index=100 align-items="center" justify-content="center" background-color="fundo" opacity=(saindo ? 0 : 1) transition="opacity 220ms ease-in" pointer-events=(saindo ? "none" : "auto") aria-label="Abrindo o USPapo":
+      MarcaAnimada(d=d, altura=120, cor="marca")

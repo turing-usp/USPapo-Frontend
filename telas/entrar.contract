@@ -1,0 +1,192 @@
+// The auth screens: login, register and password recovery, centered over the canvas with the mark
+// above and the Turing signature below (docs/interface.md).
+use Marca, Assinatura, Botao, Erro, Corpo, Suave, Legenda, Titulo, Link from "../ui/base.contract"
+use Icone, GoogleG from "../ui/desenhos.contract"
+use Tocavel, TocavelAmplo, CampoNu, CampoDeVidro, PilulaDoGoogle from "../ui/plataforma.contract"
+use Regra from "../nucleo/tipos.contract"
+use regrasDaSenha from "../nucleo/sessao.contract"
+
+// The centered 448 column: the mark, the form, the signature.
+component ColunaCentral:
+  inject:
+  slot
+  view:
+    scroll width="100%" height="100%":
+      column min-height="100%" align-items="center" justify-content="center" padding=20 padding-top="calc(env(safe-area-inset-top) + 20px)" padding-bottom="calc(env(safe-area-inset-bottom) + 20px)" box-sizing="border-box":
+        column width="100%" max-width=448 gap=16:
+          column align-items="center" margin-bottom=8:
+            Marca(logo=32, fonte=30, coluna=false)
+          children
+          column margin-top=16:
+            Assinatura(inicio=false)
+
+// A glass field with its leading icon and, optionally, the password's eye.
+component Campo:
+  props:
+    icone: string
+    valor: string
+    rotulo: string
+    email: bool
+    completar: string
+    senha: bool
+    olho: bool
+    verSenha: bool
+    editar: action(string)
+    enviar: action
+    alternar: action
+  inject:
+    oled: bool
+  view:
+    row class=CampoDeVidro background-color=(oled ? "oled.vidro.superficie" : "vidro.superficie") border-top-color=(oled ? "oled.filete.topo" : "filete.topo") align-items="center" gap=12 min-height=52 padding-left=18 padding-right=18 border-radius=9999 box-sizing="border-box":
+      Icone(nome=icone, cor="apagado", tamanho=20, traco=1.8)
+      column flex=1 min-width=0:
+        input class=CampoNu value=valor input=editar submit=enviar type=((senha && !verSenha) ? "password" : "text") inputmode=(email ? "email" : "text") placeholder=rotulo aria-label=rotulo autocomplete=completar autocapitalize="none" width="100%" min-height=48 border-width=0 color="texto" font-family="MPLUS1p" font-size=16 padding=0
+      if olho:
+        button press=alternar aria-label=(verSenha ? "Ocultar senha" : "Mostrar senha") appearance="none" display="flex" class=TocavelAmplo padding=6 margin=-6 border-radius=9999 box-sizing="border-box":
+          Icone(nome=(verSenha ? "olhoFechado" : "olho"), cor="apagado", tamanho=20, traco=1.8)
+
+// The five password rules, ticked as the password meets them.
+component RegrasDeSenha:
+  props:
+    senha: string
+  view:
+    column gap=4 padding-left=8 padding-right=8:
+      for r in regrasDaSenha(senha) key=r.rotulo:
+        row align-items="center" gap=6:
+          Icone(nome=(r.ok ? "check" : "fechar"), cor=(r.ok ? "destaque" : "apagado"), tamanho=14, traco=2.2)
+          text r.rotulo class=Legenda color=(r.ok ? "texto" : "apagado")
+
+component Divisor:
+  view:
+    row align-items="center" gap=12:
+      column flex=1 height=1 background-color="linha":
+      text "OU" class=Suave
+      column flex=1 height=1 background-color="linha":
+
+// "Não tem uma conta? Cadastre-se": a sentence and its link.
+component Convite:
+  props:
+    frase: string
+    acao: string
+    ir: action
+  view:
+    row justify-content="center" align-items="baseline" gap=4 flex-wrap="wrap":
+      text frase class=Suave
+      button press=ir appearance="none" border-width=0 background-color="transparent" padding=0 cursor="pointer" box-sizing="border-box":
+        text acao class=Link
+
+component LinkCentral:
+  props:
+    rotulo: string
+    ir: action
+  view:
+    button press=ir appearance="none" display="flex" justify-content="center" border-width=0 background-color="transparent" padding=0 cursor="pointer" align-self="center" box-sizing="border-box":
+      text rotulo class=Link
+
+component Entrar:
+  props:
+    email: string
+    senha: string
+    verSenha: bool
+    carregando: bool
+    erro: string
+    editarEmail: action(string)
+    editarSenha: action(string)
+    alternarSenha: action
+    entrar: action
+    google: string
+    comGoogle: bool
+    irCadastro: action
+    irRedefinir: action
+  view:
+    ColunaCentral():
+      text "Entre com sua conta" class=Titulo text-align="center" role="heading" aria-level=1
+      Campo(icone="envelope", valor=email, rotulo="E-mail", email=true, completar="email", senha=false, olho=false, verSenha=false, editar=editarEmail, enviar=entrar, alternar=alternarSenha)
+      Campo(icone="cadeado", valor=senha, rotulo="Senha", email=false, completar="current-password", senha=true, olho=true, verSenha=verSenha, editar=editarSenha, enviar=entrar, alternar=alternarSenha)
+      if erro != "":
+        Erro(mensagem=erro, centro=true)
+      Botao(rotulo="Entrar", icone="", primario=true, compacto=false, carregando=carregando, desabilitado=false, press=entrar)
+      LinkCentral(rotulo="Esqueceu a senha?", ir=irRedefinir)
+      if comGoogle:
+        Divisor()
+        link href=google aria-label="Continuar com o Google" text-decoration="none" color="texto" display="flex" class=PilulaDoGoogle flex-direction="row" align-items="center" justify-content="center" gap=8 min-height=48 padding="0px 20px" border-radius=9999 cursor="pointer" box-sizing="border-box":
+          GoogleG(tamanho=20)
+          text "Continuar com o Google" font-family="Changa" font-weight=500 font-size=16 line-height="24px" color="texto"
+      Convite(frase="Não tem uma conta?", acao="Cadastre-se", ir=irCadastro)
+
+component Cadastro:
+  props:
+    nome: string
+    email: string
+    senha: string
+    confirma: string
+    verSenha: bool
+    carregando: bool
+    erro: string
+    enviado: bool
+    editarNome: action(string)
+    editarEmail: action(string)
+    editarSenha: action(string)
+    editarConfirma: action(string)
+    alternarSenha: action
+    cadastrar: action
+    irEntrar: action
+  view:
+    ColunaCentral():
+      if enviado:
+        text "Confira seu e-mail" class=Titulo text-align="center" role="heading" aria-level=1
+        text `Enviamos um link de confirmação para ${email.trim()}. Depois de confirmar, é só entrar.` class=Suave text-align="center"
+        Botao(rotulo="Ir para o login", icone="", primario=true, compacto=false, carregando=false, desabilitado=false, press=irEntrar)
+      else:
+        text "Crie sua conta" class=Titulo text-align="center" role="heading" aria-level=1
+        Campo(icone="usuario", valor=nome, rotulo="Nome", email=false, completar="name", senha=false, olho=false, verSenha=false, editar=editarNome, enviar=cadastrar, alternar=alternarSenha)
+        Campo(icone="envelope", valor=email, rotulo="E-mail", email=true, completar="email", senha=false, olho=false, verSenha=false, editar=editarEmail, enviar=cadastrar, alternar=alternarSenha)
+        Campo(icone="cadeado", valor=senha, rotulo="Senha", email=false, completar="new-password", senha=true, olho=true, verSenha=verSenha, editar=editarSenha, enviar=cadastrar, alternar=alternarSenha)
+        RegrasDeSenha(senha=senha)
+        Campo(icone="cadeado", valor=confirma, rotulo="Confirme a senha", email=false, completar="new-password", senha=true, olho=false, verSenha=verSenha, editar=editarConfirma, enviar=cadastrar, alternar=alternarSenha)
+        if erro != "":
+          Erro(mensagem=erro, centro=true)
+        Botao(rotulo="Cadastrar", icone="", primario=true, compacto=false, carregando=carregando, desabilitado=false, press=cadastrar)
+        Convite(frase="Já tem uma conta?", acao="Entrar", ir=irEntrar)
+
+// Recovery: the e-mail; then (the link opened the site with its session) the new password; then done.
+component Redefinir:
+  props:
+    email: string
+    senha: string
+    confirma: string
+    carregando: bool
+    erro: string
+    enviado: bool
+    redefinindo: bool
+    pronta: bool
+    editarEmail: action(string)
+    editarSenha: action(string)
+    editarConfirma: action(string)
+    recuperar: action
+    salvar: action
+    continuar: action
+    irEntrar: action
+  view:
+    ColunaCentral():
+      text (redefinindo ? "Crie uma nova senha" : (pronta ? "Senha alterada" : "Recuperar senha")) class=Titulo text-align="center" role="heading" aria-level=1
+      if redefinindo:
+        Campo(icone="cadeado", valor=senha, rotulo="Nova senha", email=false, completar="new-password", senha=true, olho=false, verSenha=false, editar=editarSenha, enviar=salvar, alternar=salvar)
+        RegrasDeSenha(senha=senha)
+        Campo(icone="cadeado", valor=confirma, rotulo="Confirme a nova senha", email=false, completar="new-password", senha=true, olho=false, verSenha=false, editar=editarConfirma, enviar=salvar, alternar=salvar)
+        if erro != "":
+          Erro(mensagem=erro, centro=true)
+        Botao(rotulo="Salvar nova senha", icone="", primario=true, compacto=false, carregando=carregando, desabilitado=false, press=salvar)
+      elif pronta:
+        text "Pronto. Você já está conectado; no app, entre com a nova senha." class=Suave text-align="center"
+        Botao(rotulo="Continuar", icone="", primario=true, compacto=false, carregando=false, desabilitado=false, press=continuar)
+      elif enviado:
+        text `Se houver uma conta com ${email.trim()}, você vai receber um link em instantes. Ele abre o site do USPapo, onde você cria a nova senha.` class=Suave text-align="center"
+      else:
+        text "Informe seu e-mail e enviaremos um link para criar uma nova senha." class=Suave text-align="center"
+        Campo(icone="envelope", valor=email, rotulo="E-mail", email=true, completar="email", senha=false, olho=false, verSenha=false, editar=editarEmail, enviar=recuperar, alternar=recuperar)
+        if erro != "":
+          Erro(mensagem=erro, centro=true)
+        Botao(rotulo="Enviar link", icone="", primario=true, compacto=false, carregando=carregando, desabilitado=false, press=recuperar)
+      if !pronta:
+        LinkCentral(rotulo="Voltar para o login", ir=irEntrar)

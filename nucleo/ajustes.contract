@@ -1,0 +1,33 @@
+// The settings' data: the personal memory (read from Supabase; written through /api/memoria).
+use LinhaDeMemoria, ItemDeMemoria, Resultado, Fatos from "./tipos.contract"
+
+members App
+  state memoriaVersao = 0
+  resource memorias = lerMemoria(token, uid, memoriaVersao) when entrou && sessaoValida && top(nav).name == "ajustes" as shape LinhaDeMemoria[]
+  mutation memoriaAlterada as shape Resultado then releuMemoria
+
+  // No row yet means "on, empty"; a failed read (the table not migrated) hides the card.
+  derive semTextos = ["-"].slice(0, 0)
+  derive memoriaVisivel = !failed(memorias) && !pending(memorias)
+  derive memoriaAtiva = match first(memorias) { case some(m) => m.ativa ?? true, case none => true }
+  derive itensDaMemoria = match first(memorias) { case some(m) => itensDe(m.fatos), case none => [] }
+
+  action releuMemoria:
+    memoriaVersao = memoriaVersao + 1
+  action alternarMemoria:
+    if !pending(memoriaAlterada):
+      send memoriaAlterada = alterarMemoria(token, "ativar", !memoriaAtiva, semTextos)
+      tocar("selection")
+  action esquecerFato(valor: string):
+    if !pending(memoriaAlterada):
+      send memoriaAlterada = alterarMemoria(token, "esquecer", true, [valor])
+      tocar("selection")
+  action esquecerTudo:
+    if !pending(memoriaAlterada):
+      send memoriaAlterada = alterarMemoria(token, "limpar", true, semTextos)
+      tocar("impact-medium")
+
+fn campo(chave: string, rotulo: string, valor: option<string>) -> ItemDeMemoria[] = match valor { case some(v) => (v.trim() == "" ? [] : [ItemDeMemoria(chave=chave, rotulo=rotulo, valor=v.trim())]), case none => [] }
+
+// The facts in display order: the older profile fields, then each note (labelled once).
+fn itensDe(fatos: option<Fatos>) -> ItemDeMemoria[] = match fatos { case some(f) => campo("curso", "Curso", f.curso).concat(campo("unidade", "Unidade", f.unidade)).concat(campo("campus", "Campus", f.campus)).concat(campo("vinculo", "Vínculo", f.vinculo)).concat((f.observacoes ?? []).slice(0, 100).filter(o => o.trim() != "").map((o, i) => ItemDeMemoria(chave="observacoes", rotulo=(i == 0 ? "Observações" : ""), valor=o.trim()))), case none => [] }

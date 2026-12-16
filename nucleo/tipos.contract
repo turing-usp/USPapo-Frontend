@@ -1,0 +1,648 @@
+// The shapes the app reads, sends and keeps (docs/contratos.md).
+
+type Vista = {
+  width: number,
+  height: number,
+  prefersColorScheme: string,
+  prefersReducedMotion: bool,
+}
+
+type Relogio = {
+  epochAtZero: number,
+  utcOffset: number,
+  seed: number,
+}
+
+type Metadados = {
+  nome: option<string>,
+  full_name: option<string>,
+  name: option<string>,
+  avatar_url: option<string>,
+  picture: option<string>,
+}
+
+type MetadadosDoApp = {
+  provider: option<string>,
+}
+
+type Usuario = {
+  id: string,
+  email: option<string>,
+  user_metadata: Metadados,
+  app_metadata: MetadadosDoApp,
+  identities: option<Identidade[]>,
+}
+
+type Sessao = {
+  access_token: string,
+  refresh_token: string,
+  expires_in: number,
+  user: Usuario,
+}
+
+type Cadastrado = {
+  id: option<string>,
+}
+
+type Nada = {
+  ok: option<bool>,
+}
+
+type Perfil = {
+  nome: option<string>,
+  avatar_url: option<string>,
+  uspapo_role: option<string>,
+}
+
+type LinhaDeConversa = {
+  id: string,
+  titulo: option<string>,
+  atualizada_em: string,
+  favorita: bool,
+}
+
+type LinhaDeMensagem = {
+  conversa_id: string,
+  ordem: number,
+  pergunta: string,
+  resposta: option<string>,
+  fontes: option<string[]>,
+}
+
+type Par = {
+  pergunta: string,
+  resposta: string,
+}
+
+type Iniciado = {
+  iniciado: bool,
+}
+
+type Evento = {
+  type: string,
+  text: option<string>,
+  delta: option<string>,
+  urls: option<string[]>,
+  message: option<string>,
+  salvo: option<bool>,
+}
+
+type Lote = {
+  eventos: Evento[],
+  proximo: number,
+  fim: bool,
+}
+
+type Parou = {
+  parou: bool,
+}
+
+type Trecho = {
+  texto: string,
+  negrito: bool,
+  italico: bool,
+  codigo: bool,
+  riscado: bool,
+  link: string,
+}
+
+type Item = {
+  id: number,
+  nivel: number,
+  marcador: string,
+  trechos: Trecho[],
+  md: string,
+}
+
+type Celula = {
+  id: number,
+  trechos: Trecho[],
+  md: string,
+}
+
+type LinhaDeTabela = {
+  id: number,
+  celulas: Celula[],
+}
+
+type Bloco = {
+  id: number,
+  tipo: string,
+  // A heading's level; on a widget, 1 once its fence is closed (its reference is whole).
+  nivel: number,
+  trechos: Trecho[],
+  itens: Item[],
+  linhas: LinhaDeTabela[],
+  // A table's column widths in pixels, for the room the answer has.
+  colunas: number[],
+  codigo: string,
+  // The block's inline Markdown (a heading's words, a paragraph's lines): what Android draws.
+  fonte: string,
+  widget: string,
+  campos: string,
+}
+
+// One question and its answer in the open conversation.
+type Turno = {
+  ordem: number,
+  pergunta: string,
+  resposta: string,
+  fontes: string[],
+  completo: bool,
+  erro: string,
+  nota: string,
+}
+
+// A conversation in the drawer's history.
+type Conversa = {
+  id: string,
+  titulo: string,
+  pergunta: string,
+  atualizada: string,
+  favorita: bool,
+  pendente: bool,
+  busca: string,
+  grupo: string,
+}
+
+// A rating as it is kept (table `mensagem_feedbacks`): "like" or "dislike".
+type Avaliacao = {
+  mensagem_ordem: number,
+  tipo: string,
+}
+
+// What was pressed on this device: the conversation, the turn and the rating ("" when removed).
+type NotaDaqui = {
+  chave: string,
+  ordem: number,
+  nota: string,
+}
+
+
+// A password rule and whether the typed password meets it.
+type Regra = {
+  rotulo: string,
+  ok: bool,
+}
+
+type Identidade = {
+  provider: string,
+}
+
+// The memory's facts as the backend keeps them: notes, and an older row's profile fields.
+type Fatos = {
+  curso: option<string>,
+  unidade: option<string>,
+  campus: option<string>,
+  vinculo: option<string>,
+  observacoes: option<string[]>,
+}
+
+type LinhaDeMemoria = {
+  ativa: option<bool>,
+  fatos: option<Fatos>,
+}
+
+// One fact on the settings screen; `rotulo` is "" under the first of its kind.
+type ItemDeMemoria = {
+  chave: string,
+  rotulo: string,
+  valor: string,
+}
+
+type Resultado = {
+  ok: bool,
+}
+
+// GoTrue's public settings: which sign-in providers the project has on.
+type Provedores = {
+  google: bool,
+}
+type AjustesDoAuth = {
+  external: Provedores,
+}
+
+// An announcement in force (table `comunicados`; RLS returns only the active ones).
+type Comunicado = {
+  id: string,
+  tipo: string,
+  titulo: string,
+  texto: option<string>,
+  imagens: option<string[]>,
+  pilula: option<string>,
+  plataformas: option<string[]>,
+}
+
+// ---- The answer's widgets (nucleo/widgets.ts lays them out) ----------------------------------
+
+// A reference to read: GET /api/widget/{tipo} with these fields ("" when the fence has none).
+type PedidoDeWidget = {
+  chave: string,
+  tipo: string,
+  linha: string,
+  de: string,
+  ate: string,
+  origem: string,
+  destino: string,
+  linhas: string,
+  paradas: string,
+  visao: string,
+  itens: string,
+  curso: string,
+  sigla: string,
+  professor: string,
+  ficha: string,
+}
+
+type PontoDoLugar = {
+  id: string,
+  nome: string,
+  rotulo: string,
+  detalhe: string,
+  lat: number,
+  lon: number,
+}
+type Chegada = {
+  instante: string,
+  ao_vivo: bool,
+}
+type LinhaDaParada = {
+  linha: string,
+  sentido: string,
+  busp: bool,
+  chegadas: Chegada[],
+  intervalo_min: option<number>,
+  situacao: string,
+}
+type GrupoDoCalendario = {
+  chave: string,
+  tipo: string,
+  nome: string,
+  detalhe: string,
+  patrocinado: bool,
+}
+type ItemDoCalendario = {
+  id: string,
+  tipo: string,
+  grupo: string,
+  rotulo: string,
+  titulo: string,
+  detalhe: string,
+  data: option<string>,
+  dia: string,
+  inicio: option<string>,
+  fim: option<string>,
+  dia_inteiro: bool,
+  local: option<string>,
+  url: option<string>,
+}
+type DisciplinaDoCurriculo = {
+  sigla: string,
+  nome: string,
+  aula: number,
+  trabalho: number,
+  anual: bool,
+}
+type SemestreDoCurriculo = {
+  numero: number,
+  creditos: number,
+  disciplinas: DisciplinaDoCurriculo[],
+}
+type Optativas = {
+  eletivas: number,
+  livres: number,
+}
+type Requisito = {
+  de: string,
+  para: string,
+  tipo: string,
+  alternativa: bool,
+}
+type HorarioDaSala = {
+  dia: option<string>,
+  inicio: string,
+  fim: string,
+  sala: option<string>,
+  predio: option<string>,
+}
+type TurmaDaSala = {
+  codigo: string,
+  professores: string[],
+  horarios: HorarioDaSala[],
+}
+type Predio = {
+  nome: string,
+  lat: number,
+  lon: number,
+}
+type QuesitoAvaliado = {
+  nome: string,
+  media: number,
+  desvio: option<number>,
+}
+type DisciplinaAvaliada = {
+  ficha: number,
+  nome: string,
+  nota: number,
+  votos: option<number>,
+  quesitos: QuesitoAvaliado[],
+}
+
+// Every widget's answer in one shape: no two types use a field name differently.
+type DadosDoWidget = {
+  rota: option<string>,
+  embarque: option<number[]>,
+  desembarque: option<number[]>,
+  origem: option<number[]>,
+  destino: option<number[]>,
+  parada: option<string>,
+  atualizado_em: option<string>,
+  api_falhou: option<bool>,
+  linhas: option<LinhaDaParada[]>,
+  visao: option<string>,
+  de: option<string>,
+  ate: option<string>,
+  grupos: option<GrupoDoCalendario[]>,
+  itens: option<ItemDoCalendario[]>,
+  fontes: option<string[]>,
+  avisos: option<string[]>,
+  pontos: option<PontoDoLugar[]>,
+  codigo: option<string>,
+  nome: option<string>,
+  unidade: option<string>,
+  duracao: option<number>,
+  desde: option<string>,
+  parcial: option<bool>,
+  ultimo: option<number>,
+  semestres: option<SemestreDoCurriculo[]>,
+  optativas: option<Optativas>,
+  sigla: option<string>,
+  periodo: option<string>,
+  turmas: option<TurmaDaSala[]>,
+  predios_lista: option<Predio[]>,
+  disciplinas: option<DisciplinaAvaliada[]>,
+  sem_avaliacao: option<number>,
+  fonte: option<string>,
+}
+
+// A reference read: "pronto", "sumiu" (404) or "falhou".
+type WidgetLido = {
+  chave: string,
+  estado: string,
+  dados: option<DadosDoWidget>,
+  requisitos: Requisito[],
+}
+
+// A drawn piece at an absolute position: "caixa", "contorno", "texto", "etiqueta" or "toque".
+type PecaDoWidget = {
+  id: number,
+  tipo: string,
+  x: number,
+  y: number,
+  l: number,
+  a: number,
+  raio: number,
+  fundo: string,
+  borda: string,
+  espessura: number,
+  tracejada: bool,
+  texto: string,
+  fonte: string,
+  tamanho: number,
+  linha: number,
+  cor: string,
+  linhas: number,
+  alinhar: string,
+  opacidade: number,
+  acao: string,
+  rotulo: string,
+  ativa: bool,
+}
+
+// A stroke, in unzoomed pixels: "rota", "pe" (on foot), "seta", "setaFraca", "setaConjunto", or the
+// page-colored "halo" and "haloDaSeta" under them.
+type RiscoDoWidget = {
+  id: number,
+  d: string,
+  tipo: string,
+}
+
+type LinhaDoQuesito = {
+  id: number,
+  nome: string,
+  valor: string,
+  desvio: string,
+  barra: number,
+  neutra: bool,
+}
+
+// A row in the flow; ui/widgets.contract says what each type of widget puts in each field.
+type FilaDoWidget = {
+  id: number,
+  tipo: string,
+  acao: string,
+  rotulo: string,
+  numero: number,
+  a: string,
+  b: string,
+  c: string,
+  d: string,
+  valor: string,
+  nota: string,
+  cor: string,
+  fundo: string,
+  ativa: bool,
+  vivo: bool,
+  barra: number,
+  link: string,
+  quesitos: LinhaDoQuesito[],
+}
+
+// One widget laid out, sizes already multiplied by the zoom `z`.
+type QuadroDoWidget = {
+  chave: string,
+  tipo: string,
+  estado: string,
+  z: number,
+  titulo: string,
+  detalhe: string,
+  fonte: string,
+  falha: string,
+  reserva: number,
+  cabeca: string,
+  sub: string,
+  largura: number,
+  altura: number,
+  mapa: bool,
+  mx: number,
+  my: number,
+  ml: number,
+  ma: number,
+  metros: number,
+  pecas: PecaDoWidget[],
+  riscos: RiscoDoWidget[],
+  chips: FilaDoWidget[],
+  filas: FilaDoWidget[],
+  legenda: FilaDoWidget[],
+  notas: string[],
+  avisos: string[],
+  link: string,
+}
+
+// What the person picked in a widget (a turma, a course, a discipline).
+type EscolhaDoWidget = {
+  chave: string,
+  valor: string,
+}
+
+// ---- Sponsors' files and the metrics panel ---------------------------------------------------
+
+type ArquivoDaEntidade = {
+  id: string,
+  nome: string,
+  bytes: number,
+  versao: number,
+  eventos: number,
+  ativo: bool,
+  atualizado_em: string,
+}
+type Entidade = {
+  id: string,
+  nome: string,
+  descricao: string,
+  patrocinada: bool,
+  ativa: bool,
+  arquivos: ArquivoDaEntidade[],
+}
+type PainelDoPatrocinio = {
+  entidades: Entidade[],
+}
+
+type Kpis = {
+  perguntas: number,
+  respondidas: number,
+  pendentes: number,
+  conversas: number,
+  usuarios: number,
+  dau: number,
+  wau: number,
+  latencia_media_ms: number,
+  latencia_p95_ms: number,
+  taxa_sucesso: number,
+  erros: number,
+  tokens: number,
+  likes: number,
+  dislikes: number,
+  satisfacao: option<number>,
+  cobertura: number,
+}
+type DiaDaSerie = {
+  data: string,
+  perguntas: number,
+  usuarios: number,
+  latencia_media_ms: number,
+}
+type Provedor = {
+  nome: string,
+  chamadas: number,
+  erros: number,
+  taxa_erro: number,
+  latencia_media_ms: number,
+  tokens: number,
+}
+type FerramentaUsada = {
+  nome: string,
+  contagem: number,
+  rotulo: option<string>,
+}
+type FonteCitada = {
+  fonte: string,
+  contagem: number,
+}
+type Tema = {
+  tema: string,
+  contagem: number,
+}
+type UsuarioAtivo = {
+  id: string,
+  nome: option<string>,
+  perguntas: number,
+  tokens: number,
+  ultima: option<string>,
+}
+type ItemDeFeedback = {
+  tipo: string,
+  motivo: option<string>,
+  comentario: option<string>,
+  created_at: option<string>,
+  titulo: option<string>,
+  pergunta: option<string>,
+  resposta: option<string>,
+  fontes: string[],
+  usuario: option<string>,
+}
+type FeedbackDoPeriodo = {
+  itens: ItemDeFeedback[],
+}
+type Resumo = {
+  kpis: Kpis,
+  serie: DiaDaSerie[],
+  provedores: Provedor[],
+  ferramentas: FerramentaUsada[],
+  fontes: FonteCitada[],
+  temas: Tema[],
+  top_usuarios: UsuarioAtivo[],
+  feedback: FeedbackDoPeriodo,
+}
+
+// The panel as it is drawn (nucleo/metricas.ts): every number already in words.
+type Indicador = {
+  rotulo: string,
+  valor: string,
+  detalhe: string,
+}
+type BarraDoDia = {
+  dia: string,
+  valor: string,
+  parte: number,
+}
+type GraficoDeDias = {
+  titulo: string,
+  resumo: string,
+  marcas: string[],
+  dias: BarraDoDia[],
+}
+type ItemDeRanking = {
+  id: number,
+  nome: string,
+  valor: string,
+  parte: number,
+}
+type RankingDoPeriodo = {
+  titulo: string,
+  itens: ItemDeRanking[],
+}
+type LinhaDeNumeros = {
+  id: number,
+  celulas: string[],
+}
+type TabelaDeNumeros = {
+  titulo: string,
+  linhas: LinhaDeNumeros[],
+}
+type AvaliacaoRecebida = {
+  id: number,
+  tipo: string,
+  pergunta: string,
+  resposta: string,
+  detalhe: string,
+  comentario: string,
+  fontes: string[],
+}
+type PainelDeMetricas = {
+  indicadores: Indicador[],
+  graficos: GraficoDeDias[],
+  rankings: RankingDoPeriodo[],
+  tabelas: TabelaDeNumeros[],
+  avaliacoes: AvaliacaoRecebida[],
+}

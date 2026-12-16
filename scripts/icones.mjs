@@ -1,14 +1,14 @@
 // Draws every USPapo icon and brand file from the mark's one path: the app icon (white mark on the
 // palette orange), its monochrome versions, the Android adaptive layers, the iOS dark and tinted
 // appearances, the web icons, the splash image and the notification icon. Run after changing the
-// mark or its colors: `npm run icones` (needs ImageMagick 7 with librsvg on the PATH: `magick`).
+// mark or its colors: `node scripts/icones.mjs` (needs ImageMagick 7 with librsvg on the PATH: `magick`).
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-// The still mark (lib/logo.ts MARCA, in modules; tests/logo.test.ts keeps this copy equal to it), its
-// box, and the box of every animated pose (lib/logo.ts CAIXA), centered in the square splash image.
+// The still mark (a copy of MARCA in scripts/graficos/logo.ts, in modules), its box, and the box of
+// every animated pose (CAIXA there), centered in the square splash image.
 const CAMINHO = 'M-2.6 -1.5L-4.52 -2.61C-4.89 -2.83 -5.2 -2.65 -5.2 -2.22L-5.2 -2L-2.6 -0.5ZM0 13L-5.2 10L-5.2 11L0 14ZM0 13L-0.87 12.5L-0.87 13.5L0 14ZM-4.33 -2.5L-4.52 -2.61C-4.89 -2.83 -5.2 -2.65 -5.2 -2.22L-5.2 11L-4.33 11.5ZM-2.6 1.5L-3.46 1L-3.46 2L-2.6 2.5ZM-2.6 4.5L-3.46 4L-3.46 5L-2.6 5.5ZM-2.6 7.5L-3.46 7L-3.46 8L-2.6 8.5ZM3.46 0L-1.73 -3L-1.73 -2L3.46 1ZM3.46 13L-1.73 10L-1.73 11L2.79 13.61C3.16 13.83 3.46 13.65 3.46 13.22ZM3.46 0L2.6 -0.5L2.6 13.5L2.79 13.61C3.16 13.83 3.46 13.65 3.46 13.22ZM-0.87 -2.5L-1.73 -3L-1.73 11L-0.87 11.5Z';
 const CAIXA = { x: -5.1962, y: -3.0000, largura: 8.6603, altura: 17.0000 };
 const CAIXA_ANIMADA = { x: -5.3, y: -4.7821, largura: 8.77, altura: 20.5641 };
@@ -18,7 +18,7 @@ const CAIXA_ANIMADA = { x: -5.3, y: -4.7821, largura: 8.77, altura: 20.5641 };
  */
 const LADO_DA_ABERTURA = 120;
 
-// theme/paleta.ts; black only where a monochrome version needs it.
+// app.forma's palette; black only where a monochrome version needs it.
 const LARANJA = '#f1863d';
 const BRANCO = '#ffffff';
 const PRETO = '#000000';

@@ -1,0 +1,82 @@
+// Home (a new chat): the brand, the composer, three shuffled frequent questions and the Turing
+// signature, on one screen without scrolling; short screens get a tighter layout.
+use Marca, Assinatura, Coluna, Secao, Suave, Legenda, Corpo, margem from "../ui/base.contract"
+use Icone from "../ui/desenhos.contract"
+use PilulaDeVidro, Desfoque, fundoDoDesfoque, CampoNu from "../ui/plataforma.contract"
+
+// The frequent questions: [chip, the question it sends].
+fn perguntaFrequente(i: number) -> string[] = i == 0 ? ["Cardápio de hoje?", "Qual é o cardápio de hoje nos bandejões do Butantã, no almoço e no jantar?"] : (i == 1 ? ["Tem choque de horário?", "Quais são as turmas de MAC0110 e MAT2454 neste semestre, e existe choque de horário entre elas?"] : (i == 2 ? ["O que se estuda em Engenharia de Computação?", "Quais são as disciplinas obrigatórias do primeiro semestre de Engenharia de Computação na Poli?"] : (i == 3 ? ["Como funciona uma disciplina?", "Qual é a ementa de MAC2166, quantos créditos ela vale e quais são os requisitos para cursá-la?"] : (i == 4 ? ["O que é o Jupiterweb?", "O que é o JupiterWeb e para que um aluno da USP usa esse sistema?"] : ["Quanto dura o curso de Direito?", "Quantos semestres dura o curso de Direito na USP e quais disciplinas se cursa em cada um?"]))))
+
+// The composer's height for `texto`: 24 px lines (wrapped at about 8.6 px a character), from one
+// to six, plus 10 px above and below; never under the 44 target.
+fn alturaDoComposer(texto: string, largura: number) -> number = max(44, min(164, 20 + 24 * sum(texto.slice(0, 4000).split("\n").slice(0, 200).map(l => max(1, ceil(l.length * 8.6 / max(80, largura)))))))
+
+component Inicio:
+  props:
+    rascunho: string
+    temporario: bool
+    perguntas: number[]
+    editar: action(string)
+    enviar: action(string)
+  inject:
+    largura: number
+    altura: number
+    escuro: bool
+  view:
+    scroll width="100%" height="100%":
+      column min-height="100%" padding-top="calc(env(safe-area-inset-top) + 56px)" padding-bottom="env(safe-area-inset-bottom)" box-sizing="border-box":
+        column flex=1 justify-content="center" padding-top=16 padding-bottom=16 gap=(compacto(altura) ? 20 : 32):
+          Coluna(chat=false):
+            column align-items="center" gap=(compacto(altura) ? 8 : 12):
+              Marca(logo=(largura >= 768 ? 48 : (compacto(altura) ? 32 : 40)), fonte=(largura >= 768 ? 48 : (compacto(altura) ? 30 : 36)), coluna=(largura < 768))
+              text text-align="center" font-family="MPLUS1p" font-size=(largura >= 768 ? 20 : 16) line-height=(largura >= 768 ? "28px" : "24px") color="apagado":
+                text "Seu "
+                // The color by hand: Android reads a nested run's token in the system's scheme, not the app's.
+                text "assistente inteligente" color=(escuro ? "marca" : "azul")
+                text " para navegar pela USP"
+          Coluna(chat=true):
+            Composer(valor=rascunho, respondendo=false, desfoque=false, editar=editar, enviar=enviar(rascunho), parar=enviar(rascunho))
+            if temporario:
+              text "Fora do histórico e da memória pessoal. Descartado ao sair ou recarregar." class=Legenda text-align="center" margin-top=8
+          Coluna(chat=false):
+            column align-items="center" gap=(compacto(altura) ? 8 : 12):
+              text "PERGUNTAS FREQUENTES" class=Secao
+              column flex-direction=(largura >= 768 ? "row" : "column") gap=(largura >= 768 ? 16 : (compacto(altura) ? 8 : 12)) width="100%" justify-content="center" align-items="center":
+                for q, n in perguntas key=q:
+                  button press=enviar((perguntaFrequente(q).at(1) ?? "")) aria-label=(perguntaFrequente(q).at(0) ?? "") appearance="none" display="flex" class=PilulaDeVidro align-items="center" justify-content="center" min-height=(compacto(altura) ? 44 : 52) padding-left=16 padding-right=16 border-radius=9999 width=(largura >= 768 ? "auto" : "100%") max-width=288 flex=(largura >= 768 ? 1 : 0) box-sizing="border-box" animation=(n == 0 ? "surge 320ms cubic-bezier(0.3,0.7,0.4,1) 140ms both" : (n == 1 ? "surge 320ms cubic-bezier(0.3,0.7,0.4,1) 210ms both" : "surge 320ms cubic-bezier(0.3,0.7,0.4,1) 280ms both")):
+                    text (perguntaFrequente(q).at(0) ?? "") class=Corpo text-align="center"
+        column padding-top=8 padding-bottom=(compacto(altura) ? 12 : 20):
+          Assinatura(inicio=false)
+
+// Short screens (under 640 between the chrome and the bottom, with a phone's bars) tighten.
+fn compacto(altura: number) -> bool = altura - 56 - 72 < 640
+
+keyframes surge
+  from opacity=0 scale=0.92
+
+// The composer: a brand-edged glass pill with an auto-growing field and the send (or stop) disc,
+// which appears once there is something to send. Enter sends; the field keeps a typed line break
+// only past what Enter does (pasted text).
+component Composer:
+  props:
+    valor: string
+    respondendo: bool
+    desfoque: bool
+    editar: action(string)
+    enviar: action
+    parar: action
+  inject:
+    largura: number
+    oled: bool
+  view:
+    column border-radius=30 class=Desfoque background-color=fundoDoDesfoque(oled) width="100%":
+      row align-items="center" gap=4 padding=8 padding-left=16 border-radius=30 border-width=1.5 border-style="solid" border-color="marca" background-color=(desfoque ? (oled ? "oled.vidro.denso" : "vidro.denso") : (oled ? "oled.vidro.superficie" : "vidro.superficie")) box-shadow="0px 6px 10px sombra" width="100%" box-sizing="border-box":
+        textarea id="pergunta" class=CampoNu value=valor input=editar rows=1 maxlength=4000 placeholder="Pergunte sobre a USP" aria-label="Pergunta" enterkeyhint="send" flex=1 min-width=0 height=alturaDoComposer(valor, min(768, largura) - 2 * margem(largura) - 84) padding-top=10 padding-bottom=10 padding-left=0 padding-right=0 border-width=0 color="texto" font-family="MPLUS1p" font-size=16 line-height="24px" box-sizing="border-box"
+        if respondendo:
+          button press=parar aria-label="Parar" appearance="none" display="flex" width=44 height=44 align-items="center" justify-content="center" border-width=0 background-color="transparent" padding=0 cursor="pointer" retainFocus=true animation="surge 200ms ease-out both" box-sizing="border-box":
+            column width=36 height=36 border-radius=9999 background-color="texto" align-items="center" justify-content="center":
+              Icone(nome="parar", cor="fundo", tamanho=20, traco=2.5)
+        elif valor.trim() != "":
+          button press=enviar aria-label="Enviar pergunta" appearance="none" display="flex" width=44 height=44 align-items="center" justify-content="center" border-width=0 background-color="transparent" padding=0 cursor="pointer" retainFocus=true animation="surge 200ms ease-out both" box-sizing="border-box":
+            column width=36 height=36 border-radius=9999 background-color="marca" align-items="center" justify-content="center":
+              Icone(nome="enviar", cor="sobre-marca", tamanho=20, traco=2.5)

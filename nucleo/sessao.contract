@@ -1,0 +1,354 @@
+// The Supabase session: sign in, sign up, recovery, refresh, the profile and sign out.
+// Tokens persist at the root (the page's localStorage, the app's own store natively).
+use Sessao, Metadados, Regra, Usuario, Cadastrado, Nada, Perfil, Identidade, AjustesDoAuth from "./tipos.contract"
+use retornoDoGoogle from "../ui/plataforma.contract"
+use marcaD, quadrosEntrada, quadrosLaco, quadrosRepousoAbertura from "../ui/graficos.contract"
+members App
+  state token = "" persist
+  state renovador = "" persist
+  state uid = "" persist
+  state email = "" persist
+  state nomeMeta = "" persist
+  state fotoMeta = "" persist
+  // The account's sign-in methods ("email", "google"), comma-joined.
+  state provedores = "" persist
+  // The launch: the opening animation runs until the session is known.
+  state iniciou = false
+  state sessaoPronta = false
+  state sessaoValida = false
+  // The opening mark's frame: 6 coming in, then the 48-frame loop; settling from a corner.
+  state quadroAbertura = 0
+  state repousoK = -1
+  state repousoDesde = 0
+  // The auth forms (shared by login, register, reset and the password change).
+  state formEmail = ""
+  state formAtual = ""
+  state formSenha = ""
+  state formNome = ""
+  state formConfirma = ""
+  state verSenha = false
+  state erroAuth = ""
+  state cadastroEnviado = false
+  state recuperacaoEnviada = false
+  state trocandoSenha = false
+  state senhaFeita = false
+  // A recovery link opened its session: /reset asks for the new password.
+  state redefinindo = false
+  state senhaRedefinida = false
+
+  mutation login as shape Sessao then entrouComSenha
+  mutation renovacao as shape Sessao then renovou
+  mutation cadastro as shape Cadastrado then cadastrou
+  mutation recuperacao as shape Nada then pediuRecuperacao
+  mutation senhaTrocada as shape Usuario then trocouSenha
+  // The current password, checked by signing in again (also the recent login Supabase asks for).
+  mutation verificacao as shape Sessao then verificouSenha
+  mutation saida as shape Nada
+  // Whether the project has Google on (shown until the settings say otherwise).
+  mutation ajustesDoAuth as shape AjustesDoAuth
+  state ajustesPedidos = false
+  derive googleAtivo = match ajustesDoAuth { case some(a) => a.external.google, case none => true }
+
+  resource perfis = lerPerfil(token, uid) when token != "" && sessaoValida as shape Perfil[]
+
+  derive entrou = token != ""
+  derive temSenha = provedores == "" || provedores.slice(0, 200).split(",").slice(0, 16).includes("email")
+  derive comGoogle = provedores.slice(0, 200).split(",").slice(0, 16).includes("google")
+  derive falhaDaVerificacao = match failure(verificacao) { case some(f) => f.code, case none => "" }
+  // What an auth redirect brought (Google, the recovery or confirmation link): the web's fragment,
+  // or the app's uspapofe:// deep link, whole in the retorno route's `url` (app.json, protocol_handlers).
+  derive retornoAuth = top(nav).name == "retorno" ? (searchParam(top(nav), "url").slice(0, 8000).split("#").slice(0, 4).at(1) ?? "") : fragment(top(nav))
+  derive perfil = perfis.at(0)
+  derive nomeDaConta = match perfil { case some(p) => p.nome ?? nomeMeta, case none => nomeMeta }
+  derive fotoDaConta = match perfil { case some(p) => p.avatar_url ?? fotoMeta, case none => fotoMeta }
+  derive falhaDoLogin = match failure(login) { case some(f) => f.code, case none => "" }
+  derive falhaDoCadastro = match failure(cadastro) { case some(f) => f.code, case none => "" }
+  derive falhaDaRecuperacao = match failure(recuperacao) { case some(f) => f.code, case none => "" }
+  derive falhaDaTroca = match failure(senhaTrocada) { case some(f) => f.code, case none => "" }
+  derive falhaDaRenovacao = match failure(renovacao) { case some(f) => f.code, case none => "" }
+  // Supabase refused the token itself; a busy or broken server (429, 5xx) says nothing about it.
+  derive renovacaoRecusada = match failure(renovacao) { case some(f) => ["HTTP 400", "HTTP 401", "HTTP 403"].filter(h => f.message.slice(0, 300).includes(h)).length > 0, case none => false }
+
+  task abertura when !iniciou:
+    every(43, passoDaAbertura)
+  task pedirAjustes when !ajustesPedidos:
+    after(1, pedirAjustesDoAuth)
+  task renovarSessao when entrou && sessaoValida:
+    every(2400000, renovar)
+  task loginFalhou when falhaDoLogin != "" key=falhaDoLogin:
+    after(1, mostrarFalhaDoLogin)
+  task cadastroFalhou when falhaDoCadastro != "" key=falhaDoCadastro:
+    after(1, mostrarFalhaDoCadastro)
+  task recuperacaoFalhou when falhaDaRecuperacao != "" key=falhaDaRecuperacao:
+    after(1, mostrarFalhaDaRecuperacao)
+  task trocaFalhou when falhaDaTroca != "" key=falhaDaTroca:
+    after(1, mostrarFalhaDaTroca)
+  task retornoChegou when retornoAuth.includes("access_token=") || retornoAuth.includes("error_code=") key=retornoAuth:
+    after(1, aplicarRetorno)
+  task verificacaoFalhou when falhaDaVerificacao != "" key=falhaDaVerificacao:
+    after(1, mostrarFalhaDaVerificacao)
+  task renovacaoFalhou when falhaDaRenovacao != "" key=falhaDaRenovacao:
+    after(1, naoRenovou)
+
+  derive dAbertura = parado || quadroAbertura < 0 ? marcaD() : (repousoK >= 0 ? quadrosRepousoAbertura(repousoK).at(min(10, quadroAbertura - repousoDesde)) ?? marcaD() : (quadroAbertura < 6 ? quadrosEntrada().at(quadroAbertura) ?? marcaD() : quadrosLaco().at((quadroAbertura - 6) % 48) ?? marcaD()))
+  derive aberturaSaindo = sessaoPronta && (parado || (repousoK >= 0 && quadroAbertura - repousoDesde >= 10))
+
+  // The opening (one frame per 43 ms, a 520 ms step): refresh the stored session; once it is
+  // known and the mark has turned two steps, settle at the next corner, fade, and leave.
+  action passoDaAbertura:
+    let q = quadroAbertura + 1
+    let laco = q - 7
+    quadroAbertura = q
+    if !sessaoPronta:
+      if renovador != "" && !sessaoValida && !pending(renovacao) && falhaDaRenovacao == "":
+        send renovacao = renovarSessao(renovador)
+      elif renovador == "" || sessaoValida:
+        sessaoPronta = true
+        rotear()
+    elif repousoK < 0 && (parado || (laco >= 24 && laco % 12 == 0)):
+      repousoK = parado ? 0 : floor(laco / 12) % 4
+      repousoDesde = q
+    elif repousoK >= 0 && q > repousoDesde + (parado ? 5 : 16):
+      iniciou = true
+
+  // Signed out on a private screen: the login; signed in on an auth screen: the home.
+  action rotear:
+    if token == "" && top(nav).name != "entrar" && top(nav).name != "cadastro" && top(nav).name != "redefinir":
+      nav = go(nav, "/login")
+    elif token != "" && (top(nav).name == "entrar" || top(nav).name == "cadastro" || top(nav).name == "notfound"):
+      nav = go(nav, "/")
+
+  // The redirect's session replaces the stored one; its refresh brings the account's details.
+  action aplicarRetorno:
+    let acesso = parametro(retornoAuth, "access_token")
+    let renovacaoDoLink = parametro(retornoAuth, "refresh_token")
+    if acesso != "" && renovacaoDoLink != "":
+      token = acesso
+      renovador = renovacaoDoLink
+      sessaoValida = false
+      send renovacao = renovarSessao(renovacaoDoLink)
+      if parametro(retornoAuth, "type") == "recovery":
+        redefinindo = true
+        senhaFeita = false
+        nav = go(nav, "/reset")
+      else:
+        nav = go(nav, "/")
+    else:
+      erroAuth = "O link expirou ou já foi usado. Peça um novo abaixo."
+      nav = go(nav, "/reset")
+
+  // Google through Supabase's implicit flow (a link, telas/entrar.contract): the browser comes
+  // back with the session in the fragment.
+  derive enderecoDoGoogle = `https://zgvbnmovongrigjoviyu.supabase.co/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(retornoDoGoogle())}&prompt=select_account`
+
+  action renovar:
+    if renovador != "" && !pending(renovacao):
+      send renovacao = renovarSessao(renovador)
+
+  action guardar(s: Sessao):
+    token = s.access_token
+    renovador = s.refresh_token
+    uid = s.user.id
+    email = s.user.email ?? email
+    nomeMeta = s.user.user_metadata.nome ?? (s.user.user_metadata.full_name ?? (s.user.user_metadata.name ?? ""))
+    fotoMeta = s.user.user_metadata.avatar_url ?? (s.user.user_metadata.picture ?? "")
+    provedores = (s.user.identities ?? []).slice(0, 8).map(i => i.provider).join(",")
+    sessaoValida = true
+
+  action renovou:
+    match renovacao:
+      case some(s):
+        guardar(s)
+      case none:
+        sessaoValida = true
+
+  // Offline, or with the server in trouble, the stored session stays (it is refreshed at the next
+  // launch); only a refused token ends it.
+  action naoRenovou:
+    if renovacaoRecusada:
+      esquecerSessao()
+    sessaoValida = true
+
+  action esquecerSessao:
+    token = ""
+    renovador = ""
+    uid = ""
+    email = ""
+    nomeMeta = ""
+    fotoMeta = ""
+    provedores = ""
+
+  action editarEmail(v: string):
+    formEmail = v
+    erroAuth = ""
+  action editarSenha(v: string):
+    formSenha = v
+    erroAuth = ""
+  action editarNome(v: string):
+    formNome = v
+    erroAuth = ""
+  action editarConfirma(v: string):
+    formConfirma = v
+    erroAuth = ""
+  action alternarSenha:
+    verSenha = !verSenha
+
+  action editarAtual(v: string):
+    formAtual = v
+    erroAuth = ""
+
+  action limparFormulario:
+    formAtual = ""
+    formSenha = ""
+    formConfirma = ""
+    verSenha = false
+    erroAuth = ""
+
+  action irCadastro:
+    limparFormulario()
+    cadastroEnviado = false
+    nav = go(nav, "/register")
+  action irRedefinir:
+    limparFormulario()
+    recuperacaoEnviada = false
+    nav = go(nav, "/reset")
+  action irEntrar:
+    limparFormulario()
+    nav = go(nav, "/login")
+
+  action entrar:
+    if formEmail.trim() == "" || formSenha == "":
+      erroAuth = "Preencha o e-mail e a senha."
+    elif !pending(login):
+      erroAuth = ""
+      send login = entrarComSenha(formEmail.trim(), formSenha)
+
+  action pedirAjustesDoAuth:
+    ajustesPedidos = true
+    send ajustesDoAuth = lerAjustesDoAuth()
+
+  action entrouComSenha:
+    match login:
+      case some(s):
+        guardar(s)
+        formSenha = ""
+        verSenha = false
+        tocar("success")
+        nav = go(nav, "/")
+      case none:
+        erroAuth = ""
+
+  action mostrarFalhaDoLogin:
+    erroAuth = mensagemDeFalha(falhaDoLogin, "E-mail ou senha incorretos")
+    tocar("error")
+
+  action cadastrar:
+    if formNome.trim() == "":
+      erroAuth = "Informe seu nome."
+    elif formEmail.trim() == "":
+      erroAuth = "Informe seu e-mail."
+    elif !senhaValida(formSenha):
+      erroAuth = "A senha não atende aos requisitos."
+    elif formSenha != formConfirma:
+      erroAuth = "As senhas não coincidem."
+    elif !pending(cadastro):
+      erroAuth = ""
+      send cadastro = cadastrarConta(formEmail.trim(), formSenha, Metadados(nome=some(formNome.trim()), full_name=none, name=none, avatar_url=none, picture=none), enderecoDoSite())
+
+  action cadastrou:
+    cadastroEnviado = true
+    limparFormulario()
+    tocar("success")
+
+  action mostrarFalhaDoCadastro:
+    erroAuth = mensagemDeFalha(falhaDoCadastro, "Não foi possível criar a conta. Confira o e-mail ou entre se já tem cadastro.")
+    tocar("error")
+
+  action recuperar:
+    if formEmail.trim() == "":
+      erroAuth = "Informe seu e-mail."
+    elif !pending(recuperacao):
+      erroAuth = ""
+      send recuperacao = recuperarSenha(formEmail.trim(), enderecoDoSite())
+
+  action pediuRecuperacao:
+    recuperacaoEnviada = true
+    tocar("success")
+
+  action mostrarFalhaDaRecuperacao:
+    erroAuth = mensagemDeFalha(falhaDaRecuperacao, "Algo deu errado, tente de novo")
+
+  // The password change in settings.
+  action abrirTroca:
+    limparFormulario()
+    senhaFeita = false
+    trocandoSenha = true
+  action fecharTroca:
+    limparFormulario()
+    trocandoSenha = false
+  action salvarSenha:
+    if trocandoSenha && temSenha && formAtual == "":
+      erroAuth = "Informe a senha atual."
+    elif !senhaValida(formSenha):
+      erroAuth = trocandoSenha ? "A nova senha não atende aos requisitos." : "A senha não atende aos requisitos."
+    elif formSenha != formConfirma:
+      erroAuth = "As senhas não coincidem."
+    elif !pending(senhaTrocada) && !pending(verificacao):
+      erroAuth = ""
+      if trocandoSenha && temSenha:
+        send verificacao = entrarComSenha(email, formAtual)
+      else:
+        send senhaTrocada = trocarSenha(token, formSenha)
+  action verificouSenha:
+    match verificacao:
+      case some(s):
+        guardar(s)
+        send senhaTrocada = trocarSenha(s.access_token, formSenha)
+      case none:
+        erroAuth = ""
+  action mostrarFalhaDaVerificacao:
+    erroAuth = falhaDaVerificacao == "error" ? "A senha atual está incorreta" : mensagemDeFalha(falhaDaVerificacao, "")
+    tocar("error")
+  action trocouSenha:
+    limparFormulario()
+    trocandoSenha = false
+    senhaFeita = true
+    senhaRedefinida = redefinindo
+    provedores = provedores.slice(0, 200).split(",").slice(0, 16).includes("email") ? provedores : (provedores == "" ? "email" : `${provedores},email`)
+    redefinindo = false
+    tocar("success")
+  action mostrarFalhaDaTroca:
+    erroAuth = mensagemDeFalha(falhaDaTroca, "Não foi possível salvar a senha. Tente de novo.")
+    tocar("error")
+
+  action sair:
+    if token != "":
+      send saida = encerrarSessao(token)
+    esquecerSessao()
+    fecharGaveta()
+    conversaAtual = ""
+    turnos = []
+    respondendo = false
+    faseDoAndamento = ""
+    historicoVersao = historicoVersao + 1
+    nav = go(nav, "/login")
+
+// A `a=b&c=d` parameter's value ("" when absent); the tokens it carries need no decoding.
+fn parametro(consulta: string, nome: string) -> string = match first(consulta.slice(0, 8000).split("&").slice(0, 32).filter(p => p.startsWith(`${nome}=`))) { case some(p) => p.slice(nome.length + 1), case none => "" }
+
+// The site the e-mail links return to (Supabase's redirect allowlist has it, with the root slash).
+fn enderecoDoSite() -> string = "https://uspapo.turingusp.com/"
+
+fn senhaValida(s: string) -> bool = regrasDaSenha(s.slice(0, 128)).filter(r => !r.ok).length == 0
+
+// The password rules the register and settings forms list, each with whether `s` meets it.
+fn regrasDaSenha(s: string) -> Regra[] = [
+  Regra(rotulo="Pelo menos 8 caracteres", ok=s.length >= 8),
+  Regra(rotulo="Uma letra maiúscula", ok=s.slice(0, 128) != s.slice(0, 128).toLowerCase()),
+  Regra(rotulo="Uma letra minúscula", ok=s.slice(0, 128) != s.slice(0, 128).toUpperCase()),
+  Regra(rotulo="Um número", ok=range(10).map(n => s.slice(0, 128).includes(n.toString())).includes(true)),
+  Regra(rotulo="Um caractere especial", ok=s.slice(0, 128).split("").slice(0, 128).map(c => c.toLowerCase() == c.toUpperCase() && !"0123456789 ".includes(c)).includes(true)),
+]
+
+// A failed request's message: offline names the connection; an HTTP refusal says `recusa`.
+fn mensagemDeFalha(codigo: string, recusa: string) -> string = codigo == "offline" || codigo == "timeout" || codigo == "refused" ? "Verifique sua conexão e tente de novo" : (codigo == "error" ? recusa : "Algo deu errado, tente de novo")

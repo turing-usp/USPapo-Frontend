@@ -8,17 +8,22 @@ on:
 permissions:
   contents: read
 
+# The Contract check needs Exact's CLI, which is built from its own checkout (docs/fluxos.md): it
+# runs on the developer's machine. Here: the tests of the pure logic, and that the generated files
+# match their sources.
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test -- --ci
+          bun-version: 1.4.5
+      - run: bun test tests
+      - name: Generated files are current
+        run: |
+          bun scripts/graficos/gerar.ts
+          python3 scripts/desenhos.py
+          python3 scripts/mapa.py
+          git diff --exit-code -- ui/graficos.contract ui/campus.contract plataformas/android

@@ -1,88 +1,65 @@
 # USPapo Frontend — guide for coding agents
 
 USPapo is Turing USP's assistant for questions about the Universidade de São Paulo. This repo is the
-app: one Expo codebase (expo-router) for Android, iOS and the website (Vercel). It talks to the
-backend in the sibling repo [USPapo-Backend](https://github.com/turing-usp/USPapo-Backend) (checked
-out next to this one as `../USPapo-Backend`) and, for a few tables, to Supabase directly.
+app, one Expo Exact codebase for the website, Android and Linux: Contract (`*.contract`) for screens,
+state and HTTP, TypeScript for pure logic. It talks to the backend in the sibling repo
+[USPapo-Backend](https://github.com/turing-usp/USPapo-Backend) (checked out as `../USPapo-Backend`)
+and to Supabase directly, under RLS.
 
-Read [docs/README.md](docs/README.md) first: it says which doc owns which topic. The backend's
-docs/contratos.md owns the HTTP/SSE/widget contract; this repo's
-[docs/contratos.md](docs/contratos.md) covers the client side.
+Read [docs/README.md](docs/README.md) first: it says which doc owns which topic, and
+[docs/arquitetura.md](docs/arquitetura.md) lists the Exact rules that already cost time. The
+backend's docs/contratos.md owns the HTTP and widget contract.
 
 ## Commands
 
 ```bash
-npm ci
-npm run typecheck && npm run lint && npm test          # what CI runs
-npx jest --findRelatedTests <files> --ci               # tests for the files you touched
-npm run web                                            # local web (backend + Supabase local: README.md)
-npm run icones                                         # redraw every icon from scripts/icones.mjs (ImageMagick)
+bun test tests                                               # pure logic (what CI runs)
+exact check web                                              # Contract: types and rules
+(cd "$(scripts/construir.sh preparar android)" && exact check android)
+scripts/construir.sh <web|android|linux> [--local]           # builds into dist/
 ```
 
-Never run without being asked: `npm run update:*` (OTA to testers or users), `eas build`/`eas
-submit`, `npm run apk:preview`, or anything that publishes the site.
+Setting up the tools, building and publishing: [docs/fluxos.md](docs/fluxos.md).
 
 ## Rules
 
-- **Do not commit, push, publish OTA updates, build binaries or deploy** unless the person asks for
-  that explicitly. Leave changes in the working tree and say what to commit and whether the change
-  ships by OTA or needs a new binary. Commits, when asked: conventional commits in English, one per
-  repo per task.
+- **Do not commit, push, publish, sign a release or deploy** unless the person asks for that
+  explicitly. Say what to commit. Commits, when asked: conventional commits in English.
 - Branch flow: personal branch → `dev` → `homolog` → `main`.
-- Release impact: JS-only changes ship by OTA. Native changes (a dependency with native code,
-  `app.json`/`app.config.js`, config plugins, icons, splash) change the fingerprint (runtime
-  version) and need a new binary; installed apps on the old runtime stop receiving OTA updates.
-  Say which one every change is.
-- Parity: Android, iOS and web must all work; every gesture has a visible button equivalent; use
-  `*.web.ts` or `Platform.OS` branches only where a platform truly differs.
-- Visual identity (Turing manual): only palette colors from `theme/paleta.ts`, variations only by
-  opacity (`alfa()`); no red or green; content on orange is graphite `#272830`; fonts: Changa
-  (titles), M PLUS 1p (body), Roboto Mono (code/details); check contrast with a script, not by eye.
-  The app icon is the white mark on orange `#f1863d` (assets/marca/).
-- Language: comments in English, short; identifiers follow the existing vocabulary (mostly
-  Portuguese domain names); user-facing text in pt-BR; docs in pt-BR.
-- Fix the class of bug, not the example; prefer a general component or interface over a special
-  case.
-- Minimum surface: no new `EXPO_PUBLIC_*` variable, direct Supabase access or backend endpoint
-  without checking whether an existing one carries it; anything in `EXPO_PUBLIC_*` is public.
+- **Look at the app, not only at the checks.** Exact drops a refused update silently and keeps the
+  old screen, and a source that answers an empty 204 counts as a failure. After touching a write, a
+  widget or a style computed at run time, run it on web and Android and read the request's status.
+- Parity: web, Android and Linux must all work; every gesture has a visible button. What differs goes
+  in `ui/plataforma.contract` and `plataformas/<host>/`, declaring the same names.
+- Every `persist` state also goes in `web_settings` (app.json), or it is lost at each web deploy.
+- Visual identity (Turing manual): only the palette of `app.forma`, variations by opacity; no red or
+  green; content on orange is graphite; Changa for titles, M PLUS 1p for text, Roboto Mono for code
+  and details. Check contrast with a script, not by eye.
+- Language: comments in English, short; identifiers follow the existing vocabulary (Portuguese
+  domain names); user-facing text and docs in pt-BR.
+- Fix the class of bug, not the example; prefer a general component over a special case.
+- Minimum surface: no new endpoint or direct Supabase access without checking whether an existing one
+  carries it. Everything in the app is public: no secrets.
+- Generated files (`ui/graficos`, `ui/campus`, `plataformas/android/desenhos` and `campus`) are never
+  edited by hand: run their script.
+- The Exact checkout is patched by `plataformas/android/exact-android.patch`: a change there is only
+  real once the patch is regenerated.
 
 ## Keep the repository current
 
-A task is done only when everything below that the change touches is updated in the same change:
-
 | When you change… | Also update |
 |---|---|
-| Logic in `lib/` or a component's behavior | jest tests in `tests/`; run related tests, typecheck and lint |
-| A backend call, the SSE parsing, a widget fence, direct Supabase access | [docs/contratos.md](docs/contratos.md), the backend (`../USPapo-Backend`: code, docs/contratos.md, tests) — run `contract-check` |
-| A screen, route, component or the theme | [docs/interface.md](docs/interface.md) (UI) or [docs/arquitetura.md](docs/arquitetura.md) (routes, data), and their Mermaid charts |
-| An `EXPO_PUBLIC_*` variable | `.env.example`, `.env.production` (no secrets: these are public), [docs/contratos.md](docs/contratos.md) |
-| Build, release, EAS, Vercel, icons, an operational step | [docs/fluxos.md](docs/fluxos.md) |
-| Test layout, mocks, CI | [docs/testes.md](docs/testes.md) |
-| A dependency | `package.json` with an exact or `~` version for native packages (a caret can move the fingerprint) |
+| Logic in `app.ts` or `nucleo/*.ts` | `tests/` |
+| A backend call, a widget, a Supabase access, a stored value, a deep link | [docs/contratos.md](docs/contratos.md), and the backend's code, docs and tests |
+| A route, a members file, what a platform swaps | [docs/arquitetura.md](docs/arquitetura.md) |
+| A screen, a component, the theme, a gap against the Expo app | [docs/interface.md](docs/interface.md) |
+| A build, release or operational step, the Exact patch | [docs/fluxos.md](docs/fluxos.md) |
+| Tests or CI | [docs/testes.md](docs/testes.md) |
 
 If a doc says something the code no longer does, fix the doc in the same change.
 
-## Subagents (cost and speed)
+## Subagents
 
-Definitions live in [.claude/agents/](.claude/agents/) (Claude Code; other harnesses: use the same
-roles with your own mechanism). The main agent plans, decides, handles cross-repo contracts and
-reviews; it delegates reading, running and well-specified edits to cheaper models so its context
-stays small.
-
-| Agent | Model | Use it to |
-|---|---|---|
-| `explorer` | haiku | Find components, callers, tests or how a response is parsed (read-only) |
-| `test-runner` | haiku | Run related jest tests, typecheck and lint, and summarize failures (never edits) |
-| `docs-sync` | sonnet | Update docs/ after a change, from the diff |
-| `contract-check` | sonnet | Audit both repos when a contract changes (read-only checklist) |
-| `implementer` | sonnet | Make one bounded, fully specified change with its tests |
-
-How to delegate well:
-- Run independent subagents in parallel (one message, several calls); never two writers on the
-  same file.
-- Give each one an exact scope (files, components), the expected output format, and what not to
-  touch. Ask for `path:line` facts, not file dumps.
-- Do it yourself when it is one or two files: a subagent re-reads context and costs more.
-- Visual changes still need a human look (web screenshot, emulator or device): subagents can run
-  checks, not judge the design.
-- End every task with `test-runner` on the touched files and `docs-sync` on the diff.
+Definitions live in [.claude/agents/](.claude/agents/). Delegate reading, running checks and bounded
+edits with an exact scope and output format; keep decisions, cross-repo contracts and the look of a
+screen for yourself. Never two writers on one file.

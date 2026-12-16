@@ -1,0 +1,56 @@
+// An answer's Markdown as the manual's type: M PLUS 1p text, Changa headings and table headers,
+// Roboto Mono code framed in orange, orange bullets; widgets in their own frame (docs/interface.md).
+// The blocks come from app.ts (blocosDaResposta); each host draws a block's inline runs (Linha).
+use Linha from "./plataforma.contract"
+use Bloco, Trecho, QuadroDoWidget from "../nucleo/tipos.contract"
+use Widget from "./widgets.contract"
+
+fn tamanhoDoTitulo(nivel: number) -> number = nivel == 1 ? 24 : (nivel == 2 ? 20 : (nivel == 3 ? 18 : (nivel == 4 ? 16 : (nivel == 5 ? 14 : 12))))
+fn linhaDoTitulo(nivel: number) -> string = nivel == 1 ? "32px" : (nivel == 2 ? "28px" : (nivel == 3 ? "26px" : (nivel == 4 ? "24px" : (nivel == 5 ? "20px" : "17px"))))
+
+component Rico:
+  props:
+    blocos: Bloco[]
+    quadros: QuadroDoWidget[]
+    refazer: string[]
+    abrir: action(string)
+    escolher: action(string, string)
+    ampliar: action(string)
+    atualizar: action
+  view:
+    column width="100%":
+      for b in blocos key=b.id:
+        if b.tipo == "titulo":
+          column margin-top=12 margin-bottom=4:
+            Linha(trechos=b.trechos, md=b.fonte, tamanho=tamanhoDoTitulo(b.nivel), linha=linhaDoTitulo(b.nivel), familia="Changa", peso=500, cor=(b.nivel >= 5 ? "apagado" : "texto"), abrir=abrir)
+        elif b.tipo == "paragrafo":
+          column margin-bottom=12:
+            Linha(trechos=b.trechos, md=b.fonte, tamanho=18, linha="26px", familia="MPLUS1p", peso=400, cor="texto", abrir=abrir)
+        elif b.tipo == "lista":
+          column margin-bottom=12 gap=4:
+            for it in b.itens key=it.id:
+              row gap=8 padding-left=(it.nivel * 16) align-items="flex-start":
+                text it.marcador font-family="MPLUS1p" font-size=18 line-height="26px" color=(it.marcador == "•" ? "marca" : "apagado") flex-shrink=0
+                column flex=1 min-width=0:
+                  Linha(trechos=it.trechos, md=it.md, tamanho=18, linha="26px", familia="MPLUS1p", peso=400, cor="texto", abrir=abrir)
+        elif b.tipo == "citacao":
+          column margin-bottom=12 padding-left=12 border-left-width=2 border-left-style="solid" border-left-color="marca":
+            Linha(trechos=b.trechos, md=b.fonte, tamanho=18, linha="26px", familia="MPLUS1p", peso=400, cor="texto", abrir=abrir)
+        elif b.tipo == "codigo":
+          column margin-bottom=12 padding=12 border-width=1 border-style="solid" border-color="marca" border-radius=12:
+            text b.codigo font-family="RobotoMono" font-size=14 line-height="20px" color="texto" white-space="pre-wrap" overflow-wrap="anywhere"
+        elif b.tipo == "regua":
+          column height=1 margin-top=16 margin-bottom=16 background-color="linha":
+        elif b.tipo == "tabela":
+          // `scroll`, not `overflow-x` on a column: Android pans only the former.
+          scroll overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" margin-bottom=12 width="100%":
+            column border-width=1 border-style="solid" border-color="linha" border-radius=12 overflow="hidden" width=(sum(b.colunas.slice(0, 40)) + 2) box-sizing="border-box":
+              for l, n in b.linhas key=l.id:
+                row background-color=(n == 0 ? "toque.leve" : (n % 2 == 0 ? "toque.leve" : "transparent")) border-bottom-width=(n == b.linhas.length - 1 ? 0 : 1) border-bottom-style="solid" border-bottom-color="linha":
+                  for c, k in l.celulas key=c.id:
+                    column width=(b.colunas.at(k) ?? 56) flex-shrink=0 box-sizing="border-box" padding-left=12 padding-right=12 padding-top=8 padding-bottom=8 border-left-width=(k == 0 ? 0 : 1) border-left-style="solid" border-left-color="linha":
+                      Linha(trechos=c.trechos, md=c.md, tamanho=14, linha="20px", familia=(n == 0 ? "Changa" : "MPLUS1p"), peso=(n == 0 ? 500 : 400), cor="texto", abrir=abrir)
+        elif b.tipo == "widget":
+          for q in quadros.filter(x => x.chave == `${b.widget} ${b.campos}`).slice(0, 1) key=q.chave:
+            column margin-bottom=12:
+              Widget(quadro=q, buscando=refazer.includes(q.chave), abrir=abrir, escolher=escolher, ampliar=ampliar, atualizar=atualizar)

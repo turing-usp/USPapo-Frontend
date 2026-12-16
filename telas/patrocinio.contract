@@ -1,0 +1,108 @@
+// Patrocínio: the files of the entities this account manages (a student union; the developers manage
+// every one). A calendar (.ics) becomes the events USPapo answers with. Sending and downloading a
+// file need a file picker, which no host here has (docs/fluxos.md).
+use Botao, BotaoDeIcone, Interruptor, Erro, Cartao, Estado, Corpo, Suave, Legenda, Detalhe, Titulo from "../ui/base.contract"
+use Icone from "../ui/desenhos.contract"
+use Campo from "./entrar.contract"
+use Entidade, ArquivoDaEntidade from "../nucleo/tipos.contract"
+use TocavelAmplo from "../ui/plataforma.contract"
+
+fn tamanho(n: number) -> string = n < 1024 ? `${n} B` : (n < 1048576 ? `${umaCasa(n / 1024)} KB` : `${umaCasa(n / 1048576)} MB`)
+fn umaCasa(n: number) -> string = `${floor(n)},${floor((n - floor(n)) * 10)}`
+
+// A screen's title with the way back on its left.
+component Cabecalho:
+  props:
+    titulo: string
+    rotulo: string
+    voltar: action
+  view:
+    row align-items="center" gap=8:
+      button press=voltar aria-label=rotulo appearance="none" display="flex" class=TocavelAmplo padding=6 margin=-6 border-radius=9999 box-sizing="border-box":
+        Icone(nome="setaEsquerda", cor="apagado", tamanho=22, traco=1.8)
+      text titulo class=Titulo role="heading" aria-level=1
+
+component Patrocinio:
+  props:
+    entidades: Entidade[]
+    datas: string[]
+    carregando: bool
+    falhou: bool
+    editado: string
+    confirmado: string
+    nome: string
+    ocupado: bool
+    apagando: bool
+    erro: string
+    voltar: action
+    reler: action
+    editar: action(string, string)
+    digitar: action(string)
+    salvar: action
+    publicar: action(string, bool)
+    confirmar: action(string)
+    apagar: action
+  view:
+    scroll width="100%" height="100%":
+      column width="100%" max-width=1024 margin-left="auto" margin-right="auto" gap=16 padding-left=16 padding-right=16 padding-top="calc(env(safe-area-inset-top) + 68px)" padding-bottom="calc(env(safe-area-inset-bottom) + 20px)" box-sizing="border-box":
+        Cabecalho(titulo="Patrocínio", rotulo="Voltar às configurações", voltar=voltar)
+        text "Os calendários publicados aqui viram eventos que o USPapo consulta e mostra aos alunos, sempre com o nome da entidade." class=Suave
+        if falhou:
+          Estado(titulo="", mensagem="Não consegui concluir agora. Tente de novo.", acao="Tentar de novo", agir=reler)
+        elif carregando && entidades.length == 0:
+          text "Carregando…" class=Suave
+        elif entidades.length == 0:
+          Estado(titulo="", mensagem="Esta conta não gerencia nenhuma entidade. Fale com a equipe do USPapo.", acao="", agir=reler)
+        else:
+          for e, i in entidades.slice(0, 50) key=e.id:
+            Cartao(titulo=e.nome):
+              if e.descricao != "":
+                text e.descricao class=Legenda
+              if e.patrocinada || !e.ativa:
+                text (e.patrocinada ? (e.ativa ? "conteúdo patrocinado" : "conteúdo patrocinado · desligada pela equipe do USPapo") : "desligada pela equipe do USPapo") class=Detalhe
+              for a, j in e.arquivos.slice(0, 20) key=a.id:
+                Arquivo(arquivo=a, data=(datas.at(j + sum(entidades.slice(0, i).map(x => min(20, x.arquivos.length)))) ?? ""), editando=(editado == a.id), confirmando=(confirmado == a.id), nome=nome, ocupado=ocupado, apagando=apagando, editar=editar, digitar=digitar, salvar=salvar, publicar=publicar, confirmar=confirmar, apagar=apagar)
+              if e.arquivos.length == 0:
+                text "Nenhum arquivo ainda." class=Suave
+              text "Para enviar ou trocar um calendário (.ics), fale com a equipe do USPapo." class=Legenda
+          if erro != "":
+            Erro(mensagem=erro, centro=false)
+
+component Arquivo:
+  props:
+    arquivo: ArquivoDaEntidade
+    data: string
+    editando: bool
+    confirmando: bool
+    nome: string
+    ocupado: bool
+    apagando: bool
+    editar: action(string, string)
+    digitar: action(string)
+    salvar: action
+    publicar: action(string, bool)
+    confirmar: action(string)
+    apagar: action
+  view:
+    column gap=8 padding=12 border-radius=12 border-width=1 border-style="solid" border-color="linha":
+      if editando:
+        column gap=8:
+          Campo(icone="editar", valor=nome, rotulo="Nome do calendário", email=false, completar="off", senha=false, olho=false, verSenha=false, editar=digitar, enviar=salvar, alternar=salvar)
+          row gap=8:
+            Botao(rotulo="Salvar", icone="", primario=true, compacto=true, carregando=ocupado, desabilitado=(nome.trim() == ""), press=salvar)
+            Botao(rotulo="Cancelar", icone="", primario=false, compacto=true, carregando=false, desabilitado=false, press=editar("", ""))
+      else:
+        row align-items="flex-start" gap=8:
+          column flex=1 min-width=0:
+            text arquivo.nome class=Corpo
+            text `${arquivo.eventos} evento${arquivo.eventos == 1 ? "" : "s"} · versão ${arquivo.versao} · ${tamanho(arquivo.bytes)}` class=Detalhe
+            if data != "":
+              text `Atualizado em ${data}` class=Legenda
+          BotaoDeIcone(icone="editar", rotulo=`Renomear ${arquivo.nome}`, tamanho=18, lado=32, ativo=false, press=editar(arquivo.id, arquivo.nome))
+          BotaoDeIcone(icone="lixo", rotulo=`Apagar ${arquivo.nome}`, tamanho=18, lado=32, ativo=confirmando, press=confirmar(arquivo.id))
+      Interruptor(ligado=arquivo.ativo, rotulo="Publicado no USPapo", press=publicar(arquivo.id, !arquivo.ativo))
+      if confirmando:
+        text `Apagar remove o arquivo, as versões guardadas e os ${arquivo.eventos} eventos do USPapo.` class=Legenda
+        row gap=8:
+          Botao(rotulo="Apagar arquivo", icone="lixo", primario=true, compacto=true, carregando=apagando, desabilitado=false, press=apagar)
+          Botao(rotulo="Cancelar", icone="", primario=false, compacto=true, carregando=false, desabilitado=false, press=confirmar(arquivo.id))

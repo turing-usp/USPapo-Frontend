@@ -1,0 +1,59 @@
+// Announcements authored outside the app (Supabase Dashboard: table `comunicados`, images in the
+// public bucket `comunicados`; docs/fluxos.md). A "novidade" opens by itself once per device; an
+// "aviso" is a pill in the chrome that opens the same pop-up until it ends or is hidden. A
+// withdrawn one leaves on the next read (every 2 minutes), even while open.
+use Comunicado, Bloco from "./tipos.contract"
+use plataforma from "../ui/plataforma.contract"
+
+members App
+  // Ids already shown (novidades) or hidden (avisos) on this device, newest first, comma-separated.
+  state comunicadosVistos = "" persist
+  state comunicadosVersao = 0
+  state comunicadoAberto = ""
+
+  resource comunicados = lerComunicados(token, comunicadosVersao) when token != "" && sessaoValida as shape Comunicado[]
+
+  derive comunicadosAqui = comunicados.slice(0, 20).filter(c => (c.plataformas ?? [plataforma()]).slice(0, 8).includes(plataforma()))
+  derive vistos = comunicadosVistos.slice(0, 4000).split(",").slice(0, 100)
+  derive novidade = comunicadosAqui.filter(c => c.tipo == "novidade" && !vistos.includes(c.id)).at(0)
+  derive aviso = comunicadosAqui.filter(c => c.tipo == "aviso" && (c.pilula ?? "") != "" && !vistos.includes(c.id)).at(0)
+  derive idDaNovidade = match novidade { case some(c) => c.id, case none => "" }
+  derive pilulaDoAviso = match aviso { case some(c) => c.pilula ?? "", case none => "" }
+  // The open one, while still in force.
+  derive comunicado = comunicadosAqui.slice(0, 20).filter(c => c.id == comunicadoAberto).at(0)
+  derive tituloDoComunicado = match comunicado { case some(c) => c.titulo, case none => "" }
+  derive tipoDoComunicado = match comunicado { case some(c) => c.tipo, case none => "" }
+  derive imagensDoComunicado = match comunicado { case some(c) => (c.imagens ?? []).slice(0, 8).map(p => urlDaImagem(p.slice(0, 500))), case none => [] }
+  resource blocosDoComunicado = blocosDaResposta(match comunicado { case some(c) => c.texto ?? "", case none => "" }, false, floor(min(560, largura - 32)) - (largura >= 640 ? 66 : 42)) when comunicadoAberto != "" as shape Bloco[]
+
+  task releComunicados when token != "":
+    every(120000, releComunicados)
+  // A novidade opens once the screen has settled; it counts as seen as soon as it opens.
+  task abreNovidade when idDaNovidade != "" && comunicadoAberto == "" && iniciou key=idDaNovidade:
+    after(700, abrirNovidade)
+
+  action releComunicados:
+    comunicadosVersao = comunicadosVersao + 1
+  action abrirNovidade:
+    let id = idDaNovidade
+    if id != "":
+      comunicadoAberto = id
+      comunicadosVistos = marcarVisto(comunicadosVistos, id)
+  action abrirAviso:
+    match aviso:
+      case some(c):
+        comunicadoAberto = c.id
+        tocar("selection")
+      case none:
+  action fecharComunicado:
+    comunicadoAberto = ""
+  action ocultarAviso:
+    let id = comunicadoAberto
+    comunicadosVistos = marcarVisto(comunicadosVistos, id)
+    comunicadoAberto = ""
+
+// `id` first in the comma-separated seen list, at most 100 kept.
+fn marcarVisto(lista: string, id: string) -> string = [id].concat(lista.slice(0, 4000).split(",").slice(0, 100).filter(v => v != "" && v != id)).slice(0, 100).join(",")
+
+// A path inside the public `comunicados` bucket, or a full URL as is.
+fn urlDaImagem(caminho: string) -> string = caminho.startsWith("http://") || caminho.startsWith("https://") ? caminho : `https://zgvbnmovongrigjoviyu.supabase.co/storage/v1/object/public/comunicados/${caminho.slice(caminho.startsWith("/") ? 1 : 0)}`

@@ -1,0 +1,542 @@
+Exact Android host, what USPapo needs and the host lacks: a store for root `persist` state; the
+wall clock and the launch seed of `exactTime()`; rounded borders with per-side colors; system bar
+icons that contrast with the page under them; Back over a root screen with an open layer; no default focus highlight over the canvas; glyph
+sources that keep font-fallback runs (emoji) apart; and, in build.sh, the launcher icon, the version,
+one activity for links and release signing (EXACT_ANDROID_RES, _VERSION, _KEYSTORE...).
+Base: 1a938ab224b9c82ca812321c11fa2da48b9ca252
+
+diff --git a/Cargo.lock b/Cargo.lock
+index fbd39b8e..2f62a178 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -917,6 +917,7 @@ dependencies = [
+  "exact-motion",
+  "exact-pkg-clipboard",
+  "exact-plan",
++ "exact-plan-observe",
+  "exact-route",
+  "exact-scene",
+  "exact-schema",
+diff --git a/android/hybrid/Cargo.toml b/android/hybrid/Cargo.toml
+index 82fd0ba6..0cee2ac9 100644
+--- a/android/hybrid/Cargo.toml
++++ b/android/hybrid/Cargo.toml
+@@ -31,6 +31,7 @@ exact-engine-api = { path = "../../engine/api" }
+ exact-loader = { path = "../../loader" }
+ exact-motion = { path = "../../motion" }
+ exact-plan = { path = "../../plan" }
++exact-plan-observe = { path = "../../plan/observe" }
+ exact-route = { path = "../../route" }
+ exact-scene = { path = "../../scene" }
+ 
+diff --git a/android/hybrid/app/src/main/java/exact/android/CanvasTouchMath.kt b/android/hybrid/app/src/main/java/exact/android/CanvasTouchMath.kt
+index 5ccc28e7..b3a3d483 100644
+--- a/android/hybrid/app/src/main/java/exact/android/CanvasTouchMath.kt
++++ b/android/hybrid/app/src/main/java/exact/android/CanvasTouchMath.kt
+@@ -305,6 +305,10 @@ internal fun drawBoxBorders(
+         }
+         return
+     }
++    if (uniformWidth && uniformRadiusPx > 0f) {
++        drawRoundedSides(canvas, wPx, hPx, bt, intArrayOf(cTop, cRight, cBottom, cLeft), uniformRadiusPx, strokePaint)
++        return
++    }
+     if (bt > 0f && cTop != 0) {
+         fillPaint.color = cTop
+         canvas.drawRect(0f, 0f, wPx, bt, fillPaint)
+@@ -323,6 +327,43 @@ internal fun drawBoxBorders(
+     }
+ }
+ 
++/**
++ * A rounded box whose sides differ in color: stroke the rounded outline once per side, clipped
++ * to that side's trapezoid (corners split on the diagonal, as CSS does for equal widths).
++ */
++private fun drawRoundedSides(
++    canvas: Canvas,
++    wPx: Float,
++    hPx: Float,
++    width: Float,
++    colors: IntArray,
++    radiusPx: Float,
++    strokePaint: Paint,
++) {
++    val half = width * 0.5f
++    val r = (radiusPx - half).coerceAtLeast(0f)
++    val k = minOf(radiusPx, wPx * 0.5f, hPx * 0.5f).coerceAtLeast(width)
++    val sides = arrayOf(
++        floatArrayOf(0f, 0f, wPx, 0f, wPx - k, k, k, k),
++        floatArrayOf(wPx, 0f, wPx, hPx, wPx - k, hPx - k, wPx - k, k),
++        floatArrayOf(wPx, hPx, 0f, hPx, k, hPx - k, wPx - k, hPx - k),
++        floatArrayOf(0f, hPx, 0f, 0f, k, k, k, hPx - k),
++    )
++    val clip = android.graphics.Path()
++    strokePaint.strokeWidth = width
++    for (i in 0 until 4) {
++        if (colors[i] == 0) continue
++        val q = sides[i]
++        clip.rewind()
++        clip.moveTo(q[0], q[1]); clip.lineTo(q[2], q[3]); clip.lineTo(q[4], q[5]); clip.lineTo(q[6], q[7]); clip.close()
++        val save = canvas.save()
++        canvas.clipPath(clip)
++        strokePaint.color = colors[i]
++        canvas.drawRoundRect(half, half, wPx - half, hPx - half, r, r, strokePaint)
++        canvas.restoreToCount(save)
++    }
++}
++
+ internal fun shouldWakeCanvasForScroll(
+     y: Float,
+     quietLo: Float,
+diff --git a/android/hybrid/app/src/main/java/exact/android/ExactActivity.kt b/android/hybrid/app/src/main/java/exact/android/ExactActivity.kt
+index 4f10c659..bf1c4aed 100644
+--- a/android/hybrid/app/src/main/java/exact/android/ExactActivity.kt
++++ b/android/hybrid/app/src/main/java/exact/android/ExactActivity.kt
+@@ -251,6 +251,17 @@ class ExactActivity : WakeActivity() {
+         owner.post {
+             if (owner.isClosed()) return@post
+             Native.ensureLoaded()
++            try {
++                Native.setSettingsDir(java.io.File(filesDir, "exact-settings").path)
++                // `exactTime()`: the wall clock at the session's zero, the zone, and a launch seed.
++                val wall = System.currentTimeMillis()
++                Native.setClock(
++                    (wall - nowMs()).toDouble(),
++                    java.util.TimeZone.getDefault().getOffset(wall) / 60_000.0,
++                    (java.security.SecureRandom().nextInt() ushr 1).toDouble(),
++                )
++            } catch (_: UnsatisfiedLinkError) {
++            }
+             val plan = assets.open("app.plan").use { it.readBytes() }
+             val exlsManifest = try { exlsFuture.get() } catch (_: Throwable) { null }
+             if (owner.isClosed()) return@post
+@@ -927,7 +938,7 @@ class ExactActivity : WakeActivity() {
+         if (::dialogHost.isInitialized) {
+             dialogHost.onThemeChanged(nextDark)
+         }
+-        if (darkChanged) applySystemBarAppearance(nextDark)
++        if (darkChanged) applySystemBarAppearance(barsOverDark ?: nextDark)
+         paddedWindow?.let(::padSafeArea)
+         owner.execute {
+             val h = sessionHandle
+@@ -939,6 +950,24 @@ class ExactActivity : WakeActivity() {
+         }
+     }
+ 
++    private var barsOverDark: Boolean? = null
++
++    // Edge to edge, the bars' icons sit on the page the app paints, whose theme may not be the
++    // system's: they take their contrast from its color.
++    private fun syncSystemBarContrast() {
++        if (inSafeArea) return
++        var node = scene.nodes[scene.roots.firstOrNull() ?: return] ?: return
++        var depth = 0
++        while (Color.alpha(node.bgColor) < 255) {
++            if (depth++ > 4) return
++            node = node.children.firstOrNull()?.let { scene.nodes[it] } ?: return
++        }
++        val dark = Color.luminance(node.bgColor) < 0.4f
++        if (dark == barsOverDark) return
++        barsOverDark = dark
++        applySystemBarAppearance(dark)
++    }
++
+     @Suppress("DEPRECATION")
+     private fun applySystemBarAppearance(dark: Boolean) {
+         if (Build.VERSION.SDK_INT >= 30) {
+@@ -1252,6 +1281,7 @@ class ExactActivity : WakeActivity() {
+                         window.setBackgroundDrawable(null)
+                     }
+                     canvasView.onSceneUpdated()
++                    syncSystemBarContrast()
+                     if (ExactPredictiveBack.ENABLED) {
+                         canvasView.onPredictiveBackSceneUpdated(
+                             ::dialogHost.isInitialized && dialogHost.hasOpenDialog(),
+diff --git a/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt b/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt
+index 105091dc..8166dd9c 100644
+--- a/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt
++++ b/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt
+@@ -157,6 +157,9 @@ class ExactCanvasView(
+         isFocusable = true
+         isFocusableInTouchMode = true
+         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
++        // The whole canvas is one focusable view: out of touch mode (a hardware key) the system's
++        // default focus highlight would tint all of it. Focus is shown per node instead.
++        defaultFocusHighlightEnabled = false
+     }
+ 
+     internal fun exposedAccessibilityIds(): Set<Int> = ax.exposedVirtualIds()
+diff --git a/android/hybrid/app/src/main/java/exact/android/Native.kt b/android/hybrid/app/src/main/java/exact/android/Native.kt
+index 5edaafb6..e7231cb8 100644
+--- a/android/hybrid/app/src/main/java/exact/android/Native.kt
++++ b/android/hybrid/app/src/main/java/exact/android/Native.kt
+@@ -21,6 +21,8 @@ object Native {
+         }
+     }
+ 
++    @JvmStatic external fun setSettingsDir(path: String)
++    @JvmStatic external fun setClock(epochAtZero: Double, utcOffset: Double, seed: Double)
+     @JvmStatic external fun launchUrls(planBytes: ByteArray, url: String): Array<String>
+     @JvmStatic external fun launchRequests(planBytes: ByteArray, url: String): ByteArray?
+ 
+diff --git a/android/hybrid/app/src/main/java/exact/android/Tier2Shaper.kt b/android/hybrid/app/src/main/java/exact/android/Tier2Shaper.kt
+index c87f3afa..e660b5ab 100644
+--- a/android/hybrid/app/src/main/java/exact/android/Tier2Shaper.kt
++++ b/android/hybrid/app/src/main/java/exact/android/Tier2Shaper.kt
+@@ -111,6 +111,7 @@ class Tier2Shaper(private val fontRegistry: ExactFontRegistry? = null) {
+             val gYOff = FloatArray(count)
+             val gUtf16 = IntArray(count)
+             val totalAdvance = shaped.advance
++            val sources = glyphSources(paint, context, safeStart, safeLen, isRtl, shaped)
+             var pen = 0f
+             for (i in 0 until count) {
+                 val font = shaped.getFont(i)
+@@ -141,10 +142,7 @@ class Tier2Shaper(private val fontRegistry: ExactFontRegistry? = null) {
+                 gAdv[i] = adv
+                 gXOff[i] = gx - pen
+                 gYOff[i] = -gy
+-                // Approximate UTF-16 cluster linearly when PositionedGlyphs does not
+-                // expose per-glyph source indices on older API 31 builds.
+-                val frac = if (count > 0) (i * safeLen) / count else 0
+-                gUtf16[i] = safeStart + if (isRtl) (safeLen - 1 - frac).coerceAtLeast(0) else frac
++                gUtf16[i] = sources[i]
+                 pen += adv
+             }
+             return packRun(totalAdvance, faces, gIds, gFaces, gAdv, gXOff, gYOff, gUtf16)
+@@ -180,6 +178,72 @@ class Tier2Shaper(private val fontRegistry: ExactFontRegistry? = null) {
+         return packRun(total, faces, gIds, gFaces, advances, gXOff, gYOff, gUtf16)
+     }
+ 
++    /**
++     * Each glyph's source UTF-16 index. PositionedGlyphs reports no clusters, and the caller
++     * splits font-fallback runs at these indices: a linear guess put an emoji's glyph in the
++     * Latin face's run, which then drew the emoji's glyph id from the wrong font. Instead each
++     * glyph lands on the character whose advance (Paint.getTextRunAdvances, the same shaping)
++     * spans its x; marks and ligature parts land on their base, which the caller snaps to the
++     * grapheme anyway.
++     */
++    private fun glyphSources(
++        paint: Paint,
++        context: String,
++        start: Int,
++        len: Int,
++        isRtl: Boolean,
++        shaped: android.graphics.text.PositionedGlyphs,
++    ): IntArray {
++        val count = shaped.glyphCount()
++        val out = IntArray(count)
++        val linear = {
++            for (i in 0 until count) {
++                val frac = if (count > 0) (i * len) / count else 0
++                out[i] = start + if (isRtl) (len - 1 - frac).coerceAtLeast(0) else frac
++            }
++            out
++        }
++        if (count == 0 || len == 0) return linear()
++        val adv = FloatArray(len)
++        val sum = try {
++            paint.getTextRunAdvances(context.toCharArray(), start, len, 0, context.length, isRtl, adv, 0)
++        } catch (_: Throwable) {
++            return linear()
++        }
++        if (!(sum > 0f)) return linear()
++        // Left edge of every character that advances, in visual order.
++        var n = 0
++        val left = FloatArray(len)
++        val unit = IntArray(len)
++        if (isRtl) {
++            var x = sum
++            for (u in 0 until len) {
++                x -= adv[u]
++                if (adv[u] > 0f) { left[n] = x; unit[n] = u; n++ }
++            }
++            // Visual order runs against the logical one.
++            left.reverse(0, n); unit.reverse(0, n)
++        } else {
++            var x = 0f
++            for (u in 0 until len) {
++                if (adv[u] > 0f) { left[n] = x; unit[n] = u; n++ }
++                x += adv[u]
++            }
++        }
++        if (n == 0) return linear()
++        for (i in 0 until count) {
++            val gx = shaped.getGlyphX(i) + 0.01f
++            var lo = 0
++            var hi = n - 1
++            while (lo < hi) {
++                val mid = (lo + hi + 1) ushr 1
++                if (left[mid] <= gx) lo = mid else hi = mid - 1
++            }
++            out[i] = start + unit[lo]
++        }
++        return out
++    }
++
+     private fun packRun(
+         totalAdvance: Float,
+         faces: List<String>,
+diff --git a/android/hybrid/build.sh b/android/hybrid/build.sh
+index 378a86a6..e1af0e7f 100755
+--- a/android/hybrid/build.sh
++++ b/android/hybrid/build.sh
+@@ -397,7 +397,8 @@ cargo_feature_flags=""
+ if [ "$back_to_first_tab" = "1" ]; then
+     cargo_feature_flags="--features back-to-first-tab"
+ fi
+-if [ "$has_native_views$has_local_calls" != "00" ]; then
++# The links other apps open (protocol_handlers) are delivered by the same window module.
++if [ "$has_native_views$has_local_calls" != "00" ] || [ -f "$nv_stage/src/ExactProtocol.kt" ]; then
+     cargo_feature_flags="$cargo_feature_flags --features app-modules"
+ fi
+ if [ "$has_tier2" = "1" ]; then
+@@ -1090,8 +1091,22 @@ if game:
+     xml = xml.replace('<application', '<uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="true" />\n    <application', 1)
+ if cleartext == '1':
+     xml = xml.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
++# The launcher's icon, the version the system compares on an update, and one activity for the
++# links other apps open (a second one would hold a second session).
++import os
++if os.environ.get('EXACT_ANDROID_RES'):
++    xml = xml.replace('<application', '<application android:icon="@mipmap/ic_launcher"', 1)
++version = os.environ.get('EXACT_ANDROID_VERSION', '')
++if version:
++    name, code = version.rsplit(':', 1)
++    xml = xml.replace('<manifest ', f'<manifest android:versionName={quoteattr(name)} android:versionCode="{int(code)}" ', 1)
++if 'android.intent.action.VIEW' in xml:
++    xml = xml.replace('android:name="exact.android.ExactActivity"', 'android:name="exact.android.ExactActivity"\n            android:launchMode="singleTask"', 1)
+ Path(output).write_text(xml.replace('"EXACT_APP_NAME"', quoteattr(label)))
+ PYEOF
++if [ -n "${EXACT_ANDROID_RES:-}" ]; then
++    "$build_tools/aapt2" compile --dir "$EXACT_ANDROID_RES" -o "$stage/app-res.zip"
++fi
+ 
+ if { [ "$has_images" = "1" ] || [ "$has_video" = "1" ] || [ "$has_fonts" = "1" ]; } && [ -d "$app_dir/assets" ] && [ ! -L "$app_dir/assets" ]; then
+     python3 - "$app_dir/assets" "$stage/assets/app_assets" "$has_images" "$has_video" "$has_fonts" <<'PYEOF'
+@@ -1141,6 +1156,7 @@ set --
+ if [ -f "$nv_stage/src/resources.zip" ]; then
+     set -- --stable-ids "$nv_stage/src/resource-ids.txt" "$nv_stage/src/resources.zip"
+ fi
++if [ -n "${EXACT_ANDROID_RES:-}" ]; then set -- "$@" "$stage/app-res.zip"; fi
+ "$build_tools/aapt2" link \
+     -I "$android_jar" \
+     --manifest "$stage/AndroidManifest.xml" \
+@@ -1184,12 +1200,17 @@ if [ ! -f "$keystore" ]; then
+ fi
+ 
+ echo "[5/6] Signing staged APK (v2/v3 only)..."
++# EXACT_ANDROID_KEYSTORE signs a release; its passwords come from the environment, never the argv.
++if [ -n "${EXACT_ANDROID_KEYSTORE:-}" ]; then
++    keystore=$EXACT_ANDROID_KEYSTORE
++    set -- --ks-pass env:EXACT_ANDROID_STORE_PASS --ks-key-alias "$EXACT_ANDROID_KEY_ALIAS" --key-pass env:EXACT_ANDROID_KEY_PASS
++else
++    set -- --ks-pass pass:android --ks-key-alias exact --key-pass pass:android
++fi
+ "$build_tools/apksigner" sign \
+     --v1-signing-enabled false \
+     --ks "$keystore" \
+-    --ks-pass pass:android \
+-    --ks-key-alias exact \
+-    --key-pass pass:android \
++    "$@" \
+     --out "$stage/signed.apk" \
+     "$stage/aligned.apk"
+ 
+diff --git a/android/hybrid/src/core_engine.rs b/android/hybrid/src/core_engine.rs
+index 59a38bbc..84020b02 100644
+--- a/android/hybrid/src/core_engine.rs
++++ b/android/hybrid/src/core_engine.rs
+@@ -138,6 +138,7 @@ fn from_plan(
+             links.property_mask & !exact_core_plan::TABS | exact_core_plan::tabs(plan);
+         CoreEngine::selected(plan.clone(), session_id, host, links)?
+     };
++    crate::settings::install(&mut engine);
+     engine.set_native_button_sizing(true);
+     engine.set_portable_symbols(true);
+     engine.set_back_to_first_tab(cfg!(feature = "back-to-first-tab"));
+diff --git a/android/hybrid/src/jni.rs b/android/hybrid/src/jni.rs
+index 8df6029a..a676a0bb 100644
+--- a/android/hybrid/src/jni.rs
++++ b/android/hybrid/src/jni.rs
+@@ -579,6 +579,31 @@ pub unsafe extern "C" fn Java_exact_android_Native_create(
+     }
+ }
+ 
++/// The wall clock at the session's zero (ms since the epoch), the zone's offset (minutes) and the
++/// launch seed, before the first session boots.
++#[no_mangle]
++pub unsafe extern "C" fn Java_exact_android_Native_setClock(
++    _env: JNIEnv,
++    _class: JClass,
++    epoch_at_zero: f64,
++    utc_offset: f64,
++    seed: f64,
++) {
++    crate::settings::set_clock(epoch_at_zero, utc_offset, seed);
++}
++
++/// Name the folder for root `persist` values before the first session boots.
++#[no_mangle]
++pub unsafe extern "C" fn Java_exact_android_Native_setSettingsDir(
++    env: JNIEnv,
++    _class: JClass,
++    path: JString,
++) {
++    if let Some(path) = try_read_jstring_utf16(env, path) {
++        crate::settings::set_dir(path);
++    }
++}
++
+ #[no_mangle]
+ pub unsafe extern "C" fn Java_exact_android_Native_takeKept(
+     env: JNIEnv,
+diff --git a/android/hybrid/src/lib.rs b/android/hybrid/src/lib.rs
+index 99e2fbb6..a6ebfbde 100644
+--- a/android/hybrid/src/lib.rs
++++ b/android/hybrid/src/lib.rs
+@@ -40,6 +40,7 @@ mod local_calls;
+ #[cfg(exact_native)]
+ mod material;
+ mod measure;
++mod settings;
+ #[cfg(all(exact_native, exact_native_views))]
+ pub mod native_views;
+ #[cfg(exact_canvas_images)]
+diff --git a/android/tool/src/native_views/resources.rs b/android/tool/src/native_views/resources.rs
+index e328b44f..2659afbe 100644
+--- a/android/tool/src/native_views/resources.rs
++++ b/android/tool/src/native_views/resources.rs
+@@ -243,7 +243,12 @@ impl Receipt {
+ 
+     pub(crate) fn verify(mut self, manifest: Option<&[u8]>, modules: Option<&[u8]>) -> Result<()> {
+         let Some(bytes) = manifest else {
+-            if self.files.len() > 1 {
++            // The app's own launcher icon (build.sh, EXACT_ANDROID_RES) needs no provider.
++            let of_a_library = |name: &&String| {
++                name.as_str() != "resources.arsc"
++                    && !(name.starts_with("res/mipmap") && name.contains("/ic_launcher"))
++            };
++            if self.files.keys().any(|name| of_a_library(&name)) {
+                 return Err("Android library resources require ExactResources.json".into());
+             }
+             return Ok(());
+diff --git a/engine/core-engine/src/routing.rs b/engine/core-engine/src/routing.rs
+index 3b5bfdbc..c7d32848 100644
+--- a/engine/core-engine/src/routing.rs
++++ b/engine/core-engine/src/routing.rs
+@@ -772,6 +772,12 @@ where
+         let (r, v) = ROUTES.then(|| self.session.as_ref()?.route())??;
+         r.back_top_visit(v)
+             .or_else(|| self.tab_return().map(|(visit, _)| visit))
++            // A root with nothing to pop still takes Back while the control its `navigationBack`
++            // names is mounted (a drawer or a pop-up over the first screen).
++            .or_else(|| {
++                let top = exact_route::top(&r.router(v)?)?.id;
++                self.back_top_is_guarded().then_some(top)
++            })
+     }
+ 
+     /// Visit ids removed if `Event::Back` fires right now, including live inspector
+diff --git a/android/hybrid/src/settings.rs b/android/hybrid/src/settings.rs
+new file mode 100755
+index 00000000..6e92fc4e
+--- /dev/null
++++ b/android/hybrid/src/settings.rs
+@@ -0,0 +1,97 @@
++//! Files for root `state ... persist` values: one file per setting under the app's
++//! private `filesDir` (the Android counterpart of Apple's preferences, LLP 1116 D5).
++use exact_core_plan::RootSettings;
++use exact_plan::{Plan, SlotsId, Value};
++use exact_plan_observe::{decode, encode, PERSIST_LIMIT};
++use std::{
++    fs,
++    io::Write,
++    path::PathBuf,
++    sync::{Arc, OnceLock},
++};
++
++static DIR: OnceLock<PathBuf> = OnceLock::new();
++
++/// Set once per process by the activity, before the first session boots.
++pub(crate) fn set_dir(path: String) {
++    if path.is_empty() {
++        return;
++    }
++    let _ = DIR.set(PathBuf::from(path));
++}
++
++static CLOCK: std::sync::Mutex<Option<(f64, f64, f64)>> = std::sync::Mutex::new(None);
++
++/// What `exactTime()` answers, set by the activity before each session boots.
++pub(crate) fn set_clock(epoch_at_zero: f64, utc_offset: f64, seed: f64) {
++    if let Ok(mut clock) = CLOCK.lock() {
++        *clock = Some((epoch_at_zero, utc_offset, seed));
++    }
++}
++
++/// Install the store when the activity named a folder. Without one, initializers apply.
++pub(crate) fn install(engine: &mut crate::core_engine::CoreEngine) {
++    if let Some((epoch, offset, seed)) = CLOCK.lock().ok().and_then(|c| *c) {
++        engine.set_time(epoch, offset);
++        engine.set_place("en-US", "", "UTC", seed);
++    }
++    if let Some(dir) = DIR.get() {
++        engine.set_root_settings(Arc::new(Files { dir: dir.clone() }));
++    }
++}
++
++struct Files {
++    dir: PathBuf,
++}
++
++impl Files {
++    // One folder per app, so a shared host keeps each app's settings apart.
++    fn path(&self, plan: &Plan, id: SlotsId) -> Option<PathBuf> {
++        // An unnamed plan has the folder to itself.
++        let app = if plan.app_id.is_empty() { "app" } else { plan.app_id.as_str() };
++        let name = plan.str(plan.slot(id).name);
++        let safe = |s: &str| s.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
++        if !safe(name) || !safe(app) {
++            return None;
++        }
++        Some(self.dir.join(app).join(format!("{name}.state")))
++    }
++}
++
++impl RootSettings for Files {
++    fn load(&self, plan: &Plan, id: SlotsId) -> Option<Value> {
++        let path = self.path(plan, id)?;
++        let meta = fs::metadata(&path).ok()?;
++        if meta.len() as usize > PERSIST_LIMIT {
++            return None;
++        }
++        let bytes = fs::read(&path).ok()?;
++        decode(plan, plan.slot(id).ty, &bytes)
++    }
++
++    fn save(&self, plan: &Plan, id: SlotsId, value: &Value) {
++        let Some(path) = self.path(plan, id) else {
++            return;
++        };
++        let mut text = String::new();
++        encode(value, &mut text);
++        if text.len() > PERSIST_LIMIT {
++            return;
++        }
++        let Some(folder) = path.parent() else {
++            return;
++        };
++        if fs::create_dir_all(folder).is_err() {
++            return;
++        }
++        // Write a sibling and rename it, so a killed process leaves the last good value.
++        let tmp = path.with_extension("state.tmp");
++        let written = fs::File::create(&tmp).and_then(|mut f| {
++            f.write_all(text.as_bytes())?;
++            f.sync_all()
++        });
++        if written.is_err() || fs::rename(&tmp, &path).is_err() {
++            let _ = fs::remove_file(&tmp);
++        }
++    }
++}

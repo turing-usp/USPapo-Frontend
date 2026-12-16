@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=USPapo
+Comment=Assistente do Turing USP para dúvidas sobre a USP
+Exec=uspapo
+Icon=uspapo
+Terminal=false
+Categories=Education;Network;
+StartupWMClass=uspapo

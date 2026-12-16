@@ -1,0 +1,63 @@
+// The sponsors' files (an account that manages an entity) and the metrics panel (an admin, on the
+// web): read from the backend, which checks every request.
+use PainelDoPatrocinio, ArquivoDaEntidade, Resumo, PainelDeMetricas, Nada from "./tipos.contract"
+use ehWeb from "../ui/plataforma.contract"
+
+members App
+  state patrocinioVersao = 0
+  resource patrocinio = lerPatrocinio(token, patrocinioVersao) when entrou && sessaoValida && (top(nav).name == "ajustes" || top(nav).name == "patrocinio") as shape PainelDoPatrocinio
+  // The file being renamed or about to be deleted, and the name typed.
+  state arquivoEditado = ""
+  state arquivoConfirmado = ""
+  state nomeDoArquivo = ""
+  mutation arquivoMudou as shape ArquivoDaEntidade then releuPatrocinio
+  mutation arquivoApagado as shape Nada then releuPatrocinio
+  derive erroDoArquivo = failed(arquivoMudou) || failed(arquivoApagado) ? "Não consegui concluir agora. Tente de novo." : ""
+  derive gerenciaAlgo = !failed(patrocinio) && patrocinio.entidades.length > 0
+  derive instantesDosArquivos = patrocinio.entidades.slice(0, 50).map(e => e.arquivos.slice(0, 20).map(a => a.atualizado_em)).flat()
+  resource datasDosArquivosLidas = datasDosArquivos(instantesDosArquivos, relogio.utcOffset) as shape string[]
+
+  action releuPatrocinio:
+    patrocinioVersao = patrocinioVersao + 1
+    arquivoEditado = ""
+    arquivoConfirmado = ""
+    tocar("selection")
+  action irPatrocinio:
+    nav = go(nav, "/patrocinio")
+  action editarArquivo(id: string, nome: string):
+    arquivoEditado = id
+    nomeDoArquivo = nome
+    arquivoConfirmado = ""
+  action editarNomeDoArquivo(v: string):
+    nomeDoArquivo = v
+  action salvarNomeDoArquivo:
+    if nomeDoArquivo.trim() != "" && !pending(arquivoMudou):
+      send arquivoMudou = renomearArquivo(token, arquivoEditado, nomeDoArquivo.trim().slice(0, 80))
+  action publicarArquivo(id: string, ativo: bool):
+    if !pending(arquivoMudou):
+      send arquivoMudou = ativarArquivo(token, id, ativo)
+  action confirmarArquivo(id: string):
+    arquivoConfirmado = arquivoConfirmado == id ? "" : id
+  action apagarArquivoDeVez:
+    if arquivoConfirmado != "" && !pending(arquivoApagado):
+      send arquivoApagado = apagarArquivo(token, arquivoConfirmado)
+
+  derive ehAdmin = match perfil { case some(p) => (p.uspapo_role ?? "") == "admin", case none => false }
+  state janelaDasMetricas = 30
+  state metricasVersao = 0
+  state filtroDeAvaliacoes = "todos"
+  state avaliacaoAberta = -1
+  resource resumoLido = lerResumo(token, janelaDasMetricas, metricasVersao) when entrou && sessaoValida && ehWeb() && top(nav).name == "metricas" as shape Resumo
+  resource metricas = painelDeMetricas(resumoLido, relogio.utcOffset) when resumoLido.serie.length > 0 as shape PainelDeMetricas
+  action irMetricas:
+    fecharGaveta()
+    nav = go(nav, "/analytics")
+  action escolherJanela(dias: number):
+    janelaDasMetricas = dias
+  action relerMetricas:
+    metricasVersao = metricasVersao + 1
+  action filtrarAvaliacoes(f: string):
+    filtroDeAvaliacoes = f
+    avaliacaoAberta = -1
+  action abrirAvaliacao(id: number):
+    avaliacaoAberta = avaliacaoAberta == id ? -1 : id
