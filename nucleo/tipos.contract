@@ -468,6 +468,7 @@ type LinhaDoQuesito = {
   desvio: string,
   barra: number,
   neutra: bool,
+  nivel: number,
 }
 
 // A row in the flow; ui/widgets.contract says what each type of widget puts in each field.

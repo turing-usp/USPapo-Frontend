@@ -24,7 +24,7 @@ flowchart LR
 | `nucleo/conversa` | A conversa aberta: enviar (ou pôr na fila), acompanhar, revelar o texto, parar |
 | `nucleo/camadas` | O que abre sobre a tela: a folha de baixo, a confirmação com desfazer, o relógio das lâminas |
 | `nucleo/entradas` | Entradas por transição: a tela nova, a pergunta enviada, as ações da resposta, a linha do chat temporário |
-| `nucleo/hoje` | O grupo "Hoje na USP" do início (`/api/hoje`) |
+| `nucleo/hoje` | A saudação e o grupo do dia do início (`/api/hoje`) |
 | `nucleo/toque`, `externo` | Vibração; compartilhar e abrir fora. Trocados por plataforma |
 | `nucleo/feedback` | Avaliação das respostas e o formulário do motivo |
 | `nucleo/historico` | Lista da gaveta: busca, renomear, favoritar, apagar com desfazer |
@@ -75,8 +75,8 @@ O backend é o único que grava turnos: uma conversa reaberta vem do Supabase.
 
 ## Sem rede
 
-`exactPage().onLine` (o `navigator.onLine` da web) vira `semRede` na raiz. Sem rede, o início mostra
-a tela T13 e uma pergunta enviada fica na fila (`naFila`, "Na fila: sai quando a rede voltar"); a
+`exactPage().onLine` (o `navigator.onLine` da web) vira `semRede` na raiz. Sem rede, o início ganha
+a linha de T13 e uma pergunta enviada fica na fila (`naFila`, "Na fila: sai quando a rede voltar"); a
 tarefa `enviarFila` a manda quando a rede volta e a sessão é válida. No Android, o valor vem do remendo
 (a rede padrão com capacidade INTERNET).
 
@@ -126,7 +126,9 @@ do sistema nas preferências da janela (`prefersColorScheme`, `prefersReducedMot
 `exactPage().onLine` (o motor passa a reler `onLine`). Para o movimento e o toque: as transições de
 opacidade, posição e cor de fundo (o host só animava `scale`); um nó com gesto começa na posição
 escrita; o campo nativo acompanha a tela que o contém e passa o teclado à próxima; `haptic`, `focus`,
-`blur` e `scrollIntoView`, que o host descartava; a onda do toque some quando o botão se move; a
+`blur` e `scrollIntoView`, que o host descartava; a onda do toque some quando o botão se move; um filho que um gesto ou uma transição move deixa de
+encobrir o fundo do pai (sem isso, a faixa que a tela deslizada descobre guardava os quadros
+anteriores); a
 rolagem não estica a tela no fim; e o Voltar preditivo é mais lento e desacelerado. Uma mudança é do
 compilador da web, então o comando `exact` tem de ser instalado com o remendo aplicado: transições de
 `translate`. Cada item é candidato a ir para o projeto do Exact.

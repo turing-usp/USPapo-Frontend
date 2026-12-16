@@ -76,13 +76,14 @@ do Turing, em desenho, e a marca do Turing não recebe efeito. Título de tela 3
 
 - **Folha de baixo** (C7, `telas/folha.contract`): uma só, para o menu da conversa, o "+", o aviso
   aberto, as fontes e o motivo do "não gostei". No celular sobe sobre a `janela` e a conversa recua
-  para 0,95 com raio 30; no computador é um painel de 392 px à direita. Fecha arrastando para baixo
+  para 0,95; no computador é um painel de 392 px à direita. Fecha arrastando para baixo
   (no Android a folha inteira, na web pela alça; solta antes do meio, ela volta), tocando fora, na
   alça, com Voltar ou Escape. Sobe e desce por transição, em todos os hosts.
-- **Gaveta** (T5): a conversa desliza 300 px à direita, escala 0,92 e ganha raio 34, enquanto a lista
-  entra da esquerda e aparece. Abre no botão da marca (no Android, também deslizando a tela para a
+- **Gaveta** (T5): a conversa desliza 300 px à direita e escala 0,92, enquanto a lista entra 48 px da
+  esquerda. No celular a tela tem sempre raio 34: o deslizar acompanha o dedo sem avisar o app, e o
+  canto não pode virar redondo no meio dele. Abre no botão da marca (no Android, também deslizando a tela para a
   direita) e fecha deslizando para a esquerda, tocando na conversa recuada, com Voltar ou Escape. No celular ela fica
-  montada embaixo da tela, inerte enquanto fechada. No computador é fixa, e no início vira
+  montada e opaca embaixo da tela, inerte enquanto fechada: o deslizar a descobre, sem nada surgir ao soltar. No computador é fixa, e no início vira
   um trilho de 72 px.
 - **Confirmação com desfazer**: toma o lugar do campo por 5 s (oculto do início) ou 6 s (conversa
   apagada).
@@ -101,11 +102,19 @@ da rota, porque o foco anterior estava em um campo de texto.
 
 ## Início, avisos e Mural
 
-O início cabe sem rolar em 390×844: marca de 72 px (abre a gaveta) e "Hoje / na USP", o cartão do
-aviso, o grupo "Hoje na USP" (ônibus, prato do dia, próximo prazo; tocar envia a pergunta), "Volte
-para" e a assinatura do Turing. Em tela baixa somem a assinatura e depois a terceira conversa. Sem
-`/api/hoje`, o grupo dá lugar a sugestões; sem conversas, a primeira visita mostra a marca grande e
-três sugestões.
+O início tem um só desenho, na primeira visita, sem rede ou de volta, para nada trocar enquanto o app
+abre. Cabe sem rolar em 390×844: marca de 72 px (abre a gaveta) e a saudação, o cartão do aviso, o
+grupo do dia (ônibus, prato do dia, próximo prazo; tocar envia a pergunta), "Volte para" e a
+assinatura do Turing. Em tela baixa somem a assinatura e depois a terceira conversa. Enquanto a
+sessão é conferida e `/api/hoje` lido, o grupo mostra três fileiras vazias; sem resposta, sugestões.
+
+A saudação é sorteada uma vez por abertura (`nucleo/hoje.contract`), com o primeiro nome guardado:
+de manhã (5h–12h) "Bom dia, {nome}", "Café tomado, {nome}?", "Partiu USP?", "Bora pro campus?"; à
+tarde (até 18h) "Boa tarde, {nome}", "Já almoçou, {nome}?", "Bandejão hoje?", "Tarde de estudos?";
+à noite "Boa noite, {nome}", "Ainda na USP?", "Estudando até tarde?", "Fim de dia, {nome}?"; e a
+qualquer hora "E aí, {nome}?", "O que manda hoje?", "Pergunta aí, {nome}". Sem nome (ou com um de
+mais de 14 letras) a frase fica sem ele. É um `derive`, não um `resource`: um recurso mostraria
+primeiro a frase guardada da abertura anterior.
 
 No máximo um patrocínio por dia, amarelo, com maleta, trilhas discretas e **"patrocinado" sempre
 escrito**. Um aviso da equipe tem a mesma forma em `peca`, com sino. O patrocínio ocupa o cartão do
@@ -121,8 +130,8 @@ opção para desligar o patrocínio.
 
 ## Sem internet
 
-T13: a marca, as trilhas do Turing, "Sem internet" e "O que você escrever fica guardado e sai quando a
-rede voltar". O campo continua ("Escreva mesmo assim"); uma pergunta enviada aparece na conversa como
+T13: o mesmo início, com a linha "Sem internet: o que você escrever sai quando a rede voltar." sob a
+saudação e sugestões no grupo do dia. O campo continua ("Escreva mesmo assim"); uma pergunta enviada aparece na conversa como
 "Na fila: sai quando a rede voltar" e sai sozinha quando a rede volta. Funciona na web, no Linux e no
 Android.
 
@@ -135,7 +144,7 @@ vai em cada campo da fila. As cores de fundo saem prontas de lá; texto e borda 
 | Widget | Como fica |
 |---|---|
 | Trajeto (`mapa`) | mapa sem moldura; passos em linha vertical, cheia no ônibus e pontilhada a pé, minutos à direita |
-| Ônibus (`onibus`) | régua de tempo por sentido: o próximo em laranja, os seguintes em pontos; atualiza sozinha |
+| Ônibus (`onibus`) | régua de tempo por sentido: o próximo em laranja, os seguintes em pontos; atualiza sozinha. Horários próximos demais para uma linha descem para a de baixo |
 | Semana (`grade`) | só as faixas com aula; com mais de três disciplinas, um dia por vez |
 | Mês e agenda (`calendario`) | o dia da resposta quadrado e laranja, outros redondos; data em mono com o título ao lado |
 | Lugar (`lugar`) | mapa com pino; "Ir até lá" (envia a pergunta do trajeto), copiar, abrir fora |

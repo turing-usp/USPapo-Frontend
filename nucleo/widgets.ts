@@ -389,7 +389,7 @@ function lugar(q: QuadroDoWidget, v: Vista): void {
     else etiquetaDoPino(tela, v, p, p[1] - 10, a.nome, { tamanho: 13, linha: 18 });
     q.filas.push(fila(i, {
       numero: varios ? i + 1 : 0, a: a.nome, cor: t.destaque,
-      quesitos: a.pontos.filter((x) => x.rotulo !== a.nome).map((x, k) => ({ id: k, nome: x.rotulo, valor: x.detalhe, desvio: '', barra: 0, neutra: false })),
+      quesitos: a.pontos.filter((x) => x.rotulo !== a.nome).map((x, k) => ({ id: k, nome: x.rotulo, valor: x.detalhe, desvio: '', barra: 0, neutra: false, nivel: 0 })),
     }));
   });
   q.pecas = tela.pecas;
@@ -491,12 +491,34 @@ function avaliacao(q: QuadroDoWidget, v: Vista): void {
     rotulo: `${nome}${sigla ? ` (${sigla})` : ''}: média ${nota(atual.nota)} de 10, ${votos ?? 'alguns'} votos`,
     quesitos: atual.quesitos.map((y, k) => ({
       id: k, nome: y.nome, valor: nota(y.media), desvio: y.desvio ? ` ±${nota(y.desvio)}` : '', barra: Math.max(0, Math.min(1, y.media / 10)),
-      neutra: y.nome === 'Dificuldade',
+      neutra: y.nome === 'Dificuldade', nivel: 0,
     })),
   })];
   const sem = d.sem_avaliacao ?? 0;
   q.notas = [`Opinião de alunos no USP Avalia, não é avaliação oficial da USP.${sem ? ` Mais ${sem} ${sem === 1 ? 'disciplina' : 'disciplinas'} sem nenhum voto.` : ''}`];
   q.link = /^https:\/\//.test(d.fonte ?? '') ? d.fonte ?? '' : '';
+}
+
+// The rule's track sits 18 px in from the left and 30 px from the right (ui/widgets.contract).
+const REGUA_MARGENS = 48;
+// Roboto Mono advances 0.6 em; the labels are 12 px, with room between two.
+const LETRA_DO_ROTULO = 7.2, FOLGA_DO_ROTULO = 8;
+
+/**
+ * The rule's labels centered under their marks, each on the first line where it clears the ones
+ * already there: buses a minute or two apart would otherwise print their times over each other.
+ * `trilho` is the track's unzoomed width; everything scales with the zoom alike.
+ */
+export function empilharRotulos<T extends { nome: string; barra: number; nivel: number }>(rotulos: T[], trilho: number): T[] {
+  // Where each line's last label ends.
+  let fins: number[] = [];
+  return rotulos.map((r) => {
+    const meia = (r.nome.length * LETRA_DO_ROTULO) / 2, x = r.barra * Math.max(1, trilho);
+    const livre = fins.findIndex((fim) => x - meia >= fim + FOLGA_DO_ROTULO);
+    const nivel = livre < 0 ? fins.length : livre;
+    fins = livre < 0 ? [...fins, x + meia] : fins.map((fim, k) => (k === nivel ? x + meia : fim));
+    return { ...r, nivel };
+  });
 }
 
 /**
@@ -524,12 +546,13 @@ function onibus(q: QuadroDoWidget, v: Vista): void {
       a: volta ? '' : l.linha, b: l.sentido, ativa: l.busp, vivo: !!primeira && primeira.ao_vivo && !buscando,
       nota: primeira ? '' : situacao,
       rotulo: `${l.linha} para ${l.sentido}: ${primeira ? `${daqui}${primeira.ao_vivo ? ', ao vivo' : ', agendado'}` : situacao}${chegadas.length > 1 ? `; depois às ${juntar(chegadas.slice(1).map((c) => c.instante.slice(11, 16)))}` : ''}`,
-      quesitos: chegadas.map((c, k) => ({
+      quesitos: empilharRotulos(chegadas.map((c, k) => ({
         id: k, nome: k === 0 ? daqui : c.instante.slice(11, 16), valor: c.ao_vivo ? 'ao vivo' : 'agendado', desvio: '',
-        barra: Math.min(1, faltam(c.instante) / escala), neutra: k > 0,
-      })),
+        barra: Math.min(1, faltam(c.instante) / escala), neutra: k > 0, nivel: 0,
+      })), v.largura - REGUA_MARGENS),
     });
   });
+  for (const f of q.filas) f.numero = Math.max(0, ...f.quesitos.map((k) => k.nivel));
   const chegadas = linhas.flatMap(porVir);
   const vivas = chegadas.some((c) => c.ao_vivo), agendadas = chegadas.some((c) => !c.ao_vivo);
   const origem = vivas && agendadas ? 'Ao vivo e agendados · SPTrans' : vivas ? 'Ao vivo · SPTrans' : agendadas ? 'Horários agendados · SPTrans' : 'SPTrans';

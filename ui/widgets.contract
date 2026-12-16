@@ -170,7 +170,8 @@ component Peca:
         text p.texto max-width="100%" padding-left=5 padding-right=5 border-radius=4 background-color="etiqueta" box-sizing="border-box" font-family=(p.fonte == "mono" ? "RobotoMono" : (p.fonte == "titulo" ? "Changa" : "MPLUS1p")) font-weight=(p.fonte == "titulo" ? 500 : 400) font-size=p.tamanho line-height=1.25 color=(p.cor == "destaque" ? "destaque" : (p.cor == "apoio" ? "apoio" : (p.cor == "folha" ? "folha" : (p.cor == "sobre-marca" ? "sobre-marca" : (p.cor == "branco" ? "branco" : "texto"))))) white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
 
 // A direction's rule (fila): a = the line (empty: the way back), b = where to; each quesito is a
-// bus, `barra` its place from now (0) to the scale's end, `nome` the time written under it.
+// bus, `barra` its place from now (0) to the scale's end, `nome` the time written under it, on the
+// line `nivel` (labels too close to share one stack); `numero` is the deepest line used.
 component ReguaDeOnibus:
   props:
     fila: FilaDoWidget
@@ -185,7 +186,7 @@ component ReguaDeOnibus:
         else:
           text `E de volta, para ${fila.b}:` font-family="MPLUS1p" font-size=(15 * z) line-height=1.467 color="texto"
       if fila.quesitos.length > 0:
-        column position="relative" height=(58 * z) aria-hidden=true:
+        column position="relative" height=((58 + 18 * fila.numero) * z) aria-hidden=true:
           column position="absolute" top=(17 * z) left=0 right=0 height=2 border-radius=1 background-color="trilho":
           column position="absolute" top=0 bottom=0 left=(18 * z) right=(30 * z):
             for k in fila.quesitos key=k.id:
@@ -196,7 +197,7 @@ component ReguaDeOnibus:
                 else:
                   column height=(36 * z) justify-content="center":
                     column width=(12 * z) height=(12 * z) border-radius=9999 background-color="trilho":
-                text k.nome font-family="RobotoMono" font-size=(12 * z) line-height=1.5 color=(!k.neutra && fila.vivo ? "destaque" : "texto") white-space="nowrap"
+                text k.nome margin-top=(18 * k.nivel * z) font-family="RobotoMono" font-size=(12 * z) line-height=1.5 color=(!k.neutra && fila.vivo ? "destaque" : "texto") white-space="nowrap"
       else:
         text fila.nota class=Legenda font-size=(13 * z) line-height=1.385
 

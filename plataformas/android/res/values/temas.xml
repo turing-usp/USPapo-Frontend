@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window before the app's first frame (and Android 12's launch screen) in the page's own
+     color (`folha` in app.forma), so the launch flows into the home without a flash. -->
+<resources>
+    <style name="Abertura" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">@color/folha</item>
+    </style>
+</resources>

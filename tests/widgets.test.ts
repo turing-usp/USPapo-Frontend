@@ -144,6 +144,15 @@ test('a course: pills, the chosen one filled, its trails bent and dotted', () =>
   expect(desenhar('curriculo curso=1 sigla=A', dados, { requisitos }).filas[0].a).toBe('A');
 });
 
+test('buses: labels too close to share a line stack under each other, and the rule grows', () => {
+  const c = (instante: string) => ({ instante, ao_vivo: false });
+  const q = desenhar('onibus linhas=8084-10 paradas=1', { parada: 'P1', atualizado_em: '2026-10-27T12:00:00-03:00', api_falhou: false, linhas: [
+    { linha: '8084-10', sentido: 'Cid. Universitária', busp: true, situacao: 'ok', intervalo_min: 10, chegadas: [c('2026-10-27T12:00:00-03:00'), c('2026-10-27T12:02:00-03:00'), c('2026-10-27T12:12:00-03:00'), c('2026-10-27T12:14:00-03:00')] },
+  ] });
+  expect(q.filas[0].quesitos.map((k) => [k.nome, k.nivel])).toEqual([['agora', 0], ['12:02', 1], ['12:12', 0], ['12:14', 1]]);
+  expect(q.filas[0].numero).toBe(1);
+});
+
 test('buses: one rule a direction on a shared scale; the bus at the next, dots after; a past one leaves', () => {
   const c = (instante: string, ao_vivo = false) => ({ instante, ao_vivo });
   const q = desenhar('onibus linhas=8082-10 paradas=1', { parada: 'P1', atualizado_em: '2026-10-27T12:00:00-03:00', api_falhou: false, linhas: [
@@ -158,6 +167,7 @@ test('buses: one rule a direction on a shared scale; the bus at the next, dots a
   expect(q.filas[2]).toMatchObject({ a: '177H-10', nota: 'Não opera agora.' });
   expect(q.filas[2].quesitos).toEqual([]);
   expect(q.fonte).toBe('Ao vivo e agendados · SPTrans · atualizado 12:00');
+  expect(q.filas[0].quesitos.map((k) => k.nivel)).toEqual([0, 0]);
 });
 
 test('a professor: the big number of the course asked for; a fragile mean says so', () => {

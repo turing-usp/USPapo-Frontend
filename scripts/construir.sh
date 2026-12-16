@@ -212,6 +212,7 @@ case "$host" in
         versao=$(sed -n 's/^fn versao() -> string = "\([^"]*\)".*/\1/p' telas/ajustes.contract)
         : "${versao:?telas/ajustes.contract sem a linha da versão}"
         export EXACT_ANDROID_RES="$raiz/plataformas/android/res"
+        export EXACT_ANDROID_THEME="@style/Abertura"
         export EXACT_ANDROID_VERSION="$versao:${VERSION_CODE:-$(date +%y%m%d%H)}"
         # `release` is optimized for speed; the default profile is the small one of the web's wasm.
         # shellcheck disable=SC2086

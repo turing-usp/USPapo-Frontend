@@ -1,12 +1,12 @@
-// T1 Início: the 72 px mark (it opens the conversations) beside "Hoje / na USP" and the temporary
-// chat on the right; the notice's card; "Hoje na USP" (the next bus, today's dish, the next
-// deadline: a press sends its question) or, without it, suggestions; "Volte para" with up to three
-// conversations; the Turing signature; the field at the foot with the ember. It fits 390 × 844
-// without scrolling: shorter screens drop the signature, then the third conversation. With no
-// conversation yet (T14) the mark is 190 px over three suggestions. Without a network (T13) the
-// Turing trails say so, and what is written waits in the queue.
-use BotaoDeIcone, Assinatura, Grupo, FileiraDeToque, Legenda, Corpo, Titulo, Carregando, posicaoNoGrupo from "../ui/base.contract"
-use Icone, Logo, Trilhas from "../ui/desenhos.contract"
+// T1 Início, one layout for every start (first visit, offline, back again), so nothing swaps while
+// the app opens: the 72 px mark (it opens the conversations) beside the greeting (one a launch) and
+// the temporary chat on the right; a line when there is no network (T13: what is written waits in
+// the queue); the notice's card; the next bus, today's dish, the next deadline (a press sends its
+// question), empty rows while they are read, or suggestions without them; "Volte para" with up to
+// three conversations; the Turing signature; the field at the foot with the ember. It fits
+// 390 × 844 without scrolling: shorter screens drop the signature, then the third conversation.
+use Assinatura, Grupo, FileiraDeToque, Legenda, Corpo, Titulo, Carregando, posicaoNoGrupo, raioTopo, raioBase from "../ui/base.contract"
+use Icone, Logo from "../ui/desenhos.contract"
 use Tocavel, TocavelProximo from "../ui/plataforma.contract"
 use Doca from "./campo.contract"
 use CartaoDoAviso from "./avisos.contract"
@@ -19,7 +19,8 @@ component Inicio:
     linhas: LinhaDeHoje[]
     sugestoes: LinhaDeHoje[]
     recentes: Conversa[]
-    primeira: bool
+    saudacao: string
+    esperando: bool
     semRede: bool
     avisoTitulo: string
     avisoApoio: string
@@ -45,64 +46,50 @@ component Inicio:
     column width="100%" height="100%" position="relative":
       scroll width="100%" height="100%":
         column width="100%" max-width=(largo ? 752 : 560) margin-left="auto" margin-right="auto" gap=16 padding-left=16 padding-right=16 padding-top=(largo ? "40px" : "calc(env(safe-area-inset-top) + 16px)") padding-bottom="calc(env(safe-area-inset-bottom) + 120px)" box-sizing="border-box":
-          if semRede:
-            row:
-              button press=gaveta aria-label="Conversas" appearance="none" display="flex" class=TocavelProximo width=48 height=48 margin-left=-6 border-radius=9999 align-items="center" justify-content="center" flex-shrink=0 box-sizing="border-box":
-                Logo(tamanho=34, cor="marca")
-            column align-items="center" gap=8 padding-top=(altura < 700 ? 0 : 56):
-              column opacity=0.28 align-items="center":
-                Trilhas(cor="destaque", largura=(altura < 700 ? 240 : 340), altura=(altura < 700 ? 120 : 170))
-              text "Sem internet" class=Titulo font-size=30 line-height="36px" text-align="center" role="heading" aria-level=1 padding-top=24
-              text "O que você escrever fica guardado e sai quando a rede voltar." class=Corpo color="apoio" text-align="center" padding-left=30 padding-right=30
-          elif primeira:
-            row justify-content="flex-end":
-              BotaoTemporario(ligado=temporario, press=alternarTemporario)
-            column align-items="center" gap=24 padding-top=(altura < 700 ? 8 : 40):
-              button press=gaveta aria-label="Conversas" appearance="none" display="flex" class=TocavelProximo border-radius=24 padding=8 box-sizing="border-box":
-                Logo(tamanho=(altura < 700 ? 120 : 190), cor="marca")
-              text "O que você quer saber da USP?" class=Titulo font-size=28 line-height="34px" text-align="center"
-            Grupo():
-              for l, i in sugestoes key=l.id:
-                FileiraDeToque(icone=l.icone, texto=l.texto, apoio=l.apoio, posicao=posicaoNoGrupo(i, sugestoes.length), valor=l.valor, fim="", press=perguntar(l.pergunta))
-          else:
-            row align-items="center" gap=14 min-height=88:
-              if largo:
+          row align-items="center" gap=14 min-height=88:
+            if largo:
+              Logo(tamanho=72, cor="marca")
+            else:
+              button press=gaveta aria-label="Conversas" appearance="none" display="flex" class=TocavelProximo border-radius=20 padding=4 margin-left=-4 box-sizing="border-box":
                 Logo(tamanho=72, cor="marca")
-              else:
-                button press=gaveta aria-label="Conversas" appearance="none" display="flex" class=TocavelProximo border-radius=20 padding=4 margin-left=-4 box-sizing="border-box":
-                  Logo(tamanho=72, cor="marca")
-              column flex=1 min-width=0:
-                text "Hoje" class=Titulo
-                text "na USP" class=Titulo
-              if !largo:
-                BotaoTemporario(ligado=temporario, press=alternarTemporario)
-            if temporario:
-              row align-items="center" gap=8 opacity=(temporarioEntrando ? 0 : 1) translate=(temporarioEntrando ? "0px 16px" : "0px 0px") transition=(parado ? "none" : "opacity 320ms cubic-bezier(0.2,0,0,1), translate 360ms cubic-bezier(0.2,0,0,1)"):
-                Icone(nome="temporario", cor="apoio", tamanho=16, traco=1.8)
-                text "Temporária: fora do histórico e da memória" class=Legenda
-            if avisoTitulo != "":
-              column opacity=(entrando ? 0 : 1) translate=(entrando ? "0px 16px" : "0px 0px") transition=(parado ? "none" : "opacity 320ms cubic-bezier(0.2,0,0,1) 40ms, translate 360ms cubic-bezier(0.2,0,0,1) 40ms"):
-                CartaoDoAviso(titulo=avisoTitulo, apoio=avisoApoio, patrocinado=patrocinado, grande=false, press=abrirAviso)
-            column flex-direction=(largo ? "row" : "column") align-items=(largo ? "flex-start" : "stretch") gap=(largo ? 32 : 16):
-              column flex=(largo ? 1.2 : 0) min-width=0 opacity=(entrando ? 0 : 1) translate=(entrando ? "0px 16px" : "0px 0px") transition=(parado ? "none" : "opacity 320ms cubic-bezier(0.2,0,0,1) 85ms, translate 360ms cubic-bezier(0.2,0,0,1) 85ms"):
-                Grupo():
+            text saudacao class=Titulo flex=1 min-width=0 role="heading" aria-level=1
+            if !largo:
+              BotaoTemporario(ligado=temporario, press=alternarTemporario)
+          if semRede:
+            row align-items="center" gap=8:
+              Icone(nome="relogio", cor="apoio", tamanho=16, traco=1.8)
+              text "Sem internet: o que você escrever sai quando a rede voltar." class=Legenda flex=1 min-width=0
+          if temporario:
+            row align-items="center" gap=8 opacity=(temporarioEntrando ? 0 : 1) translate=(temporarioEntrando ? "0px 16px" : "0px 0px") transition=(parado ? "none" : "opacity 320ms cubic-bezier(0.2,0,0,1), translate 360ms cubic-bezier(0.2,0,0,1)"):
+              Icone(nome="temporario", cor="apoio", tamanho=16, traco=1.8)
+              text "Temporária: fora do histórico e da memória" class=Legenda
+          if avisoTitulo != "":
+            column opacity=(entrando ? 0 : 1) translate=(entrando ? "0px 16px" : "0px 0px") transition=(parado ? "none" : "opacity 320ms cubic-bezier(0.2,0,0,1) 40ms, translate 360ms cubic-bezier(0.2,0,0,1) 40ms"):
+              CartaoDoAviso(titulo=avisoTitulo, apoio=avisoApoio, patrocinado=patrocinado, grande=false, press=abrirAviso)
+          column flex-direction=(largo ? "row" : "column") align-items=(largo ? "flex-start" : "stretch") gap=(largo ? 32 : 16):
+            column flex=(largo ? 1.2 : 0) min-width=0 opacity=(entrando ? 0 : 1) translate=(entrando ? "0px 16px" : "0px 0px") transition=(parado ? "none" : "opacity 320ms cubic-bezier(0.2,0,0,1) 85ms, translate 360ms cubic-bezier(0.2,0,0,1) 85ms"):
+              Grupo():
+                if esperando:
+                  for i in [0, 1, 2] key=i:
+                    column min-height=60 width="100%" background-color="peca" border-top-left-radius=raioTopo(posicaoNoGrupo(i, 3)) border-top-right-radius=raioTopo(posicaoNoGrupo(i, 3)) border-bottom-left-radius=raioBase(posicaoNoGrupo(i, 3)) border-bottom-right-radius=raioBase(posicaoNoGrupo(i, 3)) aria-hidden=true:
+                else:
                   for l, i in (linhas.length > 0 ? linhas : sugestoes) key=l.id:
                     FileiraDeToque(icone=l.icone, texto=l.texto, apoio=l.apoio, posicao=posicaoNoGrupo(i, (linhas.length > 0 ? linhas : sugestoes).length), valor=l.valor, fim="", press=perguntar(l.pergunta))
-              if recentes.length > 0:
-                column flex=(largo ? 1 : 0) min-width=0 gap=2 opacity=(entrando ? 0 : 1) translate=(entrando ? "0px 16px" : "0px 0px") transition=(parado ? "none" : "opacity 320ms cubic-bezier(0.2,0,0,1) 130ms, translate 360ms cubic-bezier(0.2,0,0,1) 130ms"):
-                  text "Volte para" class=Legenda padding-left=16 padding-top=4 padding-bottom=4
-                  for c in recentes.slice(0, (altura < 760 ? 2 : 3)) key=c.id:
-                    button press=abrir(c.id) aria-label=c.titulo appearance="none" display="flex" class=Tocavel flex-direction="row" align-items="center" gap=12 min-height=48 padding-left=16 padding-right=16 border-radius=16 box-sizing="border-box":
-                      if c.favorita:
-                        Icone(nome="estrela", cor="destaque", tamanho=18, traco=1.8)
-                      text c.titulo class=Corpo white-space="nowrap" overflow="hidden" text-overflow="ellipsis" flex=1 min-width=0 text-align="start"
-                      if c.pendente:
-                        Carregando(tamanho=20, cor="marca")
-                      elif novas.includes(c.id):
-                        column width=10 height=10 border-radius=9999 background-color="destaque":
-            if altura >= 820 && !largo:
-              column padding-top=8:
-                Assinatura(inicio=false)
+            if recentes.length > 0:
+              column flex=(largo ? 1 : 0) min-width=0 gap=2 opacity=(entrando ? 0 : 1) translate=(entrando ? "0px 16px" : "0px 0px") transition=(parado ? "none" : "opacity 320ms cubic-bezier(0.2,0,0,1) 130ms, translate 360ms cubic-bezier(0.2,0,0,1) 130ms"):
+                text "Volte para" class=Legenda padding-left=16 padding-top=4 padding-bottom=4
+                for c in recentes.slice(0, (altura < 760 ? 2 : 3)) key=c.id:
+                  button press=abrir(c.id) aria-label=c.titulo appearance="none" display="flex" class=Tocavel flex-direction="row" align-items="center" gap=12 min-height=48 padding-left=16 padding-right=16 border-radius=16 box-sizing="border-box":
+                    if c.favorita:
+                      Icone(nome="estrela", cor="destaque", tamanho=18, traco=1.8)
+                    text c.titulo class=Corpo white-space="nowrap" overflow="hidden" text-overflow="ellipsis" flex=1 min-width=0 text-align="start"
+                    if c.pendente:
+                      Carregando(tamanho=20, cor="marca")
+                    elif novas.includes(c.id):
+                      column width=10 height=10 border-radius=9999 background-color="destaque":
+          if altura >= 820 && !largo:
+            column padding-top=8:
+              Assinatura(inicio=false)
       if largo:
         row position="absolute" top=20 right=20:
           BotaoTemporario(ligado=temporario, press=alternarTemporario)

@@ -1,4 +1,4 @@
-// The home's "Hoje na USP": the next bus, today's dish and the next deadline (GET /api/hoje). Read
+// The home's rows: the next bus, today's dish and the next deadline (GET /api/hoje). Read
 // when the home opens and every 5 minutes there; the minutes count down each 15 s. Without an
 // answer (an older backend, no network) the home shows suggestions instead.
 use Hoje, LinhaDeHoje from "./tipos.contract"
@@ -9,6 +9,12 @@ members App
   resource hoje = lerHoje(token, hojeVersao) when token != "" && sessaoValida && (top(nav).name == "inicio") as shape Hoje
   resource linhasDoHoje = linhasDeHoje(hoje, relogio.utcOffset) with relogio.epochAtZero + agoraDoHoje as shape LinhaDeHoje[]
   derive hojeFalhou = failed(hoje)
+  // The home's title, drawn once a launch from values there on the first frame (the stored name,
+  // the launch's instant and seed): a derive, as a resource would first show the last launch's.
+  derive saudacao = saudacaoDoInicio(nomeMeta, relogio.epochAtZero, relogio.utcOffset, relogio.seed)
+  // While the session is checked and "Hoje" read, the rows wait empty instead of showing
+  // suggestions that the answer would then replace.
+  derive esperaHoje = entrou && !semRede && linhasDoHoje.length == 0 && !failed(hoje) && (!sessaoPronta || pending(hoje))
 
   task releHoje when top(nav).name == "inicio" && token != "":
     every(300000, releHoje)
@@ -19,3 +25,13 @@ members App
     hojeVersao = hojeVersao + 1
   action passarHoje:
     agoraDoHoje = performanceNow()
+
+// The greetings by the period of the day (morning 5h to 12h, afternoon to 18h), the anytime ones
+// joining each draw. `{nome}` is the first name; without one (or with a very long one, which would
+// push the title to a third line) the phrase drops it with its comma.
+fn saudacaoDoInicio(nome: string, instante: number, offset: number, semente: number) -> string = comNome(escolherFrase(frasesDoPeriodo(minutoDoDia(instante, offset)), semente), primeiroNome(nome))
+fn minutoDoDia(instante: number, offset: number) -> number = ((floor(instante / 60000) + offset) % 1440 + 1440) % 1440
+fn frasesDoPeriodo(minuto: number) -> string[] = (minuto >= 300 && minuto < 720 ? ["Bom dia, {nome}", "Café tomado, {nome}?", "Partiu USP?", "Bora pro campus?"] : (minuto >= 720 && minuto < 1080 ? ["Boa tarde, {nome}", "Já almoçou, {nome}?", "Bandejão hoje?", "Tarde de estudos?"] : ["Boa noite, {nome}", "Ainda na USP?", "Estudando até tarde?", "Fim de dia, {nome}?"])).concat(["E aí, {nome}?", "O que manda hoje?", "Pergunta aí, {nome}"])
+fn escolherFrase(frases: string[], semente: number) -> string = frases.at(floor(max(semente, -semente)) % max(1, frases.length)) ?? "Olá"
+fn primeiroNome(nome: string) -> string = nome.slice(0, 80).trim().split(" ").at(0) ?? ""
+fn comNome(frase: string, nome: string) -> string = nome != "" && nome.length <= 14 ? frase.replaceAll("{nome}", nome) : frase.replaceAll(", {nome}", "")

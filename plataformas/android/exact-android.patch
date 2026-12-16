@@ -5,13 +5,15 @@ native builds, so the web compiler builds too); no default focus highlight over 
 sources that keep font-fallback runs (emoji) apart; the system's dark scheme and "remove
 animations" in the viewport preferences; the network in `exactPage().onLine` (a default network
 with INTERNET), which the engine now also refreshes; and, in build.sh, the launcher icon, the
-version, one activity for links and release signing (EXACT_ANDROID_RES, _VERSION, _KEYSTORE...).
+version, one activity for links, the window's theme (whose background the host then keeps) and
+release signing (EXACT_ANDROID_RES, _VERSION, _THEME, _KEYSTORE...).
 Motion and touch: transitions of `opacity`, `translate` and `background-color` (StyleMotion.kt; the
 host played only `scale`); a node with a gesture starts at its authored pose; native fields follow
 the boxes that hold them, and hand the keyboard over from one screen to the next; the Contract's
 `haptic`, `focus`, `blur` and `scrollIntoView`, all dropped before; a press ripple that leaves when
-its node moves, and none on an invisible pressable; no edge stretch on overscroll; slower, eased
-predictive-back settles. One web-compiler change: `translate` transitions.
+its node moves, and none on an invisible pressable; a child a gesture or transition moves
+no longer hides its parent's background (it left ghost trails where a dragged screen had been);
+no edge stretch on overscroll; slower, eased predictive-back settles. One web-compiler change: `translate` transitions.
 Base: 1a938ab224b9c82ca812321c11fa2da48b9ca252
 
 diff --git a/Cargo.lock b/Cargo.lock
@@ -59,7 +61,7 @@ index e0bf9c3f..430e3cd2 100644
          if (next != node.motion) {
              node.motion = next
 diff --git a/android/hybrid/app/src/main/java/exact/android/CanvasTouchMath.kt b/android/hybrid/app/src/main/java/exact/android/CanvasTouchMath.kt
-index 5ccc28e7..37eff89b 100644
+index 5ccc28e7..aadc6dd4 100644
 --- a/android/hybrid/app/src/main/java/exact/android/CanvasTouchMath.kt
 +++ b/android/hybrid/app/src/main/java/exact/android/CanvasTouchMath.kt
 @@ -46,6 +46,41 @@ internal fun isRippleTargetLiveInScene(
@@ -104,7 +106,24 @@ index 5ccc28e7..37eff89b 100644
  internal fun pickCanvasScrollAxisLock(
      scene: SceneState,
      scrollChain: IntArray,
-@@ -305,6 +340,10 @@ internal fun drawBoxBorders(
+@@ -257,10 +292,12 @@ internal inline fun isNodeOccludedByOpaqueChild(
+         val child = scene.nodes[cid] ?: continue
+         if (child.isCovered || child.isDialogRoot || child.opacity < 0.999f || scene.transforms.hasTransform(child.id)) continue
+         if (nativeViewsEnabled && child.kind == KIND_NATIVE_VIEW) continue
+-        if (EXACT_NATIVE_VIEWS_ENABLED) {
+-            val cgt = transformFor(child.id)
+-            if (cgt != null && (cgt.opacity < 0.999f || cgt.hasNonIdentity() || !cgt.heightOverride.isNaN())) continue
+-        }
++        // USPapo patch: a child a gesture drags or a transition moves no longer covers its parent,
++        // with or without native views; else the parent's background is skipped and the strip the
++        // child uncovers keeps the last frames (ghost trails on devices that preserve the buffer).
++        val cgt = transformFor(child.id)
++        if (cgt != null && (cgt.opacity < 0.999f || cgt.hasNonIdentity() || !cgt.heightOverride.isNaN())) continue
++        if (scene.transforms.dx(child) != 0f || scene.transforms.dy(child) != 0f) continue
+         if ((child.bgColor ushr 24) != 0xFF) continue
+         if (child.radiusTL > 0f || child.radiusTR > 0f || child.radiusBR > 0f || child.radiusBL > 0f) continue
+         if (child.shownX <= 0.5f &&
+@@ -305,6 +342,10 @@ internal fun drawBoxBorders(
          }
          return
      }
@@ -115,7 +134,7 @@ index 5ccc28e7..37eff89b 100644
      if (bt > 0f && cTop != 0) {
          fillPaint.color = cTop
          canvas.drawRect(0f, 0f, wPx, bt, fillPaint)
-@@ -323,6 +362,43 @@ internal fun drawBoxBorders(
+@@ -323,6 +364,43 @@ internal fun drawBoxBorders(
      }
  }
  
@@ -160,7 +179,7 @@ index 5ccc28e7..37eff89b 100644
      y: Float,
      quietLo: Float,
 diff --git a/android/hybrid/app/src/main/java/exact/android/ExactActivity.kt b/android/hybrid/app/src/main/java/exact/android/ExactActivity.kt
-index 4f10c659..a0387b0a 100644
+index 4f10c659..aab07872 100644
 --- a/android/hybrid/app/src/main/java/exact/android/ExactActivity.kt
 +++ b/android/hybrid/app/src/main/java/exact/android/ExactActivity.kt
 @@ -2,6 +2,9 @@ package exact.android
@@ -228,7 +247,30 @@ index 4f10c659..a0387b0a 100644
          if (EXACT_NATIVE_VIEWS_ENABLED) nativeViewHost?.onResumeNativeViewHost()
          worldHost.onResume()
          deadlineWake.onResume()
-@@ -927,7 +950,7 @@ class ExactActivity : WakeActivity() {
+@@ -904,9 +927,14 @@ class ExactActivity : WakeActivity() {
+         if (Build.VERSION.SDK_INT >= 29) {
+             window.isNavigationBarContrastEnforced = false
+         }
+-        window.decorView.setBackgroundColor(themeState.surfaceArgb(dark))
++        if (!themeOwnsBackground()) window.decorView.setBackgroundColor(themeState.surfaceArgb(dark))
+     }
+ 
++    // USPapo patch: an app theme (EXACT_ANDROID_THEME, an app resource) brings the window's
++    // background for light and dark; painting the palette's surface over it flashed a third color
++    // between the launch screen and the first frame.
++    private fun themeOwnsBackground(): Boolean = (applicationInfo.theme ushr 24) == 0x7f
++
+     private fun syncDynamicPalette() {
+         if (themeState.updateFrom(this)) {
+             applyThemeUpdate(darkMode, paletteChanged = true)
+@@ -921,13 +949,13 @@ class ExactActivity : WakeActivity() {
+             if (darkChanged) canvasView.isDarkMode = nextDark
+             canvasView.invalidate()
+         }
+-        if (!windowBgCleared) {
++        if (!windowBgCleared && !themeOwnsBackground()) {
+             window.decorView.setBackgroundColor(themeState.surfaceArgb(nextDark))
+         }
          if (::dialogHost.isInitialized) {
              dialogHost.onThemeChanged(nextDark)
          }
@@ -237,7 +279,7 @@ index 4f10c659..a0387b0a 100644
          paddedWindow?.let(::padSafeArea)
          owner.execute {
              val h = sessionHandle
-@@ -939,6 +962,62 @@ class ExactActivity : WakeActivity() {
+@@ -939,6 +967,62 @@ class ExactActivity : WakeActivity() {
          }
      }
  
@@ -300,7 +342,7 @@ index 4f10c659..a0387b0a 100644
      @Suppress("DEPRECATION")
      private fun applySystemBarAppearance(dark: Boolean) {
          if (Build.VERSION.SDK_INT >= 30) {
-@@ -1106,6 +1185,25 @@ class ExactActivity : WakeActivity() {
+@@ -1106,6 +1190,25 @@ class ExactActivity : WakeActivity() {
          dispatchSettledWaiters(ready)
      }
  
@@ -326,7 +368,7 @@ index 4f10c659..a0387b0a 100644
      private fun drainOwnerAndNotifyUi(onUiSettled: () -> Unit) {
          val h = sessionHandle
          val outcome = if (h != 0L) drainOwner() else DrainOutcome.IDLE
-@@ -1121,6 +1219,31 @@ class ExactActivity : WakeActivity() {
+@@ -1121,6 +1224,31 @@ class ExactActivity : WakeActivity() {
          }
      }
  
@@ -358,7 +400,7 @@ index 4f10c659..a0387b0a 100644
      private fun drainOwner(settledFlightSeq: Long = 0L): DrainOutcome {
          val h = sessionHandle
          if (h == 0L) return DrainOutcome.IDLE
-@@ -1169,6 +1292,22 @@ class ExactActivity : WakeActivity() {
+@@ -1169,6 +1297,22 @@ class ExactActivity : WakeActivity() {
          if (intents != null) {
              dispatchWindowIntents(this, intents, appHandle, isPrimaryWindow)
          }
@@ -381,7 +423,7 @@ index 4f10c659..a0387b0a 100644
          if (ExactClipboardWriter.selected) clipboard?.drain()
          worldPostQueue.drainOnOwner(h, worldHost) {
              postOwnerResult {
-@@ -1252,6 +1391,7 @@ class ExactActivity : WakeActivity() {
+@@ -1252,6 +1396,7 @@ class ExactActivity : WakeActivity() {
                          window.setBackgroundDrawable(null)
                      }
                      canvasView.onSceneUpdated()
@@ -389,7 +431,7 @@ index 4f10c659..a0387b0a 100644
                      if (ExactPredictiveBack.ENABLED) {
                          canvasView.onPredictiveBackSceneUpdated(
                              ::dialogHost.isInitialized && dialogHost.hasOpenDialog(),
-@@ -1393,6 +1533,13 @@ class ExactActivity : WakeActivity() {
+@@ -1393,6 +1538,13 @@ class ExactActivity : WakeActivity() {
      private fun nowMs(): Long = (SystemClock.uptimeMillis() - bootStartMs).coerceAtLeast(0L)
  
      override fun onDestroy() {
@@ -1187,7 +1229,7 @@ index 30e498de..e1d26e37 100644
          val v = e.ty + node.shownHeight * e.tyPct * 0.01f
          return if (v.isFinite()) v else 0f
 diff --git a/android/hybrid/build.sh b/android/hybrid/build.sh
-index 378a86a6..e1af0e7f 100755
+index 378a86a6..1090d1ee 100755
 --- a/android/hybrid/build.sh
 +++ b/android/hybrid/build.sh
 @@ -397,7 +397,8 @@ cargo_feature_flags=""
@@ -1200,7 +1242,7 @@ index 378a86a6..e1af0e7f 100755
      cargo_feature_flags="$cargo_feature_flags --features app-modules"
  fi
  if [ "$has_tier2" = "1" ]; then
-@@ -1090,8 +1091,22 @@ if game:
+@@ -1090,8 +1091,28 @@ if game:
      xml = xml.replace('<application', '<uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="true" />\n    <application', 1)
  if cleartext == '1':
      xml = xml.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
@@ -1209,6 +1251,12 @@ index 378a86a6..e1af0e7f 100755
 +import os
 +if os.environ.get('EXACT_ANDROID_RES'):
 +    xml = xml.replace('<application', '<application android:icon="@mipmap/ic_launcher"', 1)
++# USPapo patch: the window's theme from the app's resources (EXACT_ANDROID_THEME, a style there), so
++# the launch screen and the window before the first frame follow the system's dark scheme and
++# carry the app's own background instead of the host's light default.
++theme = os.environ.get('EXACT_ANDROID_THEME', '')
++if theme and os.environ.get('EXACT_ANDROID_RES'):
++    xml = xml.replace('android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"', f'android:theme={quoteattr(theme)}', 1)
 +version = os.environ.get('EXACT_ANDROID_VERSION', '')
 +if version:
 +    name, code = version.rsplit(':', 1)
@@ -1223,7 +1271,7 @@ index 378a86a6..e1af0e7f 100755
  
  if { [ "$has_images" = "1" ] || [ "$has_video" = "1" ] || [ "$has_fonts" = "1" ]; } && [ -d "$app_dir/assets" ] && [ ! -L "$app_dir/assets" ]; then
      python3 - "$app_dir/assets" "$stage/assets/app_assets" "$has_images" "$has_video" "$has_fonts" <<'PYEOF'
-@@ -1141,6 +1156,7 @@ set --
+@@ -1141,6 +1162,7 @@ set --
  if [ -f "$nv_stage/src/resources.zip" ]; then
      set -- --stable-ids "$nv_stage/src/resource-ids.txt" "$nv_stage/src/resources.zip"
  fi
@@ -1231,7 +1279,7 @@ index 378a86a6..e1af0e7f 100755
  "$build_tools/aapt2" link \
      -I "$android_jar" \
      --manifest "$stage/AndroidManifest.xml" \
-@@ -1184,12 +1200,17 @@ if [ ! -f "$keystore" ]; then
+@@ -1184,12 +1206,17 @@ if [ ! -f "$keystore" ]; then
  fi
  
  echo "[5/6] Signing staged APK (v2/v3 only)..."

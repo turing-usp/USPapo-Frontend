@@ -24,7 +24,7 @@ o endereço do backend. Todas levam `Authorization: Bearer <token do Supabase>`.
 Eventos lidos: `status`, `text`, `sources`, `error` e `end`. Qualquer outro é ignorado.
 
 `/api/hoje` devolve `onibus`, `cardapio` e `prazo`, cada um nulo quando a fonte falhou. Sem resposta
-(backend antigo, sem rede), o início mostra sugestões no lugar do grupo "Hoje na USP". O minuto do
+(backend antigo, sem rede), o início mostra sugestões no lugar do grupo do dia. O minuto do
 ônibus desce a cada 15 s no próprio app. `cardapio.ate` é opcional: sem ele, o app considera o almoço
 servido até as 15h e o jantar até o fim do dia. Tocar em uma linha envia a pergunta correspondente.
 
