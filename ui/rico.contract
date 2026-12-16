@@ -1,6 +1,8 @@
 // An answer's Markdown as the manual's type: M PLUS 1p text, Changa headings and table headers,
-// Roboto Mono code framed in orange, orange bullets; widgets in their own frame (docs/interface.md).
-// The blocks come from app.ts (blocosDaResposta); each host draws a block's inline runs (Linha).
+// Roboto Mono code framed in orange, orange bullets, tables in thin lines; widgets loose on the
+// surface (docs/interface.md). The blocks come from app.ts (blocosDaResposta); each host draws a
+// block's inline runs (Linha). While the answer is written, the orange cursor follows its last
+// word: inside the last paragraph or list item, or after the last block of another kind.
 use Linha from "./plataforma.contract"
 use Bloco, Trecho, QuadroDoWidget from "../nucleo/tipos.contract"
 use Widget from "./widgets.contract"
@@ -13,44 +15,47 @@ component Rico:
     blocos: Bloco[]
     quadros: QuadroDoWidget[]
     refazer: string[]
+    cursor: bool
     abrir: action(string)
     escolher: action(string, string)
     ampliar: action(string)
     atualizar: action
   view:
     column width="100%":
-      for b in blocos key=b.id:
+      for b, k in blocos key=b.id:
         if b.tipo == "titulo":
           column margin-top=12 margin-bottom=4:
-            Linha(trechos=b.trechos, md=b.fonte, tamanho=tamanhoDoTitulo(b.nivel), linha=linhaDoTitulo(b.nivel), familia="Changa", peso=500, cor=(b.nivel >= 5 ? "apagado" : "texto"), abrir=abrir)
+            Linha(trechos=b.trechos, md=b.fonte, tamanho=tamanhoDoTitulo(b.nivel), linha=linhaDoTitulo(b.nivel), familia="Changa", peso=500, cor=(b.nivel >= 5 ? "apoio" : "texto"), cursor=(cursor && k == blocos.length - 1), abrir=abrir)
         elif b.tipo == "paragrafo":
-          column margin-bottom=12:
-            Linha(trechos=b.trechos, md=b.fonte, tamanho=18, linha="26px", familia="MPLUS1p", peso=400, cor="texto", abrir=abrir)
+          column margin-bottom=14:
+            Linha(trechos=b.trechos, md=b.fonte, tamanho=16, linha="26px", familia="MPLUS1p", peso=400, cor="texto", cursor=(cursor && k == blocos.length - 1), abrir=abrir)
         elif b.tipo == "lista":
-          column margin-bottom=12 gap=4:
-            for it in b.itens key=it.id:
+          column margin-bottom=14 gap=4:
+            for it, j in b.itens key=it.id:
               row gap=8 padding-left=(it.nivel * 16) align-items="flex-start":
-                text it.marcador font-family="MPLUS1p" font-size=18 line-height="26px" color=(it.marcador == "•" ? "marca" : "apagado") flex-shrink=0
+                text it.marcador font-family="MPLUS1p" font-size=16 line-height="26px" color=(it.marcador == "•" ? "marca" : "apoio") flex-shrink=0
                 column flex=1 min-width=0:
-                  Linha(trechos=it.trechos, md=it.md, tamanho=18, linha="26px", familia="MPLUS1p", peso=400, cor="texto", abrir=abrir)
+                  Linha(trechos=it.trechos, md=it.md, tamanho=16, linha="26px", familia="MPLUS1p", peso=400, cor="texto", cursor=(cursor && k == blocos.length - 1 && j == b.itens.length - 1), abrir=abrir)
         elif b.tipo == "citacao":
-          column margin-bottom=12 padding-left=12 border-left-width=2 border-left-style="solid" border-left-color="marca":
-            Linha(trechos=b.trechos, md=b.fonte, tamanho=18, linha="26px", familia="MPLUS1p", peso=400, cor="texto", abrir=abrir)
+          column margin-bottom=14 padding-left=12 border-left-width=2 border-left-style="solid" border-left-color="marca":
+            Linha(trechos=b.trechos, md=b.fonte, tamanho=16, linha="26px", familia="MPLUS1p", peso=400, cor="texto", cursor=(cursor && k == blocos.length - 1), abrir=abrir)
         elif b.tipo == "codigo":
-          column margin-bottom=12 padding=12 border-width=1 border-style="solid" border-color="marca" border-radius=12:
-            text b.codigo font-family="RobotoMono" font-size=14 line-height="20px" color="texto" white-space="pre-wrap" overflow-wrap="anywhere"
+          column margin-bottom=14 padding=14 background-color="peca" border-radius=16:
+            text b.codigo font-family="RobotoMono" font-size=13 line-height="20px" color="texto" white-space="pre-wrap" overflow-wrap="anywhere"
         elif b.tipo == "regua":
           column height=1 margin-top=16 margin-bottom=16 background-color="linha":
         elif b.tipo == "tabela":
-          // `scroll`, not `overflow-x` on a column: Android pans only the former.
-          scroll overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" margin-bottom=12 width="100%":
-            column border-width=1 border-style="solid" border-color="linha" border-radius=12 overflow="hidden" width=(sum(b.colunas.slice(0, 40)) + 2) box-sizing="border-box":
+          // `scroll`, not `overflow-x` on a column: Android pans only the former. Thin lines only.
+          scroll overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" margin-bottom=14 width="100%":
+            column width=sum(b.colunas.slice(0, 40)) box-sizing="border-box":
               for l, n in b.linhas key=l.id:
-                row background-color=(n == 0 ? "toque.leve" : (n % 2 == 0 ? "toque.leve" : "transparent")) border-bottom-width=(n == b.linhas.length - 1 ? 0 : 1) border-bottom-style="solid" border-bottom-color="linha":
-                  for c, k in l.celulas key=c.id:
-                    column width=(b.colunas.at(k) ?? 56) flex-shrink=0 box-sizing="border-box" padding-left=12 padding-right=12 padding-top=8 padding-bottom=8 border-left-width=(k == 0 ? 0 : 1) border-left-style="solid" border-left-color="linha":
-                      Linha(trechos=c.trechos, md=c.md, tamanho=14, linha="20px", familia=(n == 0 ? "Changa" : "MPLUS1p"), peso=(n == 0 ? 500 : 400), cor="texto", abrir=abrir)
+                row border-bottom-width=1 border-bottom-style="solid" border-bottom-color=(n == 0 ? "apoio" : "linha"):
+                  for c, k2 in l.celulas key=c.id:
+                    column width=(b.colunas.at(k2) ?? 56) flex-shrink=0 box-sizing="border-box" padding-left=(k2 == 0 ? 0 : 12) padding-right=12 padding-top=8 padding-bottom=8:
+                      Linha(trechos=c.trechos, md=c.md, tamanho=14, linha="20px", familia=(n == 0 ? "Changa" : "MPLUS1p"), peso=(n == 0 ? 500 : 400), cor="texto", cursor=false, abrir=abrir)
         elif b.tipo == "widget":
           for q in quadros.filter(x => x.chave == `${b.widget} ${b.campos}`).slice(0, 1) key=q.chave:
-            column margin-bottom=12:
+            column margin-bottom=14:
               Widget(quadro=q, buscando=refazer.includes(q.chave), abrir=abrir, escolher=escolher, ampliar=ampliar, atualizar=atualizar)
+      if cursor && (blocos.length == 0 || ["codigo", "regua", "tabela", "widget"].includes(blocos.at(blocos.length - 1)?.tipo ?? "")):
+        column width=3 height=20 border-radius=2 background-color="marca" margin-bottom=14 aria-hidden=true:

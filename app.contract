@@ -1,18 +1,19 @@
 // USPapo: Turing USP's assistant for questions about the USP (docs/arquitetura.md).
 // The root holds every request and timer (Contract keeps them at the root): sessao, conversa,
 // historico and preferencias are its members files; telas/ draws the screens.
-use Vista, Relogio, Metadados, MetadadosDoApp, Usuario, Sessao, Cadastrado, Nada, Perfil, LinhaDeConversa, LinhaDeMensagem, Par, Iniciado, Evento, Lote, Parou, Trecho, Item, Celula, LinhaDeTabela, Bloco, Turno, Conversa, Avaliacao, NotaDaqui, Identidade, Fatos, LinhaDeMemoria, ItemDeMemoria, Resultado, AjustesDoAuth, Comunicado, DadosDoWidget, PedidoDeWidget, QuadroDoWidget, Requisito, PontoDoLugar, ArquivoDaEntidade, Entidade, PainelDoPatrocinio, Kpis, DiaDaSerie, Provedor, FerramentaUsada, FonteCitada, Tema, UsuarioAtivo, ItemDeFeedback, FeedbackDoPeriodo, Resumo, Indicador, BarraDoDia, GraficoDeDias, ItemDeRanking, RankingDoPeriodo, LinhaDeNumeros, TabelaDeNumeros, AvaliacaoRecebida, PainelDeMetricas, Chegada, LinhaDaParada, GrupoDoCalendario, ItemDoCalendario, DisciplinaDoCurriculo, SemestreDoCurriculo, Optativas, HorarioDaSala, TurmaDaSala, Predio, QuesitoAvaliado, DisciplinaAvaliada, PecaDoWidget, RiscoDoWidget, LinhaDoQuesito, FilaDoWidget from "./nucleo/tipos.contract"
-use Abertura from "./telas/abertura.contract"
+use Vista, Relogio, Metadados, MetadadosDoApp, Usuario, Sessao, Cadastrado, Nada, Perfil, LinhaDeConversa, LinhaDeMensagem, Par, Iniciado, Evento, Lote, Parou, Trecho, Item, Celula, LinhaDeTabela, Bloco, Turno, Conversa, Avaliacao, NotaDaqui, Identidade, Fatos, LinhaDeMemoria, ItemDeMemoria, Resultado, AjustesDoAuth, Comunicado, DadosDoWidget, PedidoDeWidget, QuadroDoWidget, Requisito, PontoDoLugar, ArquivoDaEntidade, Entidade, PainelDoPatrocinio, Kpis, DiaDaSerie, Provedor, FerramentaUsada, FonteCitada, Tema, UsuarioAtivo, ItemDeFeedback, FeedbackDoPeriodo, Resumo, Indicador, BarraDoDia, GraficoDeDias, ItemDeRanking, RankingDoPeriodo, LinhaDeNumeros, TabelaDeNumeros, AvaliacaoRecebida, PainelDeMetricas, Chegada, LinhaDaParada, GrupoDoCalendario, ItemDoCalendario, DisciplinaDoCurriculo, SemestreDoCurriculo, Optativas, HorarioDaSala, TurmaDaSala, Predio, QuesitoAvaliado, DisciplinaAvaliada, PecaDoWidget, RiscoDoWidget, LinhaDoQuesito, FilaDoWidget, Hoje, LinhaDeHoje from "./nucleo/tipos.contract"
 use Entrar, Cadastro, Redefinir from "./telas/entrar.contract"
 use Inicio from "./telas/inicio.contract"
-use Chat from "./telas/chat.contract"
+use Chat, rotuloDaFonte, fontesDe from "./telas/chat.contract"
 use Ajustes from "./telas/ajustes.contract"
 use Patrocinio from "./telas/patrocinio.contract"
 use Metricas from "./telas/metricas.contract"
-use Chrome from "./telas/chrome.contract"
-use VidroGigante from "./telas/comunicados.contract"
-use Gaveta from "./telas/gaveta.contract"
+use Gaveta, Trilho from "./telas/gaveta.contract"
+use Busca from "./telas/busca.contract"
+use Mural, AvisoAberto, apoioDoAviso from "./telas/avisos.contract"
+use FolhaDeBaixo, MenuDaConversa, Mais, Fontes, Motivo from "./telas/folha.contract"
 use VisualizadorDeWidget from "./ui/widgets.contract"
+use Doca from "./telas/campo.contract"
 use BarraDeStatus, ehWeb from "./ui/plataforma.contract"
 
 font "Changa":
@@ -22,6 +23,9 @@ font "MPLUS1p":
   700 = "assets/fonts/MPLUS1p-Bold.ttf"
 font "RobotoMono":
   400 = "assets/fonts/RobotoMono-Regular.ttf"
+// Icons and the mark's frames as glyphs (Android: scripts/fonte_dos_desenhos.py).
+font "Desenhos":
+  400 = "assets/fonts/Desenhos.ttf"
 
 routes nav:
   inicio "/":
@@ -29,6 +33,8 @@ routes nav:
     ajustes "/settings"
     patrocinio "/patrocinio"
     metricas "/analytics"
+    mural "/mural"
+    busca "/busca"
   entrar "/login":
     cadastro "/register"
     redefinir "/reset"
@@ -82,9 +88,10 @@ source lerAjustesDoAuth() -> AjustesDoAuth:
   header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
 
 // Re-read lists carry their `versao` in a select alias (`v{versao}:col`): PostgREST reads any other
-// unknown query key as a column filter and refuses it.
+// unknown query key as a column filter and refuses it. Notices read every column, so a column the
+// database has not got yet (patrocinador, link) only reads as absent.
 source lerComunicados(token: string, versao: number) -> Comunicado[]:
-  url "https://zgvbnmovongrigjoviyu.supabase.co/rest/v1/comunicados?select=id,tipo,titulo,texto,imagens,pilula,plataformas,v{versao}:id&order=inicio.desc&limit=20"
+  url "https://zgvbnmovongrigjoviyu.supabase.co/rest/v1/comunicados?select=*,v{versao}:id&order=inicio.desc&limit=20"
   header "apikey" "sb_publishable_ZYlNqNjeRpqRV6pkKzta7A_6QjfYcl2"
   header "Authorization" "Bearer {token}"
 
@@ -225,6 +232,12 @@ source lerResumo(token: string, dias: number, versao: number) -> Resumo:
   header "Authorization" "Bearer {token}"
   pointer "/data"
 
+// The home's "Hoje na USP" (each part null when its source failed).
+source lerHoje(token: string, versao: number) -> Hoje:
+  origin serving
+  url "/api/hoje?v={versao}"
+  header "Authorization" "Bearer {token}"
+
 source pararTurno(token: string, conversa_id: string, ordem: number) -> Parou:
   origin serving
   url "/api/chat/parar"
@@ -245,80 +258,163 @@ component App:
   members "./nucleo/conversa.contract"
   members "./nucleo/feedback.contract"
   members "./nucleo/ajustes.contract"
+  members "./nucleo/camadas.contract"
   members "./nucleo/comunicados.contract"
+  members "./nucleo/hoje.contract"
   members "./nucleo/widgets.contract"
   members "./nucleo/gestao.contract"
-  derive largura = vista.width
-  derive altura = vista.height
-  derive escuro = tema == "dark" || tema == "oled" || (tema == "system" && vista.prefersColorScheme == "dark")
-  derive oled = tema == "oled"
-  derive parado = vista.prefersReducedMotion
+  // A large screen (900 px and up): the window frames one surface inset 12, with the rail (home) or
+  // the conversations (elsewhere) on its left and, when open, the sheet or a widget on its right.
+  derive largo = vista.width >= 900
+  derive principal = top(nav).name == "inicio" || top(nav).name == "chat" || top(nav).name == "ajustes" || top(nav).name == "patrocinio" || top(nav).name == "mural" || top(nav).name == "busca" || top(nav).name == "metricas"
   derive naInicio = top(nav).name == "inicio"
-  derive principal = top(nav).name == "inicio" || top(nav).name == "chat" || top(nav).name == "ajustes" || top(nav).name == "patrocinio"
+  derive lateral = largo && principal && entrou ? (naInicio ? 72 : 296) : 0
+  derive painel = largo && principal && (ampliado != "" || folha != "") ? 392 : 0
+  // The surface's width: what the screens lay out in.
+  derive largura = largo ? vista.width - lateral - 12 - painel : vista.width
+  derive altura = largo ? vista.height - 24 : vista.height
+  derive escuro = tema == "dark" || tema == "oled" || (tema == "system" && vista.prefersColorScheme == "dark")
+  derive parado = vista.prefersReducedMotion
+  derive recuada = !largo && (folha != "" || gavetaAberta)
+  derive falhouAtual = turnos.filter(t => t.erro != "").length > 0
+  derive turnoDasFontes = folha == "fontes" ? turnos.filter(t => `${t.ordem}` == folhaAlvo).slice(0, 1) : []
+  derive conversaDoMenu = folha == "menu" ? conversasVisiveis.slice(0, 30).filter(c => c.id == folhaAlvo).slice(0, 1) : []
   provide:
-    oled
     escuro
     largura
     altura
     parado
+    largo
+    dCarregando
   action seguir(url: string):
     nav = go(nav, url)
+  action irInicio:
+    nav = go(nav, "/")
   // Back (Android's key and gesture) presses the control the root's `navigationBack` names, and
-  // Escape does the same through `tecla`: the control exists while a layer is open over the route, and closes the top one.
-  // With none, Back is the route's own.
-  derive camadaAberta = ampliado != "" || comunicadoAberto != "" || gavetaAberta
+  // Escape does the same through `tecla`: the control exists while a layer is open over the route,
+  // and closes the top one. With none, Back is the route's own.
+  derive camadaAberta = folha != "" || ampliado != "" || gavetaAberta
   action voltar:
-    if ampliado != "":
+    if folha != "":
+      fecharFolha()
+    elif ampliado != "":
       fecharAmpliado()
-    elif comunicadoAberto != "":
-      fecharComunicado()
     elif gavetaAberta:
       fecharGaveta()
   action tecla(k: string):
     if k == "Escape" && camadaAberta:
       voltar()
+  // The "+" sheet: a subject starts a question in the field; the shortcuts go where they say.
+  action preencher(texto: string):
+    fecharFolha()
+    if top(nav).name == "chat":
+      rascunhoDoChat = texto
+    else:
+      rascunho = texto
+    focus("pergunta")
+  action temporarioDaFolha:
+    fecharFolha()
+    if top(nav).name != "inicio":
+      novoChat()
+    alternarTemporario()
+  action muralDaFolha:
+    fecharFolha()
+    irMural()
+  // "Perguntar ao USPapo" from a notice: its title starts a question.
+  action perguntarDoAviso:
+    let titulo = match comunicado { case some(c) => c.titulo, case none => "" }
+    fecharFolha()
+    if top(nav).name == "chat":
+      rascunhoDoChat = `Sobre "${titulo}": `
+    else:
+      rascunho = `Sobre "${titulo}": `
+    focus("pergunta")
+  action perguntarDaBusca(texto: string):
+    perguntarNovo(texto)
+  action abrirFontes(ordem: number):
+    abrirFolha("fontes", `${ordem}`)
+  action desfazer:
+    desfazerConfirmacao()
+  // A question asked under an expanded widget: back to the conversation, then sent.
+  action perguntarDoAmpliado:
+    fecharAmpliado()
+    perguntarNoChat()
   view:
     // Edge to edge: the app paints under the system bars (its theme, not the system's) and every
-    // screen pads the safe-area insets itself.
-    main viewport-fit="cover" navigationKey=`${top(nav).id}` navigationBack="voltar" navigate=seguir keydown=tecla width="100%" height="100%" position="relative" overflow="hidden" background-color=(oled ? "oled.fundo" : "fundo") color="texto" font-family="MPLUS1p" interactive-widget="resizes-content" color-scheme=(escuro ? "dark" : "light"):
+    // screen pads the safe-area insets itself. The window color is the frame; one surface holds the
+    // route's screen and steps back (phone) when the drawer or the sheet opens.
+    main viewport-fit="cover" navigationKey=`${top(nav).id}` navigationBack="voltar" navigate=seguir keydown=tecla width="100%" height="100%" position="relative" overflow="hidden" background-color="janela" color="texto" font-family="MPLUS1p" interactive-widget="resizes-content" color-scheme=(escuro ? "dark" : "light"):
+      if principal && entrou && largo:
+        if naInicio:
+          Trilho(naoLidos=naoLidos, nome=nomeDaConta, foto=fotoDaConta, novo=novoChat, buscar=irBusca, mural=irMural, voce=irAjustes)
+        else:
+          Gaveta(conversas=conversasVisiveis, carregou=historicoCarregou, falhou=failed(conversasLidas), atual=conversaAtual, respondendo=respondendo, novas=novas, falhouAtual=falhouAtual, naFila=naFila, naoLidos=naoLidos, nome=nomeDaConta, foto=fotoDaConta, fixa=true, novo=novoChat, abrir=abrirConversa, menu=abrirMenu, mural=irMural, buscar=irBusca, voce=irAjustes)
+      if principal && entrou && !largo && gavetaMontada:
+        Gaveta(conversas=conversasVisiveis, carregou=historicoCarregou, falhou=failed(conversasLidas), atual=conversaAtual, respondendo=respondendo, novas=novas, falhouAtual=falhouAtual, naFila=naFila, naoLidos=naoLidos, nome=nomeDaConta, foto=fotoDaConta, fixa=false, novo=novoChat, abrir=abrirConversa, menu=abrirMenu, mural=irMural, buscar=irBusca, voce=irAjustes)
       // Only the top screen: each is opaque, and screens under it would repeat bound controls
-      // (login and register share the form state). Under an open drawer or announcement the
-      // screen is inert: a modal layer, and Android hides a native field only when an opaque
-      // layer covers all of it, so a partly covered field would paint over the drawer.
+      // (login and register share the form state). Under an open drawer or sheet the screen is
+      // inert: a modal layer.
       for e in [top(nav)] key=e.id:
-        column navigationKey=`${e.id}` position="absolute" inset=0 background-color=(oled ? "oled.fundo" : "fundo") inert=(principal && entrou && (gavetaAberta || comunicadoAberto != "" || ampliado != "")):
+        column navigationKey=`${e.id}` position="absolute" top=(largo && principal && entrou ? 12 : 0) bottom=(largo && principal && entrou ? 12 : 0) left=(largo && principal && entrou ? lateral : 0) right=(largo && principal && entrou ? 12 : 0) padding-right=painel box-sizing="border-box" overflow="hidden" background-color="folha" border-radius=(largo && principal && entrou ? 30 : (gavetaAberta && !largo ? 34 : (recuada ? 30 : 0))) translate=(gavetaAberta && !largo ? "300px 0px" : "0px 0px") scale=(gavetaAberta && !largo ? 0.92 : (folhaAberta && !largo ? 0.95 : 1)) transition=(parado || gavetaMontada ? "none" : "scale 300ms cubic-bezier(0.2,0,0,1)") animation=(parado || largo ? "none" : (gavetaAberta ? "abreGaveta 300ms cubic-bezier(0.2,0,0,1) both" : (gavetaMontada ? "fechaGaveta 280ms cubic-bezier(0.2,0,0,1) both" : "none"))) inert=(principal && entrou && (gavetaAberta || folha != "" || (ampliado != "" && !largo))):
           if e.name == "entrar":
-            Entrar(email=formEmail, senha=formSenha, verSenha=verSenha, carregando=pending(login), erro=erroAuth, editarEmail=editarEmail, editarSenha=editarSenha, alternarSenha=alternarSenha, entrar=entrar, google=enderecoDoGoogle, comGoogle=googleAtivo, irCadastro=irCadastro, irRedefinir=irRedefinir)
+            Entrar(passo=entradaPasso, email=formEmail, senha=formSenha, verSenha=verSenha, carregando=pending(login), erro=erroAuth, editarEmail=editarEmail, editarSenha=editarSenha, alternarSenha=alternarSenha, continuar=continuarEntrada, trocarEmail=trocarEmail, entrar=entrar, google=enderecoDoGoogle, comGoogle=googleAtivo, irCadastro=irCadastro, irRedefinir=irRedefinir)
           elif e.name == "cadastro":
             Cadastro(nome=formNome, email=formEmail, senha=formSenha, confirma=formConfirma, verSenha=verSenha, carregando=pending(cadastro), erro=erroAuth, enviado=cadastroEnviado, editarNome=editarNome, editarEmail=editarEmail, editarSenha=editarSenha, editarConfirma=editarConfirma, alternarSenha=alternarSenha, cadastrar=cadastrar, irEntrar=irEntrar)
           elif e.name == "redefinir":
             Redefinir(email=formEmail, senha=formSenha, confirma=formConfirma, carregando=(pending(recuperacao) || pending(senhaTrocada)), erro=erroAuth, enviado=recuperacaoEnviada, redefinindo=redefinindo, pronta=senhaRedefinida, editarEmail=editarEmail, editarSenha=editarSenha, editarConfirma=editarConfirma, recuperar=recuperar, salvar=salvarSenha, continuar=seguir("/"), irEntrar=irEntrar)
-          elif e.name == "retorno":
+          elif e.name == "retorno" || (principal && !entrou):
             column flex=1:
           elif e.name == "inicio":
-            Inicio(rascunho=rascunho, temporario=temporarioProximo, perguntas=perguntas, editar=editarRascunho, enviar=perguntarNovo)
+            Inicio(rascunho=rascunho, temporario=temporarioProximo, linhas=linhasDoHoje, sugestoes=sugestoes, recentes=recentes, primeira=(historicoCarregou && !failed(conversasLidas) && conversasLidas.length == 0), avisoTitulo=(match destaque { case some(c) => c.titulo, case none => "" }), avisoApoio=(match destaque { case some(c) => apoioDoAviso(c), case none => "" }), patrocinado=destaqueEhPatrocinio, confirmacao=confirmacao, novas=novas, editar=editarRascunho, enviar=perguntarNovo(rascunho), perguntar=perguntarNovo, abrir=abrirConversa, gaveta=abrirGaveta, alternarTemporario=alternarTemporario, abrirAviso=abrirAviso, mais=abrirFolha("mais", ""), desfazer=desfazer)
           elif e.name == "chat":
-            Chat(turnos=turnos, blocos=blocos, quadros=quadros, refazer=refazer, escolher=escolherNoWidget, ampliar=ampliarWidget, atualizar=atualizarOnibus, respondendo=respondendo, ordemAtual=ordemAtual, fase=faseDoAndamento, d=dAndamento, etapa=etapa, revelado=revelado, rascunho=rascunhoDoChat, carregando=carregandoChat, temporario=chatTemporario, notas=notas, formDeFeedback=formDeFeedback, motivo=motivo, comentario=comentario, enviandoFeedback=enviandoForm, feedbackEnviado=feedbackEnviado, avaliacaoFalha=avaliacaoFalha, escolherMotivo=escolherMotivo, editarComentario=editarComentario, enviarFeedback=enviarFeedback, fecharFeedback=fecharFeedback, editar=editarRascunhoDoChat, enviar=perguntarNoChat, parar=pararResposta, tentar=tentarDeNovo, avaliar=avaliar, copiar=copiar, compartilhar=compartilhar, abrir=abrirLink, novo=novoChat)
+            Chat(turnos=turnos, blocos=blocos, quadros=quadros, refazer=refazer, escolher=escolherNoWidget, ampliar=ampliarWidget, atualizar=atualizarOnibus, respondendo=respondendo, ordemAtual=ordemAtual, fase=faseDoAndamento, d=dAndamento, etapa=etapa, revelado=revelado, rascunho=rascunhoDoChat, carregando=carregandoChat, temporario=chatTemporario, notas=notas, avaliacaoFalha=avaliacaoFalha, aviso=pilulaDoAviso, patrocinado=destaqueEhPatrocinio, confirmacao=confirmacao, editar=editarRascunhoDoChat, enviar=perguntarNoChat, parar=pararResposta, tentar=tentarDeNovo, avaliar=avaliar, copiar=copiar, compartilhar=compartilhar, abrir=abrirLink, fontes=abrirFontes, novo=novoChat, gaveta=abrirGaveta, abrirAviso=abrirAviso, mais=abrirFolha("mais", ""), desfazer=desfazer)
+          elif e.name == "busca":
+            Busca(busca=busca, encontradas=encontradas, prontas=prontas, editar=editarBusca, voltar=irInicio, abrir=abrirConversa, perguntar=perguntarDaBusca)
+          elif e.name == "mural":
+            Mural(comunicados=doMural, lidos=avisosLidos, voltar=irInicio, abrir=abrirComunicado)
           elif e.name == "ajustes":
-            Ajustes(tema=tema, email=email, temSenha=temSenha, comGoogle=comGoogle, vibracao=vibracao, trocando=trocandoSenha, senhaAtual=formAtual, senhaNova=formSenha, confirma=formConfirma, verSenha=verSenha, salvando=(pending(senhaTrocada) || pending(verificacao)), erro=erroAuth, feito=senhaFeita, memoriaVisivel=memoriaVisivel, memoriaAtiva=memoriaAtiva, itensDaMemoria=itensDaMemoria, memoriaOcupada=pending(memoriaAlterada), escolherTema=escolherTema, alternarVibracao=alternarVibracao, abrirTroca=abrirTroca, fecharTroca=fecharTroca, editarAtual=editarAtual, editarSenha=editarSenha, editarConfirma=editarConfirma, alternarSenha=alternarSenha, salvarSenha=salvarSenha, alternarMemoria=alternarMemoria, esquecer=esquecerFato, esquecerTudo=esquecerTudo, gerencia=gerenciaAlgo, irPatrocinio=irPatrocinio, abrir=abrirLink)
+            Ajustes(tema=tema, nome=nomeDaConta, email=email, foto=fotoDaConta, temSenha=temSenha, vibracao=vibracao, trocando=trocandoSenha, senhaAtual=formAtual, senhaNova=formSenha, confirma=formConfirma, verSenha=verSenha, salvando=(pending(senhaTrocada) || pending(verificacao)), erro=erroAuth, feito=senhaFeita, memoriaVisivel=memoriaVisivel, memoriaAtiva=memoriaAtiva, itensDaMemoria=itensDaMemoria, memoriaOcupada=pending(memoriaAlterada), gerencia=gerenciaAlgo, admin=(ehAdmin && ehWeb()), voltar=irInicio, escolherTema=escolherTema, alternarVibracao=alternarVibracao, abrirTroca=abrirTroca, fecharTroca=fecharTroca, editarAtual=editarAtual, editarSenha=editarSenha, editarConfirma=editarConfirma, alternarSenha=alternarSenha, salvarSenha=salvarSenha, alternarMemoria=alternarMemoria, esquecer=esquecerFato, irPatrocinio=irPatrocinio, metricas=irMetricas, sair=sair, abrir=abrirLink)
           elif e.name == "patrocinio":
             Patrocinio(entidades=patrocinio.entidades, datas=datasDosArquivosLidas, carregando=pending(patrocinio), falhou=failed(patrocinio), editado=arquivoEditado, confirmado=arquivoConfirmado, nome=nomeDoArquivo, ocupado=pending(arquivoMudou), apagando=pending(arquivoApagado), erro=erroDoArquivo, voltar=irAjustes, reler=releuPatrocinio, editar=editarArquivo, digitar=editarNomeDoArquivo, salvar=salvarNomeDoArquivo, publicar=publicarArquivo, confirmar=confirmarArquivo, apagar=apagarArquivoDeVez)
           elif e.name == "metricas" && ehWeb():
-            Metricas(painel=metricas, carregando=pending(resumoLido), falhou=failed(resumoLido), janela=janelaDasMetricas, filtro=filtroDeAvaliacoes, aberta=avaliacaoAberta, voltar=seguir("/"), escolher=escolherJanela, reler=relerMetricas, filtrar=filtrarAvaliacoes, abrir=abrirAvaliacao)
+            Metricas(painel=metricas, carregando=pending(resumoLido), falhou=failed(resumoLido), janela=janelaDasMetricas, filtro=filtroDeAvaliacoes, aberta=avaliacaoAberta, voltar=irAjustes, escolher=escolherJanela, reler=relerMetricas, filtrar=filtrarAvaliacoes, abrir=abrirAvaliacao)
           else:
             column flex=1 align-items="center" justify-content="center" gap=12 padding=24:
               text "Página não encontrada" font-family="Changa" font-weight=500 font-size=24 line-height="32px"
               button "Voltar ao início" press=seguir("/")
-      if principal && entrou:
-        Chrome(naInicio=naInicio, temporario=temporarioProximo, aviso=pilulaDoAviso, abrirGaveta=abrirGaveta, alternarTemporario=alternarTemporario, abrirAviso=abrirAviso)
-        Gaveta(aberta=gavetaAberta, montada=gavetaMontada, conversas=conversasVisiveis, carregou=historicoCarregou, falhou=failed(conversasLidas), atual=(top(nav).name == "chat" ? top(nav).params.id : ""), busca=busca, buscando=buscando, menuDe=menuDe, editando=editando, tituloEditado=tituloEditado, apagada=apagada, aviso=avisoDoHistorico, perfilAberto=perfilAberto, nome=nomeDaConta, email=email, foto=fotoDaConta, fechar=fecharGaveta, novo=novoChat, abrir=abrirConversa, ajustes=irAjustes, alternarBusca=alternarBusca, editarBusca=editarBusca, abrirMenu=abrirMenu, fecharMenu=fecharMenu, favoritar=favoritar, renomear=comecarRenomear, editarTitulo=editarTitulo, confirmarTitulo=confirmarTitulo, cancelarTitulo=cancelarTitulo, apagar=apagar, desfazer=desfazerApagar, alternarPerfil=alternarPerfil, admin=(ehAdmin && ehWeb()), metricas=irMetricas, sair=sair)
-      if principal && entrou && comunicadoAberto != "":
-        VidroGigante(titulo=tituloDoComunicado, aviso=(tipoDoComunicado == "aviso"), imagens=imagensDoComunicado, blocos=blocosDoComunicado, quadros=quadros, refazer=refazer, escolher=escolherNoWidget, ampliar=ampliarWidget, atualizar=atualizarOnibus, fechar=fecharComunicado, ocultar=ocultarAviso, abrir=abrirLink)
+          // The drawer is open: the stepped-back screen closes it.
+          if gavetaAberta && !largo:
+            button press=fecharGaveta aria-label="Fechar conversas" appearance="none" position="absolute" inset=0 border-width=0 padding=0 background-color="transparent" box-sizing="border-box":
       if principal && entrou && ampliado != "":
         for q in quadrosAmpliados key=q.chave:
           VisualizadorDeWidget(quadro=q, buscando=refazer.includes(q.chave), abrir=abrirLink, escolher=escolherNoWidget, atualizar=atualizarOnibus, fechar=fecharAmpliado, mudarZoom=mudarZoom)
-      if !iniciou:
-        Abertura(d=dAbertura, saindo=aberturaSaindo)
+        // T10: the field stays under the expanded widget.
+        if !largo && top(nav).name == "chat":
+          column position="absolute" inset=0 z-index=56 pointer-events="none":
+            Doca(valor=rascunhoDoChat, dica="Pergunte sobre isto", respondendo=respondendo, pensando=false, confirmacao="", editar=editarRascunhoDoChat, enviar=perguntarDoAmpliado, parar=pararResposta, mais=abrirFolha("mais", ""), desfazer=desfazer)
+      if principal && entrou && folha != "":
+        FolhaDeBaixo(visivel=folhaVisivel, fechando=folhaFechando, arrasto=arrasto, rotulo=(folha == "menu" ? "Ações da conversa" : (folha == "mais" ? "Atalhos e assuntos" : (folha == "aviso" ? "Aviso" : (folha == "fontes" ? "Fontes" : "Por que não gostou")))), fechar=fecharFolha, arrastar=arrastarFolha, soltar=soltarFolha):
+          if folha == "menu":
+            for c in conversaDoMenu key=c.id:
+              MenuDaConversa(titulo=c.titulo, favorita=c.favorita, renomeando=renomeando, tituloEditado=tituloEditado, favoritar=favoritar(c.id), renomear=comecarRenomear(c.id), editarTitulo=editarTitulo, confirmarTitulo=confirmarTitulo, cancelarTitulo=cancelarTitulo, apagar=apagar(c.id))
+          elif folha == "mais":
+            Mais(temporario=(top(nav).name == "chat" ? chatTemporario : temporarioProximo), alternarTemporario=temporarioDaFolha, mural=muralDaFolha, buscar=irBusca, preencher=preencher)
+          elif folha == "aviso":
+            for c in comunicadosAqui.slice(0, 20).filter(x => x.id == comunicadoAberto).slice(0, 1) key=c.id:
+                  AvisoAberto(comunicado=c, imagens=imagensDoComunicado, blocos=blocosDoComunicado, quadros=quadros, refazer=refazer, escolher=escolherNoWidget, ampliar=ampliarWidget, atualizar=atualizarOnibus, abrir=abrirLink, perguntar=perguntarDoAviso, ocultar=ocultarAviso)
+          elif folha == "fontes":
+            for t in turnoDasFontes key=t.ordem:
+              Fontes(fontes=fontesDe(t), rotulos=fontesDe(t).map(u => rotuloDaFonte(u)), abrir=abrirLink)
+          elif folha == "motivo":
+            Motivo(motivo=motivo, comentario=comentario, enviando=enviandoForm, escolher=escolherMotivo, editar=editarComentario, enviar=enviarFeedback)
       if camadaAberta:
         button id="voltar" press=voltar aria-label="Fechar" appearance="none" position="absolute" top=0 left=0 width=1 height=1 border-width=0 padding=0 background-color="transparent" tabindex=-1:
       BarraDeStatus(escuro=escuro)
+
+// The drawer: the surface slides 300 px aside and steps back to 0.92 (web; Android snaps).
+keyframes abreGaveta
+  from translate="0px 0px" scale=1
+  to translate="300px 0px" scale=0.92
+keyframes fechaGaveta
+  from translate="300px 0px" scale=0.92
+  to translate="0px 0px" scale=1

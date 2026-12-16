@@ -58,7 +58,8 @@
       "provedores": {},
       "tema": {},
       "vibracao": {},
-      "comunicadosVistos": {}
+      "comunicadosVistos": {},
+      "comunicadosLidos": {}
     }
   },
   "protocol_handlers": [

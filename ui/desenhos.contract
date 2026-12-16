@@ -58,3 +58,22 @@ component GoogleG:
     svg width=tamanho height=tamanho viewBox="0 0 24 24" aria-hidden=true flex-shrink=0:
       for d, i in caminhosGoogle() key=i:
         path d=d fill=(i == 0 ? "#4285F4" : (i == 1 ? "#34A853" : (i == 2 ? "#FBBC05" : "#EA4335")))
+
+// The Turing trails (circuit lines ending in a dot), only on the sponsorship card, the entry and
+// the offline state. Drawn in a 200 × 100 box anchored at the right.
+component Trilhas:
+  props:
+    cor: string
+    largura: number
+    altura: number
+  view:
+    column width=largura height=altura flex-shrink=0 aria-hidden=true:
+      svg width=largura height=altura viewBox="0 0 200 100" preserveAspectRatio="xMaxYMid slice" color=cor fill="none" stroke="currentColor" stroke-width=1.6 stroke-linecap="round" stroke-linejoin="round":
+        path d="M58 78L96 40H200"
+        path d="M104 92L138 58H200"
+        path d="M136 98L156 78H200"
+        path d="M150 20H200"
+        circle cx=58 cy=78 r=4 fill="currentColor" stroke="none"
+        circle cx=104 cy=92 r=4 fill="currentColor" stroke="none"
+        circle cx=136 cy=98 r=4 fill="currentColor" stroke="none"
+        circle cx=150 cy=20 r=4 fill="currentColor" stroke="none"

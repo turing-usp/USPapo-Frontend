@@ -1,38 +1,20 @@
-// Configurações: the account (password), theme, haptics (Android), the personal memory and about.
-use Botao, BotaoDeIcone, Interruptor, Erro, Cartao, Assinatura, Titulo, Corpo, Suave, Legenda, Detalhe, Link from "../ui/base.contract"
+// T6 Você: the person, then groups of rows without section titles: theme (system, sun, moon) and
+// haptics (Android); the memory's switch and each thing it keeps; password, the calendars a
+// sponsor manages, metrics (admins, on the web) and signing out; the version and the signature.
+use Botao, BotaoDeIcone, Chave, Erro, Grupo, Fileira, FileiraDeToque, SeletorDeTema, Cabecalho, Coluna, Assinatura, Corpo, Legenda, Detalhe, Titulo, posicaoNoGrupo from "../ui/base.contract"
 use Icone from "../ui/desenhos.contract"
 use ehWeb from "../ui/plataforma.contract"
 use Campo, RegrasDeSenha from "./entrar.contract"
+use Avatar from "./gaveta.contract"
 use ItemDeMemoria from "../nucleo/tipos.contract"
-
-// A label and a technical value, the value in the detail face.
-component Linha:
-  props:
-    rotulo: string
-    valor: string
-  view:
-    row justify-content="space-between" align-items="center" gap=12:
-      text rotulo class=Corpo
-      text valor class=Detalhe flex-shrink=1 text-align="end"
-
-component OpcaoDeTema:
-  props:
-    rotulo: string
-    valor: string
-    tema: string
-    escolher: action(string)
-  inject:
-    largura: number
-  view:
-    column flex-grow=1 flex-basis=(largura >= 640 ? "0px" : "45%"):
-      Botao(rotulo=rotulo, icone="", primario=(tema == valor), compacto=true, carregando=false, desabilitado=false, press=escolher(valor))
 
 component Ajustes:
   props:
     tema: string
+    nome: string
     email: string
+    foto: string
     temSenha: bool
-    comGoogle: bool
     vibracao: bool
     trocando: bool
     senhaAtual: string
@@ -46,6 +28,9 @@ component Ajustes:
     memoriaAtiva: bool
     itensDaMemoria: ItemDeMemoria[]
     memoriaOcupada: bool
+    gerencia: bool
+    admin: bool
+    voltar: action
     escolherTema: action(string)
     alternarVibracao: action
     abrirTroca: action
@@ -57,21 +42,36 @@ component Ajustes:
     salvarSenha: action
     alternarMemoria: action
     esquecer: action(string)
-    esquecerTudo: action
-    gerencia: bool
     irPatrocinio: action
+    metricas: action
+    sair: action
     abrir: action(string)
-  inject:
   view:
     scroll width="100%" height="100%":
-      column width="100%" max-width=1024 margin-left="auto" margin-right="auto" gap=16 padding-left=16 padding-right=16 padding-top="calc(env(safe-area-inset-top) + 68px)" padding-bottom="calc(env(safe-area-inset-bottom) + 20px)" box-sizing="border-box":
-        text "Configurações" class=Titulo role="heading" aria-level=1
-        Cartao(titulo="Conta"):
-          Linha(rotulo="E-mail", valor=email)
-          if comGoogle && !temSenha && !feito:
-            text "Você entra com o Google. Criando uma senha, também pode entrar com e-mail e senha." class=Legenda
+      Coluna(chat=true):
+        column gap=16 padding-top="calc(env(safe-area-inset-top) + 8px)" padding-bottom="calc(env(safe-area-inset-bottom) + 24px)":
+          Cabecalho(titulo="Você", rotulo="Voltar", voltar=voltar)
+          row align-items="center" gap=16 padding-top=4 padding-bottom=4:
+            Avatar(nome=nome, foto=foto, tamanho=64)
+            column flex=1 min-width=0:
+              text (nome != "" ? nome : "Você") font-family="Changa" font-weight=500 font-size=26 line-height="32px" color="texto" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              text email font-family="RobotoMono" font-size=13 line-height="18px" color="apoio" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+          Grupo():
+            Fileira(icone="auto", texto="Tema", apoio="", posicao=(ehWeb() ? "unica" : "primeira")):
+              SeletorDeTema(tema=tema, escolher=escolherTema)
+            if !ehWeb():
+              Fileira(icone="vibrar", texto="Vibração", apoio="", posicao="ultima"):
+                Chave(ligado=vibracao, rotulo="Vibração", press=alternarVibracao)
+          if memoriaVisivel:
+            Grupo():
+              Fileira(icone="memoria", texto="Memória", apoio=(itensDaMemoria.length == 1 ? "1 lembrança" : `${itensDaMemoria.length} lembranças`), posicao=(itensDaMemoria.length == 0 ? "unica" : "primeira")):
+                Chave(ligado=memoriaAtiva, rotulo="Memória", press=alternarMemoria)
+              for item, i in itensDaMemoria key=`${item.chave}:${item.valor}`:
+                Fileira(icone="", texto=item.valor, apoio=item.rotulo, posicao=posicaoNoGrupo(i + 1, itensDaMemoria.length + 1)):
+                  BotaoDeIcone(icone="fechar", rotulo=`Esquecer: ${item.valor}`, tamanho=18, lado=44, ativo=false, press=esquecer(item.valor))
           if trocando:
-            column gap=8:
+            column gap=10 padding=16 border-radius=24 background-color="peca":
+              text (temSenha ? "Trocar a senha" : "Criar uma senha") font-family="Changa" font-weight=500 font-size=20 line-height="26px" color="texto"
               if temSenha:
                 Campo(icone="cadeado", valor=senhaAtual, rotulo="Senha atual", email=false, completar="current-password", senha=true, olho=true, verSenha=verSenha, editar=editarAtual, enviar=salvarSenha, alternar=alternarSenha)
               Campo(icone="cadeado", valor=senhaNova, rotulo="Nova senha", email=false, completar="new-password", senha=true, olho=!temSenha, verSenha=verSenha, editar=editarSenha, enviar=salvarSenha, alternar=alternarSenha)
@@ -84,41 +84,15 @@ component Ajustes:
                   Botao(rotulo="Cancelar", icone="", primario=false, compacto=false, carregando=false, desabilitado=salvando, press=fecharTroca)
                 column flex=1:
                   Botao(rotulo="Salvar", icone="", primario=true, compacto=false, carregando=salvando, desabilitado=false, press=salvarSenha)
-          else:
-            if feito:
-              row align-items="center" gap=8 aria-live="polite":
-                Icone(nome="check", cor="destaque", tamanho=16, traco=2.2)
-                text "Senha salva." class=Suave color="texto"
-            Botao(rotulo=(temSenha ? "Alterar senha" : "Criar senha"), icone="cadeado", primario=false, compacto=false, carregando=false, desabilitado=false, press=abrirTroca)
-        Cartao(titulo="Tema"):
-          row flex-wrap="wrap" gap=4 role="radiogroup":
-            OpcaoDeTema(rotulo="Sistema", valor="system", tema=tema, escolher=escolherTema)
-            OpcaoDeTema(rotulo="Claro", valor="light", tema=tema, escolher=escolherTema)
-            OpcaoDeTema(rotulo="Escuro", valor="dark", tema=tema, escolher=escolherTema)
-            OpcaoDeTema(rotulo="Escuro OLED", valor="oled", tema=tema, escolher=escolherTema)
-        if !ehWeb():
-          Cartao(titulo="Vibração"):
-            Interruptor(ligado=vibracao, rotulo="Resposta tátil ao tocar, enviar e receber", press=alternarVibracao)
-        if memoriaVisivel:
-          Cartao(titulo="Memória"):
-            Interruptor(ligado=memoriaAtiva, rotulo="Lembrar informações entre conversas", press=alternarMemoria)
-            text "O USPapo guarda sozinho o que você contar e que ajude em novas conversas (curso, turmas, interesses, rotina…) para personalizar as respostas. Você pode esquecer cada item aqui. Desligada, ele não lê nem salva nada." class=Legenda
-            if itensDaMemoria.length == 0:
-              text "Nada guardado ainda." class=Suave
-            for item in itensDaMemoria key=`${item.chave}:${item.valor}`:
-              row align-items="center" gap=12:
-                column flex=1:
-                  if item.rotulo != "":
-                    text item.rotulo class=Suave
-                  text item.valor class=Corpo
-                BotaoDeIcone(icone="fechar", rotulo=`Esquecer: ${item.valor}`, tamanho=16, lado=28, ativo=false, press=esquecer(item.valor))
-            Botao(rotulo="Apagar memória", icone="lixo", primario=false, compacto=false, carregando=memoriaOcupada, desabilitado=(itensDaMemoria.length == 0), press=esquecerTudo)
-        if gerencia:
-          Cartao(titulo="Patrocínio"):
-            text "Os calendários (.ics) da sua entidade: viram eventos que o USPapo mostra aos alunos." class=Legenda
-            Botao(rotulo="Gerenciar arquivos", icone="seta", primario=false, compacto=false, carregando=false, desabilitado=false, press=irPatrocinio)
-        Cartao(titulo="Sobre"):
-          Linha(rotulo="Versão", valor="0.0.1")
-          link href="https://uspapo.turingusp.com" text-decoration="none" display="flex" align-self="flex-start" box-sizing="border-box":
-            text "uspapo.turingusp.com" class=Link
-          Assinatura(inicio=true)
+          Grupo():
+            if !trocando:
+              FileiraDeToque(icone="cadeado", texto=(temSenha ? "Senha" : "Criar senha"), apoio=(feito ? "Senha salva" : ""), posicao="primeira", valor="", fim="seta", press=abrirTroca)
+            if gerencia:
+              FileiraDeToque(icone="agenda", texto="Seus calendários", apoio="", posicao=(trocando ? "primeira" : "meio"), valor="", fim="seta", press=irPatrocinio)
+            if admin:
+              FileiraDeToque(icone="grafico", texto="Métricas", apoio="", posicao=(trocando && !gerencia ? "primeira" : "meio"), valor="", fim="seta", press=metricas)
+            FileiraDeToque(icone="sair", texto="Sair", apoio="", posicao=(trocando && !gerencia && !admin ? "unica" : "ultima"), valor="", fim="", press=sair)
+          column align-items="center" gap=8 padding-top=16:
+            button press=abrir("https://uspapo.turingusp.com") aria-label="Site do USPapo" appearance="none" border-width=0 background-color="transparent" padding=4 cursor="pointer" box-sizing="border-box":
+              text "USPapo 0.0.1 · uspapo.turingusp.com" class=Detalhe
+            Assinatura(inicio=false)

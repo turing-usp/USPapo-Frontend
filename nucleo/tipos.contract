@@ -104,6 +104,8 @@ type Trecho = {
   codigo: bool,
   riscado: bool,
   link: string,
+  // A search term found in the text.
+  destaque: bool,
 }
 
 type Item = {
@@ -163,6 +165,8 @@ type Conversa = {
   pendente: bool,
   busca: string,
   grupo: string,
+  // Where a search found its term (empty without a search).
+  achado: Trecho[],
 }
 
 // A rating as it is kept (table `mensagem_feedbacks`): "like" or "dislike".
@@ -225,12 +229,16 @@ type AjustesDoAuth = {
 // An announcement in force (table `comunicados`; RLS returns only the active ones).
 type Comunicado = {
   id: string,
+  // "patrocinio", "aviso" or "novidade" (an older app ignores what it does not know).
   tipo: string,
   titulo: string,
   texto: option<string>,
   imagens: option<string[]>,
   pilula: option<string>,
   plataformas: option<string[]>,
+  // A sponsorship's sponsor and where its main button goes.
+  patrocinador: option<string>,
+  link: option<string>,
 }
 
 // ---- The answer's widgets (nucleo/widgets.ts lays them out) ----------------------------------
@@ -645,4 +653,37 @@ type PainelDeMetricas = {
   rankings: RankingDoPeriodo[],
   tabelas: TabelaDeNumeros[],
   avaliacoes: AvaliacaoRecebida[],
+}
+
+// GET /api/hoje: the next bus, today's dish and the next deadline; each null when its source failed.
+type OnibusDeHoje = {
+  linha: string,
+  sentido: string,
+  parada: string,
+  instante: string,
+  ao_vivo: bool,
+}
+type CardapioDeHoje = {
+  restaurante: string,
+  periodo: string,
+  prato: string,
+  ate: string,
+}
+type PrazoDeHoje = {
+  titulo: string,
+  data: string,
+}
+type Hoje = {
+  onibus: option<OnibusDeHoje>,
+  cardapio: option<CardapioDeHoje>,
+  prazo: option<PrazoDeHoje>,
+}
+// A row of the home's "Hoje na USP" (app.ts linhasDeHoje): what it shows and the question it sends.
+type LinhaDeHoje = {
+  id: string,
+  icone: string,
+  texto: string,
+  apoio: string,
+  valor: string,
+  pergunta: string,
 }

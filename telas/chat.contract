@@ -1,17 +1,20 @@
-// A conversation: each turn's question bubble, the progress mark while it thinks, the answer
-// revealed at a reading pace with its cursor, sources, Copiar/Compartilhar and feedback; the
-// composer floats over the list, blurred (docs/interface.md).
-use BotaoDeIcone, Botao, Erro, Estado, Coluna, Secao, Suave, Legenda, Detalhe, Corpo, margem from "../ui/base.contract"
-use Icone, MarcaAnimada from "../ui/desenhos.contract"
-use PilulaDeVidro, Desfoque, fundoDoDesfoque, RolagemDaConversa, ehWeb, Selecionavel, CampoNu, CampoDeVidro from "../ui/plataforma.contract"
+// A conversation (T2–T4): the top bar (the mark that opens the drawer, the notice's pill, a new
+// chat), each turn's question in a tonal bubble, the answer loose on the surface with the orange
+// cursor after its last word, its actions and its closed stack of sources; the dock at the bottom.
+use BotaoDeIcone, Botao, Erro, Estado, Corpo, Suave, Legenda, Detalhe from "../ui/base.contract"
+use Icone, Logo, MarcaAnimada from "../ui/desenhos.contract"
+use RolagemDaConversa, ehWeb, Selecionavel, Tocavel, TocavelTonal, TocavelProximo from "../ui/plataforma.contract"
 use Rico from "../ui/rico.contract"
-use Composer from "./inicio.contract"
+use Doca from "./campo.contract"
+use PilulaDoAviso from "./avisos.contract"
 use Turno, Bloco, QuadroDoWidget, NotaDaqui from "../nucleo/tipos.contract"
 
 // A source's label: host and path, without the scheme, "www." or a trailing slash.
 fn rotuloDaFonte(url: string) -> string = semWww(semEsquema(url.slice(0, 300)).slice(0, 300).split("?").slice(0, 2).at(0) ?? url)
 fn semEsquema(u: string) -> string = u.startsWith("https://") ? u.slice(8) : (u.startsWith("http://") ? u.slice(7) : u)
 fn semWww(u: string) -> string = u.startsWith("www.") ? u.slice(4) : u
+fn dominio(url: string) -> string = rotuloDaFonte(url).split("/").at(0) ?? ""
+fn fontesDe(t: Turno) -> string[] = t.fontes.slice(0, 20).filter(u => u.startsWith("http"))
 
 // What is copied or shared: the answer without its widget blocks.
 fn semWidgets(texto: string) -> string = `${texto.split("```uspapo-").slice(0, 1).join("")}${texto.split("```uspapo-").slice(1, 40).map(p => p.split("```").slice(1, 40).join("```")).join("")}`.trim()
@@ -37,16 +40,10 @@ component Chat:
     carregando: bool
     temporario: bool
     notas: NotaDaqui[]
-    formDeFeedback: number
-    motivo: string
-    comentario: string
-    enviandoFeedback: bool
-    feedbackEnviado: bool
     avaliacaoFalha: number
-    escolherMotivo: action(string)
-    editarComentario: action(string)
-    enviarFeedback: action
-    fecharFeedback: action
+    aviso: string
+    patrocinado: bool
+    confirmacao: string
     editar: action(string)
     enviar: action
     parar: action
@@ -55,11 +52,12 @@ component Chat:
     copiar: action(string)
     compartilhar: action(string)
     abrir: action(string)
+    fontes: action(number)
     novo: action
-  inject:
-    largura: number
-    altura: number
-    oled: bool
+    gaveta: action
+    abrirAviso: action
+    mais: action
+    desfazer: action
   view:
     column width="100%" height="100%" position="relative":
       if !carregando && turnos.length == 0 && !respondendo:
@@ -67,96 +65,78 @@ component Chat:
           Estado(titulo="Conversa", mensagem="Não encontrei esta conversa.", acao="Novo chat", agir=novo)
       else:
         RolagemDaConversa():
-          column width="100%" max-width=768 margin-left="auto" margin-right="auto" gap=16 padding-left=16 padding-right=16 padding-top=(temporario ? "calc(env(safe-area-inset-top) + 108px)" : "calc(env(safe-area-inset-top) + 76px)") padding-bottom="calc(env(safe-area-inset-bottom) + 120px)" box-sizing="border-box":
+          column width="100%" max-width=768 margin-left="auto" margin-right="auto" gap=16 padding-left=16 padding-right=16 padding-top="calc(env(safe-area-inset-top) + 72px)" padding-bottom="calc(env(safe-area-inset-bottom) + 132px)" box-sizing="border-box":
+            if temporario:
+              row align-items="center" justify-content="center" gap=6:
+                Icone(nome="temporario", cor="apoio", tamanho=16, traco=1.8)
+                text "Temporária: fora do histórico e da memória" class=Legenda
+            if carregando && turnos.length == 0:
+              row justify-content="center" padding=24:
+                MarcaAnimada(d=d, altura=40, cor="marca")
             for t, i in turnos key=t.ordem:
-              column id=`turno-${t.ordem}` gap=16 min-height=(i == turnos.length - 1 && t.ordem == ordemAtual ? "calc(100% - 0px)" : "0px"):
-                Pergunta(texto=t.pergunta, nova=(t.ordem == ordemAtual && respondendo), copiar=copiar, compartilhar=compartilhar)
+              column id=`turno-${t.ordem}` gap=14 min-height=(i == turnos.length - 1 && t.ordem == ordemAtual ? "calc(100% - 0px)" : "0px"):
+                Pergunta(texto=t.pergunta, nova=(t.ordem == ordemAtual && respondendo))
                 if t.ordem == ordemAtual && fase != "" && fase != "escrevendo":
                   Andamento(d=d, estado=(fase == "assentar" || fase == "assento" ? (t.erro != "" ? "erro" : "parado") : "pensando"), texto=(t.erro != "" ? t.erro : (t.nota != "" ? t.nota : (etapa != "" ? etapa : "Pensando"))), tentar=tentar)
                 else:
                   if t.resposta != "":
-                    Resposta(blocos=(blocos.at(i) ?? []), cursor=(t.ordem == ordemAtual && (respondendo || revelado < t.resposta.length)), passo=(t.ordem == ordemAtual ? revelado : 0), quadros=quadros, refazer=refazer, escolher=escolher, ampliar=ampliar, atualizar=atualizar, abrir=abrir)
+                    Rico(blocos=(blocos.at(i) ?? []), quadros=quadros, refazer=refazer, cursor=(t.ordem == ordemAtual && (respondendo || revelado < t.resposta.length)), escolher=escolher, ampliar=ampliar, atualizar=atualizar, abrir=abrir)
                   if t.completo && t.erro == "" && !(t.ordem == ordemAtual && revelado < t.resposta.length):
-                    Rodape(turno=t, nota=notaDe(notas, t.ordem), falhou=(avaliacaoFalha == t.ordem), temporario=temporario, animar=(t.ordem == ordemAtual), copiar=copiar, compartilhar=compartilhar, avaliar=avaliar, abrir=abrir)
-                    if formDeFeedback == t.ordem:
-                      FormDeFeedback(motivo=motivo, comentario=comentario, enviando=enviandoFeedback, enviado=feedbackEnviado, escolher=escolherMotivo, editar=editarComentario, enviar=enviarFeedback, fechar=fecharFeedback)
+                    Acoes(turno=t, nota=notaDe(notas, t.ordem), falhou=(avaliacaoFalha == t.ordem), temporario=temporario, animar=(t.ordem == ordemAtual), copiar=copiar, compartilhar=compartilhar, avaliar=avaliar, fontes=fontes(t.ordem))
                   if t.erro != "" && !respondendo:
                     Andamento(d=d, estado="erro", texto=t.erro, tentar=tentar)
                   if t.nota != "":
                     Andamento(d=d, estado="parado", texto=t.nota, tentar=tentar)
             column id="fim" height=1:
-      if temporario:
-        row position="absolute" top="calc(env(safe-area-inset-top) + 56px)" left=16 right=16 justify-content="center" pointer-events="none":
-          row class=Desfoque background-color=fundoDoDesfoque(oled) border-radius=9999 max-width="100%":
-            row border-radius=9999 align-items="center" gap=4 height=28 max-width="100%" padding-left=12 padding-right=12 background-color="vidro.denso" border-width=1 border-style="solid" border-color="filete.lados" border-top-color="filete.topo" box-sizing="border-box":
-              Icone(nome="temporario", cor="destaque", tamanho=14, traco=1.8)
-              text "Chat temporário · fora do histórico e da memória" class=Legenda color="texto" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" flex-shrink=1
-      column position="absolute" left=0 right=0 bottom=0 padding-top=8 padding-bottom="calc(env(safe-area-inset-bottom) + 12px)" pointer-events="none":
-        Coluna(chat=true):
-          column pointer-events="auto":
-            Composer(valor=rascunho, respondendo=respondendo, desfoque=true, editar=editar, enviar=enviar, parar=parar)
+      BarraDaConversa(aviso=aviso, patrocinado=patrocinado, gaveta=gaveta, abrirAviso=abrirAviso, novo=novo)
+      Doca(valor=rascunho, dica="Pergunte sobre a USP", respondendo=respondendo, pensando=(respondendo && (fase == "pensando" || fase == "colapsar")), confirmacao=confirmacao, editar=editar, enviar=enviar, parar=parar, mais=mais, desfazer=desfazer)
 
-// The question: a glass bubble on the right, with Copiar and Compartilhar under it.
+// The top bar: the 36 px mark (the drawer; on a large screen the drawer is always there), the
+// notice's pill in the middle, a new chat on the right, over a fog the text slides under.
+component BarraDaConversa:
+  props:
+    aviso: string
+    patrocinado: bool
+    gaveta: action
+    abrirAviso: action
+    novo: action
+  inject:
+    largo: bool
+    escuro: bool
+  view:
+    column position="absolute" top=0 left=0 right=0 pointer-events="none":
+      column background-color="folha" padding-top="calc(env(safe-area-inset-top) + 8px)":
+        row align-items="center" gap=8 height=52 padding-left=12 padding-right=12 pointer-events="auto":
+          if !largo:
+            button press=gaveta aria-label="Conversas" appearance="none" display="flex" class=TocavelProximo width=44 height=44 border-radius=9999 align-items="center" justify-content="center" flex-shrink=0 box-sizing="border-box":
+              Logo(tamanho=34, cor="marca")
+          else:
+            column width=44 height=44:
+          row flex=1 min-width=0 justify-content="center":
+            if aviso != "":
+              PilulaDoAviso(texto=aviso, patrocinado=patrocinado, press=abrirAviso)
+          BotaoDeIcone(icone="novo", rotulo="Novo chat", tamanho=22, lado=44, ativo=false, press=novo)
+      image (escuro ? "assets/brasa/nevoa-topo-escuro.png" : "assets/brasa/nevoa-topo-claro.png") alt="" width="100%" height=20 object-fit="fill" display="block"
+
+// The question: a tonal bubble on the right.
 component Pergunta:
   props:
     texto: string
     nova: bool
-    copiar: action(string)
-    compartilhar: action(string)
   inject:
     largura: number
-    oled: bool
   view:
-    column align-self="flex-end" align-items="flex-end" max-width=(largura >= 640 ? "75%" : "85%") animation=(nova ? "sobe 320ms cubic-bezier(0.3,0.7,0.4,1) both" : "none"):
-      column border-radius=24 padding-left=20 padding-right=20 padding-top=12 padding-bottom=12 border-width=1 border-style="solid" border-color=(oled ? "oled.filete.lados" : "filete.lados") border-top-color=(oled ? "oled.filete.topo" : "filete.topo") background-color=(oled ? "oled.vidro.superficie" : "vidro.superficie") box-shadow="0px 6px 10px sombra":
-        text texto class=Selecionavel font-family="MPLUS1p" font-size=18 line-height="26px" color="texto" white-space="pre-wrap" overflow-wrap="break-word"
-      AcoesDaMensagem(texto=texto, copiar=copiar, compartilhar=compartilhar)
+    column align-self="flex-end" max-width=(largura >= 640 ? "75%" : "85%") padding-left=16 padding-right=16 padding-top=9 padding-bottom=9 border-radius=22 background-color="peca" animation=(nova ? "sobe 320ms cubic-bezier(0.2,0,0,1) both" : "none"):
+      text texto class=Selecionavel font-family="MPLUS1p" font-size=16 line-height="24px" color="texto" white-space="pre-wrap" overflow-wrap="break-word"
 
 keyframes sobe
-  from opacity=0 scale=0.8 translate="0px 24px"
+  from opacity=0 translate="0px 16px"
 
 keyframes aparece
-  from opacity=0 translate="0px 4px"
+  from opacity=0 translate="0px 6px"
 
-keyframes pisca
-  0% opacity=1
-  40% opacity=1
-  55% opacity=0
-  80% opacity=0
-  95% opacity=1
-
-component AcoesDaMensagem:
-  props:
-    texto: string
-    copiar: action(string)
-    compartilhar: action(string)
-  view:
-    row align-items="center" gap=2 margin-top=4:
-      BotaoDeIcone(icone="copiar", rotulo="Copiar", tamanho=16, lado=32, ativo=false, press=copiar(texto))
-      if ehWeb():
-        BotaoDeIcone(icone="compartilhar", rotulo="Compartilhar", tamanho=16, lado=32, ativo=false, press=compartilhar(texto))
-
-// The answer's blocks and, while it is written, the orange cursor under them.
-component Resposta:
-  props:
-    blocos: Bloco[]
-    quadros: QuadroDoWidget[]
-    refazer: string[]
-    escolher: action(string, string)
-    ampliar: action(string)
-    atualizar: action
-    cursor: bool
-    passo: number
-    abrir: action(string)
-  view:
-    column align-self="stretch":
-      Rico(blocos=blocos, quadros=quadros, refazer=refazer, escolher=escolher, ampliar=ampliar, atualizar=atualizar, abrir=abrir)
-      if cursor:
-        for c in [passo] key=c:
-          column width=2 height=18 margin-top=4 border-radius=1 background-color="marca" animation="pisca 1200ms 600ms infinite":
-
-// Under a finished answer: its sources, Copiar/Compartilhar and the feedback thumbs.
-component Rodape:
+// Under a finished answer: copy, rate and share on the left; its sources, closed, on the right.
+component Acoes:
   props:
     turno: Turno
     nota: string
@@ -166,60 +146,37 @@ component Rodape:
     copiar: action(string)
     compartilhar: action(string)
     avaliar: action(number, string)
-    abrir: action(string)
+    fontes: action
   view:
-    column gap=8 animation=(animar ? "aparece 220ms ease-out both" : "none"):
-      if turno.fontes.slice(0, 20).filter(u => u.startsWith("http")).length > 0:
-        column gap=4 margin-top=4:
-          text "FONTES CONSULTADAS" class=Secao
-          row flex-wrap="wrap" gap=6:
-            for u in turno.fontes.slice(0, 20).filter(x => x.startsWith("http")) key=u:
-              link href=u aria-label=u text-decoration="none" color="texto" display="flex" class=PilulaDeVidro flex-direction="row" align-items="center" gap=6 max-width="100%" padding-top=5 padding-bottom=5 padding-left=8 padding-right=8 border-radius=9999 box-shadow="none" box-sizing="border-box":
-                Icone(nome="externo", cor="destaque", tamanho=13, traco=2)
-                text rotuloDaFonte(u) class=Detalhe white-space="nowrap" overflow="hidden" text-overflow="ellipsis" flex-shrink=1
-      row align-items="center" gap=4 max-width=560:
-        AcoesDaMensagem(texto=semWidgets(turno.resposta), copiar=copiar, compartilhar=compartilhar)
+    column gap=6 animation=(animar ? "aparece 220ms ease-out both" : "none"):
+      row align-items="center" gap=0 margin-left=-10:
+        BotaoDeIcone(icone="copiar", rotulo="Copiar a resposta", tamanho=18, lado=40, ativo=false, press=copiar(semWidgets(turno.resposta)))
         if !temporario:
-          column width=1 height=18 margin-left=4 margin-right=4 background-color="linha":
-          text "A resposta foi útil?" class=Legenda
-          BotaoDeIcone(icone="like", rotulo="Resposta útil", tamanho=18, lado=34, ativo=(nota == "like"), press=avaliar(turno.ordem, "like"))
-          BotaoDeIcone(icone="dislike", rotulo="Resposta ruim", tamanho=18, lado=34, ativo=(nota == "dislike"), press=avaliar(turno.ordem, "dislike"))
+          BotaoDeIcone(icone="like", rotulo="Gostei da resposta", tamanho=18, lado=40, ativo=(nota == "like"), press=avaliar(turno.ordem, "like"))
+          BotaoDeIcone(icone="dislike", rotulo="Não gostei da resposta", tamanho=18, lado=40, ativo=(nota == "dislike"), press=avaliar(turno.ordem, "dislike"))
+        if ehWeb():
+          BotaoDeIcone(icone="compartilhar", rotulo="Compartilhar a resposta", tamanho=18, lado=40, ativo=false, press=compartilhar(semWidgets(turno.resposta)))
+        column flex=1:
+        if fontesDe(turno).length > 0:
+          PilhaDeFontes(fontes=fontesDe(turno), press=fontes)
       if falhou:
         Erro(mensagem="Não foi possível salvar a avaliação.", centro=false)
 
-// Why the answer was bad: a reason, a comment, or neither.
-component FormDeFeedback:
+// The sources, closed: up to three discs (each site's initial) and how many; the sheet lists them.
+component PilhaDeFontes:
   props:
-    motivo: string
-    comentario: string
-    enviando: bool
-    enviado: bool
-    escolher: action(string)
-    editar: action(string)
-    enviar: action
-    fechar: action
-  inject:
-    oled: bool
+    fontes: string[]
+    press: action
   view:
-    column max-width=560 gap=8 padding=12 border-radius=16 border-width=1 border-style="solid" border-color=(oled ? "oled.filete.lados" : "filete.lados") border-top-color=(oled ? "oled.filete.topo" : "filete.topo") background-color=(oled ? "oled.vidro.superficie" : "vidro.superficie") box-shadow="0px 6px 10px sombra" animation="aparece 220ms ease-out both":
-      row justify-content="space-between" align-items="center" gap=8:
-        text "Como podemos melhorar esta resposta?" font-family="Changa" font-weight=500 font-size=18 line-height="26px" color="texto" flex-shrink=1
-        BotaoDeIcone(icone="fechar", rotulo="Fechar", tamanho=16, lado=28, ativo=false, press=fechar)
-      if enviado:
-        row gap=4 align-items="center" aria-live="polite":
-          Icone(nome="check", cor="destaque", tamanho=16, traco=1.8)
-          text "Obrigado pelo seu feedback! Ele nos ajuda a melhorar." class=Legenda color="destaque" flex-shrink=1
-      else:
-        row flex-wrap="wrap" gap=6:
-          for m in ["Informação incorreta", "Resposta incompleta", "Resposta confusa", "Outro"] key=m:
-            Botao(rotulo=m, icone="", primario=(motivo == m), compacto=true, carregando=false, desabilitado=false, press=escolher(m))
-        column class=CampoDeVidro border-radius=12 padding=12 background-color="toque.leve":
-          textarea class=CampoNu value=comentario input=editar rows=3 maxlength=2000 placeholder="Conte o que esteve errado (opcional)…" aria-label="Comentário" width="100%" height=72 border-width=0 padding=0 color="texto" font-family="MPLUS1p" font-size=14 line-height="20px" box-sizing="border-box"
-        row justify-content="flex-end":
-          Botao(rotulo="Enviar feedback", icone="", primario=true, compacto=true, carregando=enviando, desabilitado=false, press=enviar)
+    button press=press aria-label=(fontes.length == 1 ? "1 fonte consultada" : `${fontes.length} fontes consultadas`) appearance="none" display="flex" class=TocavelTonal flex-direction="row" align-items="center" gap=8 height=36 padding-left=6 padding-right=12 border-radius=9999 box-sizing="border-box":
+      row:
+        for u, i in fontes.slice(0, 3) key=i:
+          column width=24 height=24 margin-left=(i == 0 ? 0 : -8) border-radius=9999 border-width=2 border-style="solid" border-color="peca" align-items="center" justify-content="center" background-color=(i % 2 == 0 ? "destaque" : "texto") box-sizing="border-box":
+            text dominio(u).slice(0, 1).toUpperCase() font-family="Changa" font-weight=500 font-size=11 line-height="14px" color="folha"
+      text `${fontes.length}` font-family="RobotoMono" font-size=13 line-height="18px" color="texto"
 
-// A turn's progress line: the mark (turning, folding into the cursor, or settled) and its status,
-// or an error with "Tentar de novo", or a note.
+// A turn's progress line: the blades (turning, folding into the cursor, or settled) and the
+// backend's status, or an error with "Tentar de novo", or a note.
 component Andamento:
   props:
     d: string
@@ -227,18 +184,22 @@ component Andamento:
     texto: string
     tentar: action
   view:
-    row align-items="flex-start" gap=10 aria-live="polite" animation="aparece 220ms ease-out both":
-      MarcaAnimada(d=d, altura=28, cor=(estado == "erro" ? "texto" : (estado == "parado" ? "apagado" : "marca")))
-      column flex=1 gap=8 padding-top=2:
+    row align-items="center" gap=12 aria-live="polite" animation="aparece 220ms ease-out both":
+      MarcaAnimada(d=d, altura=40, cor=(estado == "parado" ? "apoio" : "marca"))
+      column flex=1 gap=8 min-width=0:
         if estado == "pensando":
           column position="relative" align-self="flex-start" max-width="100%":
-            text texto font-family="MPLUS1p" font-size=16 line-height="24px" color="apagado" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-            text texto position="absolute" top=0 left=0 right=0 font-family="MPLUS1p" font-size=16 line-height="24px" color="marca" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" animation="respira 1600ms ease-in-out infinite" aria-hidden=true
+            text texto font-family="MPLUS1p" font-size=16 line-height="24px" color="apoio" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+            text texto position="absolute" top=0 left=0 right=0 font-family="MPLUS1p" font-size=16 line-height="24px" color="texto" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" animation="respira 1800ms ease-in-out infinite" aria-hidden=true
+        elif estado == "erro":
+          row align-items="flex-start" gap=8:
+            column padding-top=3:
+              Icone(nome="alerta", cor="marca", tamanho=18, traco=2)
+            text texto font-family="MPLUS1p" font-size=16 line-height="24px" color="texto" flex-shrink=1
+          row:
+            Botao(rotulo="Tentar de novo", icone="atualizar", primario=false, compacto=true, carregando=false, desabilitado=false, press=tentar)
         else:
-          text texto font-family="MPLUS1p" font-size=16 line-height="24px" color=(estado == "erro" ? "texto" : "apagado")
-          if estado == "erro":
-            row:
-              Botao(rotulo="Tentar de novo", icone="atualizar", primario=false, compacto=true, carregando=false, desabilitado=false, press=tentar)
+          text texto font-family="MPLUS1p" font-size=16 line-height="24px" color="apoio"
 
 keyframes respira
   0% opacity=0

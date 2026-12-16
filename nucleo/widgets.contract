@@ -28,14 +28,14 @@ members App
   derive onibusDaTela = pedidosDaTela.slice(0, 96).filter(p => p.tipo == "onibus").map(p => p.chave).slice(0, 16)
   derive falhaDoWidget = match failure(leituraDoWidget) { case some(f) => (f.message.slice(0, 300).includes("HTTP 404") ? "sumiu" : "falhou"), case none => "" }
   derive falhaDosRequisitos = match failure(leituraDosRequisitos) { case some(f) => (f.message.slice(0, 300).includes("HTTP 404") ? "sumiu" : "falhou"), case none => "" }
-  derive nomeDoTema = oled ? "oled" : (escuro ? "escuro" : "claro")
+  derive nomeDoTema = escuro ? "escuro" : "claro"
 
   // The column's inner width: the page's measure less its gutter and the frame's hairline.
   derive larguraDoWidget = floor(min(768, largura)) - 34
   resource quadros = desenharWidget(p, estadoDe(lidos, p.chave), refazer.slice(0, 16).includes(p.chave), dadosDe(lidos, p.chave), requisitosDe(lidos, p), estadoDe(lidos, `requisitos ${p.curso}`), escolhaDe(escolhas, p.chave), larguraDoWidget, 0, 1, nomeDoTema, !ehWeb(), (p.tipo == "onibus" ? relogio.epochAtZero + agoraDosOnibus : floor((relogio.epochAtZero + agora) / 600000) * 600000), relogio.utcOffset) for p in pedidosDaTela key=p.chave as shape QuadroDoWidget
   // The viewer's copy, laid out for the screen at the chosen zoom.
   derive pedidosAmpliados = pedidosDaTela.slice(0, 96).filter(p => p.chave == ampliado && ampliado != "").slice(0, 1)
-  resource quadrosAmpliados = desenharWidget(p, estadoDe(lidos, p.chave), refazer.slice(0, 16).includes(p.chave), dadosDe(lidos, p.chave), requisitosDe(lidos, p), estadoDe(lidos, `requisitos ${p.curso}`), escolhaDe(escolhas, p.chave), larguraAmpliada(p.tipo, largura), altura - 180, zoom, nomeDoTema, !ehWeb(), (p.tipo == "onibus" ? relogio.epochAtZero + agoraDosOnibus : floor((relogio.epochAtZero + agora) / 600000) * 600000), relogio.utcOffset) for p in pedidosAmpliados key=p.chave as shape QuadroDoWidget
+  resource quadrosAmpliados = desenharWidget(p, estadoDe(lidos, p.chave), refazer.slice(0, 16).includes(p.chave), dadosDe(lidos, p.chave), requisitosDe(lidos, p), estadoDe(lidos, `requisitos ${p.curso}`), escolhaDe(escolhas, p.chave), (largo ? 360 : larguraAmpliada(p.tipo, largura)), (largo ? altura - 120 : altura - 180), zoom, nomeDoTema, !ehWeb(), (p.tipo == "onibus" ? relogio.epochAtZero + agoraDosOnibus : floor((relogio.epochAtZero + agora) / 600000) * 600000), relogio.utcOffset) for p in pedidosAmpliados key=p.chave as shape QuadroDoWidget
 
   task lerProximoWidget when lendo == "" && proximoPedido.length > 0 && token != "" && sessaoValida key=proximoPedido.map(p => p.chave).join(""):
     after(1, lerWidgetSeguinte)

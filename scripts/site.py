@@ -25,8 +25,8 @@ CABECA = (
     '<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">'
     '<link rel="apple-touch-icon" href="/apple-touch-icon.png">'
     '<link rel="manifest" href="/manifest.webmanifest">'
-    '<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ededf5">'
-    '<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#272830">'
+    '<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">'
+    '<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">'
     '<meta name="description" content="USPapo — assistente inteligente para navegar pela USP, do Turing USP.">'
 )
 

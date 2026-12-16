@@ -1,85 +1,79 @@
-// The design system: type, glass, icons, the mark and the controls every screen uses
-// (docs/interface.md). Colors are app.forma's roles; OLED swaps a few through `oled`.
-use Tocavel, TocavelProximo, PilulaDeVidro from "./plataforma.contract"
-use Icone, Logo, TuringWordmark from "./desenhos.contract"
+// The design system (docs/interface.md): type, the mark, buttons by shape, the row every screen
+// shares, the switch, the theme picker and the one loader. One surface: no glass, shadow or outline.
+use Tocavel, TocavelTonal, TocavelPrincipal, TocavelProximo from "./plataforma.contract"
+use Icone, Logo, MarcaAnimada, TuringWordmark from "./desenhos.contract"
 
-// Type (the manual's): Changa for titles, M PLUS 1p for body text, Roboto Mono for details.
+// Type (the manual's): Changa for titles and buttons, M PLUS 1p for text, Roboto Mono for short data.
 style Titulo:
-  font-family="Changa" font-weight=500 font-size=24 line-height="32px" color="texto"
+  font-family="Changa" font-weight=500 font-size=36 line-height="38px" color="texto"
+
+style TituloDeFolha:
+  font-family="Changa" font-weight=500 font-size=28 line-height="34px" color="texto"
 
 style Subtitulo:
-  font-family="Changa" font-weight=500 font-size=18 line-height="26px" color="texto"
+  font-family="Changa" font-weight=500 font-size=20 line-height="28px" color="texto"
 
-// A section label, in capitals: callers pass the text uppercased, as Android ignores text-transform.
+// A group's name: small, in the support color, sentence case.
 style Secao:
-  font-family="Changa" font-weight=500 font-size=12 line-height="17px" color="apagado" letter-spacing=0.8
+  font-family="MPLUS1p" font-weight=400 font-size=14 line-height="20px" color="apoio"
 
 style Corpo:
-  font-family="MPLUS1p" font-weight=400 font-size=16 line-height="24px" color="texto"
+  font-family="MPLUS1p" font-weight=400 font-size=16 line-height="26px" color="texto"
 
 style Suave:
-  font-family="MPLUS1p" font-weight=400 font-size=14 line-height="20px" color="apagado"
+  font-family="MPLUS1p" font-weight=400 font-size=14 line-height="20px" color="apoio"
 
 style Legenda:
-  font-family="MPLUS1p" font-weight=400 font-size=12 line-height="17px" color="apagado"
+  font-family="MPLUS1p" font-weight=400 font-size=13 line-height="18px" color="apoio"
 
 style Detalhe:
-  font-family="RobotoMono" font-weight=400 font-size=12 line-height="17px" color="apagado"
+  font-family="RobotoMono" font-weight=400 font-size=13 line-height="18px" color="apoio"
 
 style Link:
   font-family="MPLUS1p" font-weight=400 font-size=14 line-height="20px" color="destaque"
 
-// Glass: a translucent tint, a bright top filament and a soft lift. `Vidro` is a flat pane,
-// `VidroDenso` a pane over moving content (a touch denser, for AA over whatever is behind).
-style Vidro:
-  background-color="vidro.superficie" border-width=1 border-style="solid" border-color="filete.lados" border-top-color="filete.topo" box-shadow="0px 6px 10px sombra"
+// The page gutter: 16 on a phone, wider on a large screen.
+fn margem(largura: number) -> number = largura >= 900 ? 32 : 16
 
-style VidroOled:
-  background-color="oled.vidro.superficie" border-width=1 border-style="solid" border-color="oled.filete.lados" border-top-color="oled.filete.topo" box-shadow="0px 6px 10px oled.sombra"
+// A row's corners by its place in a group: 24 outside, 6 inside.
+fn raioTopo(posicao: string) -> number = posicao == "unica" || posicao == "primeira" ? 24 : 6
+fn raioBase(posicao: string) -> number = posicao == "unica" || posicao == "ultima" ? 24 : 6
+fn posicaoNoGrupo(i: number, n: number) -> string = n <= 1 ? "unica" : (i == 0 ? "primeira" : (i == n - 1 ? "ultima" : "meio"))
 
-style VidroDenso:
-  background-color="vidro.denso" border-width=1 border-style="solid" border-color="filete.lados" border-top-color="filete.topo" box-shadow="0px 6px 10px sombra"
-
-style VidroDensoOled:
-  background-color="oled.vidro.denso" border-width=1 border-style="solid" border-color="oled.filete.lados" border-top-color="oled.filete.topo" box-shadow="0px 6px 10px oled.sombra"
-
-// The same panes without the lift (inside another pane).
-style VidroPlano:
-  background-color="vidro.superficie" border-width=1 border-style="solid" border-color="filete.lados" border-top-color="filete.topo"
-
-style VidroPlanoOled:
-  background-color="oled.vidro.superficie" border-width=1 border-style="solid" border-color="oled.filete.lados" border-top-color="oled.filete.topo"
-
-// The page gutter: clamp(16, 10% of the width, 64), as the old `.app-container`.
-fn margem(largura: number) -> number = max(16, min(64, largura * 0.1))
-
+// The mark, optionally with the name beside it (or under it).
 component Marca:
   props:
     logo: number
     fonte: number
     coluna: bool
   view:
-    column flex-direction=(coluna ? "column" : "row") align-items="center" gap=(coluna ? 4 : 8):
+    column flex-direction=(coluna ? "column" : "row") align-items="center" gap=(coluna ? 8 : 10):
       Logo(tamanho=logo, cor="marca")
-      text "USPapo" font-family="Changa" font-weight=500 font-size=fonte line-height=1.25 color="destaque"
+      if fonte > 0:
+        text "USPapo" font-family="Changa" font-weight=500 font-size=fonte line-height=1.15 color="texto"
 
-component MarcaDagua:
-  view:
-    row align-items="center" gap=5 align-self="flex-start" aria-hidden=true:
-      Logo(tamanho=13, cor="marca")
-      text "USPapo" font-family="Changa" font-weight=500 font-size=12 line-height="16px" color="apagado"
-
+// Turing USP's signature: its wordmark as is (the brand takes no effect).
 component Assinatura:
   props:
     inicio: bool
   inject:
     escuro: bool
   view:
-    row align-items="center" justify-content=(inicio ? "flex-start" : "center") gap=8 aria-label="Desenvolvido pelo Turing USP":
-      text "Desenvolvido por" class=Suave
-      TuringWordmark(tamanho=104, branco=escuro)
+    row align-items="center" justify-content=(inicio ? "flex-start" : "center") aria-label="Desenvolvido pelo Turing USP":
+      TuringWordmark(tamanho=92, branco=escuro)
 
-// A labelled pill: orange (primary) or glass (secondary).
+// The only loader in the app: the blades turning (the root's frame clock, `dCarregando`).
+component Carregando:
+  props:
+    tamanho: number
+    cor: string
+  inject:
+    dCarregando: string
+  view:
+    column role="progressbar" aria-label="Carregando" align-items="center" justify-content="center":
+      MarcaAnimada(d=dCarregando, altura=tamanho, cor=cor)
+
+// A labelled button: the main action is a soft orange square (one a screen); the rest round and tonal.
 component Botao:
   props:
     rotulo: string
@@ -89,14 +83,12 @@ component Botao:
     carregando: bool
     desabilitado: bool
     press: action
-  inject:
-    oled: bool
   view:
     if primario:
-      button press=press disabled=(desabilitado || carregando) aria-label=rotulo appearance="none" display="flex" class=BotaoPrimario flex-direction="row" align-items="center" justify-content="center" gap=8 min-height=(compacto ? 36 : 48) padding=(compacto ? "0px 14px" : "0px 20px") border-radius=9999 opacity=((desabilitado || carregando) ? 0.55 : 1) cursor="pointer" box-sizing="border-box":
+      button press=press disabled=(desabilitado || carregando) aria-label=rotulo aria-busy=carregando appearance="none" display="flex" class=TocavelPrincipal flex-direction="row" align-items="center" justify-content="center" gap=8 min-height=(compacto ? 44 : 56) padding=(compacto ? "0px 16px" : "0px 20px") border-radius=(compacto ? 14 : 18) opacity=(desabilitado ? 0.5 : 1) box-sizing="border-box":
         ConteudoDoBotao(rotulo=rotulo, icone=icone, compacto=compacto, carregando=carregando, cor="sobre-marca")
     else:
-      button press=press disabled=(desabilitado || carregando) aria-label=rotulo appearance="none" display="flex" class=PilulaDeVidro background-color=(oled ? "oled.vidro.superficie" : "vidro.superficie") border-top-color=(oled ? "oled.filete.topo" : "filete.topo") flex-direction="row" align-items="center" justify-content="center" gap=8 min-height=(compacto ? 36 : 48) padding=(compacto ? "0px 14px" : "0px 20px") border-radius=9999 box-shadow="0px 6px 10px sombra" opacity=((desabilitado || carregando) ? 0.55 : 1) cursor="pointer" box-sizing="border-box":
+      button press=press disabled=(desabilitado || carregando) aria-label=rotulo aria-busy=carregando appearance="none" display="flex" class=TocavelTonal flex-direction="row" align-items="center" justify-content="center" gap=8 min-height=(compacto ? 44 : 56) padding=(compacto ? "0px 16px" : "0px 20px") border-radius=9999 opacity=(desabilitado ? 0.5 : 1) box-sizing="border-box":
         ConteudoDoBotao(rotulo=rotulo, icone=icone, compacto=compacto, carregando=carregando, cor="texto")
 
 component ConteudoDoBotao:
@@ -108,16 +100,13 @@ component ConteudoDoBotao:
     cor: string
   view:
     if carregando:
-      progress aria-label="Carregando" width=20 height=20 color=cor
+      Carregando(tamanho=(compacto ? 22 : 26), cor=cor)
     else:
       if icone != "":
-        Icone(nome=icone, cor=cor, tamanho=(compacto ? 16 : 18), traco=1.8)
-      text rotulo font-family="Changa" font-weight=500 font-size=(compacto ? 14 : 16) line-height=(compacto ? "20px" : "24px") color=cor
+        Icone(nome=icone, cor=cor, tamanho=(compacto ? 18 : 20), traco=1.8)
+      text rotulo font-family="Changa" font-weight=500 font-size=(compacto ? 15 : 16) line-height="24px" color=cor white-space="nowrap"
 
-style BotaoPrimario:
-  background-color="marca" border-width=0 box-shadow="0px 6px 10px sombra"
-
-// An icon button: a 32 (or `lado`) square that tints under the pointer.
+// An icon button: round and bare, `lado` across; the active one in the highlight color.
 component BotaoDeIcone:
   props:
     icone: string
@@ -127,20 +116,100 @@ component BotaoDeIcone:
     ativo: bool
     press: action
   view:
-    button press=press aria-label=rotulo aria-pressed=ativo appearance="none" display="flex" class=TocavelProximo width=lado height=lado border-radius=8 align-items="center" justify-content="center" background-color=(ativo ? "toque.destaque" : "transparent") box-sizing="border-box":
-      Icone(nome=icone, cor=(ativo ? "destaque" : "apagado"), tamanho=tamanho, traco=1.8)
+    button press=press aria-label=rotulo aria-pressed=ativo appearance="none" display="flex" class=TocavelProximo width=lado height=lado border-radius=9999 align-items="center" justify-content="center" flex-shrink=0 box-sizing="border-box":
+      Icone(nome=icone, cor=(ativo ? "destaque" : "texto"), tamanho=tamanho, traco=1.8)
 
-// A switch: a 48×28 track, orange when on, with its label.
+// A round tonal icon button (44): the viewer's controls, the sheet's side actions.
+component BotaoRedondo:
+  props:
+    icone: string
+    rotulo: string
+    press: action
+  view:
+    button press=press aria-label=rotulo appearance="none" display="flex" class=TocavelTonal width=44 height=44 border-radius=9999 align-items="center" justify-content="center" flex-shrink=0 box-sizing="border-box":
+      Icone(nome=icone, cor="texto", tamanho=20, traco=1.8)
+
+// A switch: an orange track with the graphite knob and its check when on.
+component Chave:
+  props:
+    ligado: bool
+    rotulo: string
+    press: action
+  view:
+    button press=press role="switch" aria-checked=ligado aria-label=rotulo appearance="none" display="flex" class=TocavelProximo width=56 height=32 padding=3 border-radius=9999 align-items="center" justify-content=(ligado ? "flex-end" : "flex-start") background-color=(ligado ? "marca" : "trilho") flex-shrink=0 box-sizing="border-box":
+      column width=26 height=26 border-radius=9999 align-items="center" justify-content="center" background-color=(ligado ? "sobre-marca" : "folha"):
+        if ligado:
+          Icone(nome="check", cor="marca", tamanho=14, traco=2.6)
+
+// The old switch with its label beside it (forms that are not rows).
 component Interruptor:
   props:
     ligado: bool
     rotulo: string
     press: action
   view:
-    button press=press role="switch" aria-checked=ligado aria-label=rotulo appearance="none" display="flex" class=Tocavel flex-direction="row" align-items="center" gap=12 margin=-8 padding=8 border-radius=12 box-sizing="border-box":
-      column width=48 height=28 padding=3 border-radius=9999 justify-content="center" background-color=(ligado ? "marca" : "realce") transition="background-color 200ms ease":
-        column width=22 height=22 border-radius=9999 background-color=(ligado ? "sobre-marca" : "texto") translate=(ligado ? "20px 0px" : "0px 0px"):
-      text rotulo class=Corpo flex=1 text-align="start"
+    row align-items="center" gap=12:
+      text rotulo class=Corpo flex=1
+      Chave(ligado=ligado, rotulo=rotulo, press=press)
+
+// A group of rows: 2 apart, the outer corners round.
+component Grupo:
+  slot
+  view:
+    column gap=2 width="100%":
+      children
+
+// The row every screen shares (C9): an icon, the text and its support line, and one control at the end.
+component Fileira:
+  props:
+    icone: string
+    texto: string
+    apoio: string
+    posicao: string
+  slot
+  view:
+    row align-items="center" gap=14 min-height=60 padding-left=16 padding-right=12 padding-top=8 padding-bottom=8 background-color="peca" border-top-left-radius=raioTopo(posicao) border-top-right-radius=raioTopo(posicao) border-bottom-left-radius=raioBase(posicao) border-bottom-right-radius=raioBase(posicao) box-sizing="border-box":
+      if icone != "":
+        Icone(nome=icone, cor="texto", tamanho=20, traco=1.8)
+      column flex=1 min-width=0:
+        text texto class=Corpo line-height="22px"
+        if apoio != "":
+          text apoio class=Legenda
+      children
+
+// The same row as a button: its end is an icon, a short datum in mono, or nothing.
+component FileiraDeToque:
+  props:
+    icone: string
+    texto: string
+    apoio: string
+    posicao: string
+    valor: string
+    fim: string
+    press: action
+  view:
+    button press=press aria-label=(apoio != "" ? `${texto}, ${apoio}` : texto) appearance="none" display="flex" class=TocavelTonal flex-direction="row" align-items="center" gap=14 min-height=60 width="100%" padding-left=16 padding-right=14 padding-top=8 padding-bottom=8 border-top-left-radius=raioTopo(posicao) border-top-right-radius=raioTopo(posicao) border-bottom-left-radius=raioBase(posicao) border-bottom-right-radius=raioBase(posicao) box-sizing="border-box":
+      if icone != "":
+        Icone(nome=icone, cor="texto", tamanho=20, traco=1.8)
+      column flex=1 min-width=0 align-items="flex-start":
+        text texto class=Corpo line-height="22px" text-align="start" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width="100%"
+        if apoio != "":
+          text apoio class=Legenda text-align="start" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width="100%"
+      if valor != "":
+        text valor font-family="RobotoMono" font-size=13 line-height="18px" color="apoio" flex-shrink=0
+      if fim != "":
+        Icone(nome=fim, cor="apoio", tamanho=18, traco=1.8)
+
+// The theme: system, light or dark, as three icons on a track.
+component SeletorDeTema:
+  props:
+    tema: string
+    escolher: action(string)
+  view:
+    row role="radiogroup" aria-label="Tema" gap=2 padding=3 border-radius=9999 background-color="trilho":
+      for t in ["system", "light", "dark"] key=t:
+        button press=escolher(t) role="radio" aria-checked=tema == t aria-label=(t == "system" ? "Seguir o sistema" : (t == "light" ? "Claro" : "Escuro")) appearance="none" display="flex" class=TocavelProximo width=40 height=36 border-radius=9999 align-items="center" justify-content="center" background-color=(tema == t ? "marca" : "transparent") box-sizing="border-box":
+          Icone(nome=(t == "system" ? "auto" : (t == "light" ? "sol" : "lua")), cor=(tema == t ? "sobre-marca" : "texto"), tamanho=18, traco=1.8)
 
 // An alert line: the alert icon in orange and the message in the text color.
 component Erro:
@@ -149,8 +218,8 @@ component Erro:
     centro: bool
   view:
     row role="alert" align-items="flex-start" gap=8 align-self=(centro ? "center" : "stretch") max-width="100%":
-      column padding-top=2:
-        Icone(nome="alerta", cor="marca", tamanho=16, traco=2)
+      column padding-top=1:
+        Icone(nome="alerta", cor="marca", tamanho=17, traco=2)
       text mensagem class=Suave color="texto" flex-shrink=1 text-align=(centro ? "center" : "start")
 
 // A centered column at the page's measure: 1024, or 768 for the chat.
@@ -164,17 +233,17 @@ component Coluna:
     column width="100%" align-self="center" max-width=(chat ? 768 : 1024) box-sizing="border-box" padding-left=margem(largura) padding-right=margem(largura):
       children
 
+// A titled group (metrics, sponsorship): its name above, the content on a piece.
 component Cartao:
   props:
     titulo: string
-  inject:
-    oled: bool
   slot
   view:
-    column class=(oled ? VidroOled : Vidro) border-radius=16 gap=12 padding=16:
+    column gap=8:
       if titulo != "":
-        text titulo.toUpperCase() class=Secao
-      children
+        text titulo class=Secao padding-left=4
+      column background-color="peca" border-radius=24 gap=12 padding=16:
+        children
 
 // An empty or failed state: a title, a message and a way out.
 component Estado:
@@ -191,3 +260,20 @@ component Estado:
       if acao != "":
         column margin-top=8:
           Botao(rotulo=acao, icone="", primario=false, compacto=true, carregando=false, desabilitado=false, press=agir)
+
+// A screen's header on a phone: back on the left, the title centered.
+component Cabecalho:
+  props:
+    titulo: string
+    rotulo: string
+    voltar: action
+  inject:
+    largura: number
+  view:
+    if largura >= 900:
+      row align-items="center" gap=8 padding-top=24 padding-bottom=8:
+        text titulo class=Titulo role="heading" aria-level=1
+    else:
+      row align-items="center" min-height=56 position="relative":
+        BotaoDeIcone(icone="setaEsquerda", rotulo=rotulo, tamanho=22, lado=44, ativo=false, press=voltar)
+        text titulo position="absolute" left=56 right=56 text-align="center" font-family="Changa" font-weight=500 font-size=18 line-height="26px" color="texto" role="heading" aria-level=1 pointer-events="none"

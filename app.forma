@@ -1,40 +1,41 @@
 forma uspapo
 
-// The Turing manual's palette (2021) and its one variation, a lower opacity. Each scheme only
-// picks which palette color plays each role (docs/interface.md, "Tema"). OLED is the dark scheme
-// with true black; the few roles it changes are the oled.* tokens, chosen in the view.
+// The Turing manual's palette (2021) and its one variation, a lower opacity: two themes, light and
+// dark (true black). Each role names where it goes (docs/interface.md, "Cores"); contrast is
+// measured by scripts/contraste.py, the tightest pair `apoio` on `trilho` in light (4.6).
 theme
+  // Behind what is open (the drawer, a sheet) and the desktop's frame.
+  janela = light-dark(#e3e5ee, #091017)
+  // Every screen's one surface.
+  folha = light-dark(#ffffff, #000000)
+  // A row, a bubble, a tonal button, the bottom sheet.
+  peca = light-dark(#ededf5, #202127)
+  // A piece inside a piece, a track, a press.
+  trilho = light-dark(#d2d7e3, #2d2f35)
+  // The question field.
+  campo = light-dark(#f2f2f8, #23242b)
+  texto = light-dark(#272830, #ffffff)
+  apoio = light-dark(#5b5c62, #b2b2b2)
+  // The active icon, a ride, a state.
+  destaque = light-dark(#0660a2, #f1863d)
+  destaque.fraco = light-dark(#e1ecf4, #351d0d)
+  // Only in tables.
+  linha = light-dark(#e5e5e6, #242424)
+  // The main action, graphite on orange.
   marca = #f1863d  scheme=fixed
   sobre-marca = #272830  scheme=fixed
+  // A sponsorship and the Mural's count, graphite on yellow.
+  aviso = light-dark(#ffbf00, #ebb000)
+  sobre-aviso = #272830  scheme=fixed
   branco = #ffffff  scheme=fixed
   azul = #0660a2  scheme=fixed
-  fundo = light-dark(#ededf5, #272830)
-  texto = light-dark(#272830, #ffffff)
-  apagado = light-dark(rgb(39 40 48 / 0.72), rgb(255 255 255 / 0.72))
-  destaque = light-dark(#0660a2, #f1863d)
-  vidro.superficie = light-dark(rgb(255 255 255 / 0.55), rgb(73 76 86 / 0.40))
-  vidro.denso = light-dark(rgb(255 255 255 / 0.60), rgb(73 76 86 / 0.50))
-  filete.topo = light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.30))
-  filete.lados = light-dark(rgb(39 40 48 / 0.12), rgb(255 255 255 / 0.07))
-  sombra = light-dark(rgb(39 40 48 / 0.18), rgb(0 0 0 / 0.50))
-  veu = light-dark(rgb(39 40 48 / 0.25), rgb(0 0 0 / 0.25))
-  veu.forte = light-dark(rgb(39 40 48 / 0.35), rgb(0 0 0 / 0.35))
   // Android's native field takes a fully transparent background as unset and paints a gray of its
   // own: the smallest alpha (1/255) is set and still invisible.
   quase-transparente = rgb(255 255 255 / 0.004)  scheme=fixed
-  toque.leve = light-dark(rgb(39 40 48 / 0.06), rgb(255 255 255 / 0.06))
-  toque.forte = light-dark(rgb(39 40 48 / 0.10), rgb(255 255 255 / 0.10))
-  toque.destaque = light-dark(rgb(6 96 162 / 0.14), rgb(241 134 61 / 0.14))
-  linha = light-dark(rgb(39 40 48 / 0.12), rgb(255 255 255 / 0.12))
-  realce = light-dark(rgb(39 40 48 / 0.32), rgb(255 255 255 / 0.32))
-  realce.forte = light-dark(rgb(39 40 48 / 0.50), rgb(255 255 255 / 0.50))
-  // The map widgets: the campus lake and river, and what a pin's label sits on.
+  // Under the pointer and the finger.
+  toque.leve = light-dark(rgb(39 40 48 / 0.05), rgb(255 255 255 / 0.06))
+  toque.forte = light-dark(rgb(39 40 48 / 0.09), rgb(255 255 255 / 0.11))
+  // The map widgets: the campus lake and river, the base, and what a pin's label sits on.
   agua = light-dark(rgb(6 96 162 / 0.20), rgb(6 96 162 / 0.34))
-  mapa = light-dark(rgb(39 40 48 / 0.03), rgb(255 255 255 / 0.03))
-  etiqueta = light-dark(rgb(237 237 245 / 0.85), rgb(39 40 48 / 0.85))
-  oled.fundo = #000000  scheme=fixed
-  oled.vidro.superficie = rgb(73 76 86 / 0.25)  scheme=fixed
-  oled.vidro.denso = rgb(73 76 86 / 0.30)  scheme=fixed
-  oled.filete.topo = rgb(241 134 61 / 0.34)  scheme=fixed
-  oled.filete.lados = rgb(255 255 255 / 0.08)  scheme=fixed
-  oled.sombra = rgb(0 0 0 / 0.60)  scheme=fixed
+  mapa = light-dark(#ffffff, #000000)
+  etiqueta = light-dark(rgb(255 255 255 / 0.88), rgb(0 0 0 / 0.80))

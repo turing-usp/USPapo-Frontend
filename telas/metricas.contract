@@ -83,7 +83,7 @@ component Colunas:
           for m in grafico.marcas key=m:
             text m class=Detalhe
           text "0" class=Detalhe
-        row flex=1 min-width=0 height=140 align-items="flex-end" gap=2 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="realce":
+        row flex=1 min-width=0 height=140 align-items="flex-end" gap=2 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="linha":
           for d, i in grafico.dias key=d.dia:
             column flex=1 min-width=0 max-width=24 height=(d.parte * 139) border-top-left-radius=4 border-top-right-radius=4 background-color="destaque" title=`${d.dia}: ${d.valor}` aria-label=`${d.dia}: ${d.valor}`:
       row justify-content="space-between" padding-left=50:
@@ -100,7 +100,7 @@ component Ranking:
           row justify-content="space-between" gap=8:
             text i.nome class=Suave color="texto" flex=1 min-width=0 white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
             text i.valor class=Suave
-          column height=8 border-radius=4 background-color="toque.forte":
+          column height=8 border-radius=4 background-color="trilho":
             column height=8 width=`${i.parte * 100}%` border-radius=4 background-color="destaque":
       if ranking.itens.length == 0:
         text "Sem dados no período." class=Legenda
@@ -117,7 +117,7 @@ component Tabela:
               if n == 0:
                 text c class=Secao width=(k == 0 ? 160 : 96) flex-shrink=0 text-align=(k == 0 ? "start" : "end")
               else:
-                text c class=Detalhe color=(k == 0 ? "texto" : "apagado") width=(k == 0 ? 160 : 96) flex-shrink=0 text-align=(k == 0 ? "start" : "end") white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                text c class=Detalhe color=(k == 0 ? "texto" : "apoio") width=(k == 0 ? 160 : 96) flex-shrink=0 text-align=(k == 0 ? "start" : "end") white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
       if tabela.linhas.length < 2:
         text "Sem dados no período." class=Legenda
 

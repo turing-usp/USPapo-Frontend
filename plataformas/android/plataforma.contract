@@ -1,28 +1,15 @@
 use Trecho, RiscoDoWidget from "../nucleo/tipos.contract"
 // What differs by host, Android variant (see ui/plataforma.contract). Android has no pointer or
-// press states in Contract and no blur (see Desfoque).
+// press states in Contract, no blur, shadow or gradient.
 
 style Tocavel:
   background-color="transparent" border-width=0 padding=0
 
-style PilulaDeVidro:
-  background-color="vidro.superficie" border-width=1 border-style="solid" border-color="filete.lados" border-top-color="filete.topo" box-shadow="0px 6px 10px sombra"
+style TocavelTonal:
+  background-color="peca" border-width=0 padding=0
 
-// Android does not blur in Contract (the material is ignored), so translucent glass over moving
-// content would show it through, legible and noisy: fundoDoDesfoque backs the glass with the
-// screen's color instead, the look of a strong blur.
-style Desfoque:
-  backgroundMaterial="thin"
-
-fn fundoDoDesfoque(oled: bool) -> string = oled ? "oled.fundo" : "fundo"
-
-// A glass field.
-style CampoDeVidro:
-  border-width=1 border-style="solid" border-color="filete.lados" box-shadow="0px 6px 10px sombra"
-
-// The Google button: a glass pill.
-style PilulaDoGoogle:
-  background-color="vidro.superficie" border-width=1 border-style="solid" border-color="filete.lados" border-top-color="filete.topo" box-shadow="0px 6px 10px sombra"
+style TocavelPrincipal:
+  background-color="marca" border-width=0 padding=0
 
 // Where Google sends the person back after Supabase's sign-in (in Supabase's redirect allowlist).
 fn retornoDoGoogle() -> string = "uspapofe://auth/callback"
@@ -40,6 +27,7 @@ component Linha:
     familia: string
     peso: number
     cor: string
+    cursor: bool
     abrir: action(string)
   view:
     row flex-wrap="wrap" align-items="flex-end" min-width=0:
@@ -50,17 +38,15 @@ component Linha:
               link href=r.link text-decoration="none":
                 text (j < r.texto.slice(0, 4000).split(" ").length - 1 ? `${w} ` : w) font-family=familia font-weight=peso font-size=tamanho line-height=linha color="destaque" text-decoration-line="underline" white-space="pre"
             elif r.codigo:
-              text (j < r.texto.slice(0, 4000).split(" ").length - 1 ? `${w} ` : w) font-family="RobotoMono" font-weight=400 font-size=(tamanho - 3) line-height=linha color=cor background-color="toque.forte" white-space="pre"
+              text (j < r.texto.slice(0, 4000).split(" ").length - 1 ? `${w} ` : w) font-family="RobotoMono" font-weight=400 font-size=(tamanho - 3) line-height=linha color=cor background-color="peca" white-space="pre"
+            elif r.destaque:
+              text (j < r.texto.slice(0, 4000).split(" ").length - 1 ? `${w} ` : w) font-family="MPLUS1p" font-weight=700 font-size=tamanho line-height=linha color="destaque" white-space="pre"
             elif r.negrito:
-              text (j < r.texto.slice(0, 4000).split(" ").length - 1 ? `${w} ` : w) font-family="MPLUS1p" font-weight=700 font-size=tamanho line-height=linha color=(r.italico ? "apagado" : cor) text-decoration-line=(r.riscado ? "line-through" : "none") white-space="pre"
+              text (j < r.texto.slice(0, 4000).split(" ").length - 1 ? `${w} ` : w) font-family="MPLUS1p" font-weight=700 font-size=tamanho line-height=linha color=(r.italico ? "apoio" : cor) text-decoration-line=(r.riscado ? "line-through" : "none") white-space="pre"
             else:
-              text (j < r.texto.slice(0, 4000).split(" ").length - 1 ? `${w} ` : w) font-family=familia font-weight=peso font-size=tamanho line-height=linha color=(r.italico ? "apagado" : cor) text-decoration-line=(r.riscado ? "line-through" : "none") white-space="pre"
-
-// Where a history row's action menu sits. Android paints and hits a box only inside its parent's
-// box (native-view builds aside), so a menu floating under its row would be invisible and dead:
-// here it opens in the flow, under the row, and pushes the rows below it down.
-style MenuDaLinha:
-  align-self="flex-end" margin-top=4 margin-bottom=4
+              text (j < r.texto.slice(0, 4000).split(" ").length - 1 ? `${w} ` : w) font-family=familia font-weight=peso font-size=tamanho line-height=linha color=(r.italico ? "apoio" : cor) text-decoration-line=(r.riscado ? "line-through" : "none") white-space="pre"
+      if cursor:
+        column width=3 height=(tamanho + 2) margin-left=2 margin-bottom=3 border-radius=1 background-color="marca" aria-hidden=true:
 
 // The drawer's search field.
 style CampoDeBusca:
@@ -111,3 +97,13 @@ component Riscos:
     z: number
   view:
     column display="none"
+
+// The sheet's handle: Android has no pan, so a press closes (Back too).
+component AlcaDaFolha:
+  props:
+    fechar: action
+    arrastar: action(number, number)
+    soltar: action(number, number)
+  view:
+    button press=fechar aria-label="Fechar" appearance="none" display="flex" align-items="center" justify-content="center" width="100%" height=28 border-width=0 padding=0 background-color="transparent" box-sizing="border-box":
+      column width=36 height=4 border-radius=2 background-color="apoio" opacity=0.5:

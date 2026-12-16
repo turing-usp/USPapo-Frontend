@@ -2,44 +2,54 @@ use Trecho, RiscoDoWidget from "../nucleo/tipos.contract"
 // What differs by host, web variant. scripts/construir.sh swaps in plataformas/<host>/ for other
 // hosts; keep every host's file declaring the same names.
 
-// A row or icon button that tints under the pointer and the finger.
+// Pressables without chrome: a row or bare icon that tints under the pointer and the finger, with
+// the orange focus ring a keyboard shows. No press scale on the web: its host refuses one beside the
+// bound values these buttons carry.
 style Tocavel:
   background-color="transparent" border-width=0 padding=0 cursor="pointer"
   :hover:
     background-color="toque.leve"
   :active:
-    background-color="toque.forte"
+    background-color="trilho"
+  :focus-visible:
+    outline-width=2 outline-style="solid" outline-color="marca" outline-offset=2
 
-// A glass pill (the secondary button, a suggestion): it tints under the pointer.
-style PilulaDeVidro:
-  background-color="vidro.superficie" border-width=1 border-style="solid" border-color="filete.lados" border-top-color="filete.topo" box-shadow="0px 6px 10px sombra" cursor="pointer"
+// A tonal piece (a row, a round button, a secondary button).
+style TocavelTonal:
+  background-color="peca" border-width=0 padding=0 cursor="pointer"
   :hover:
-    background-color="vidro.denso"
+    background-color="trilho"
   :active:
-    background-color="vidro.denso"
+    background-color="trilho"
+  :focus-visible:
+    outline-width=2 outline-style="solid" outline-color="marca" outline-offset=2
 
-// Glass over moving content: the browser blurs what is behind it. A Desfoque box carries no
-// fill of its own; its glass child tints over the blur, and fundoDoDesfoque backs it.
-style Desfoque:
-  backdrop-filter="blur(18px)"
+// The main action: the orange square. (A press scale here would be refused: these buttons carry a
+// computed opacity, and the web host cannot print a press scale beside a bound one.)
+style TocavelPrincipal:
+  background-color="marca" border-width=0 padding=0 cursor="pointer"
+  :focus-visible:
+    outline-width=2 outline-style="solid" outline-color="texto" outline-offset=2
 
-// What a Desfoque box is backed with: nothing here, where the browser blurs.
-fn fundoDoDesfoque(oled: bool) -> string = "transparent"
-
-// A glass field: the brand ring while it has the focus.
-style CampoDeVidro:
-  border-width=1 border-style="solid" border-color="filete.lados" box-shadow="0px 6px 10px sombra"
-
-// The Google button: a glass pill (its own, as the G keeps its colors).
-style PilulaDoGoogle:
-  background-color="vidro.superficie" border-width=1 border-style="solid" border-color="filete.lados" border-top-color="filete.topo" box-shadow="0px 6px 10px sombra"
+// Pressable without chrome, with a reach past its box (small targets).
+style TocavelAmplo:
+  background-color="transparent" border-width=0 padding=0 cursor="pointer" -exact-hit-slop=8
+  :focus-visible:
+    outline-width=2 outline-style="solid" outline-color="marca" outline-offset=2
+style TocavelProximo:
+  background-color="transparent" border-width=0 padding=0 cursor="pointer" -exact-hit-slop=4
   :hover:
-    background-color="vidro.denso"
+    background-color="toque.leve"
+  :active:
+    background-color="toque.forte"
+  :focus-visible:
+    outline-width=2 outline-style="solid" outline-color="marca" outline-offset=2
 
 // Where Google sends the person back after Supabase's sign-in (in Supabase's redirect allowlist).
 fn retornoDoGoogle() -> string = "https://uspapo.turingusp.com/"
 
-// An answer's inline runs (bold, italic, code, strike, links) as one wrapped text.
+// An answer's inline runs (bold, italic, code, strike, links) as one wrapped text, and the orange
+// cursor after the last word while the answer is written.
 component Linha:
   props:
     trechos: Trecho[]
@@ -49,6 +59,7 @@ component Linha:
     familia: string
     peso: number
     cor: string
+    cursor: bool
     abrir: action(string)
   view:
     text font-family=familia font-weight=peso font-size=tamanho line-height=linha color=cor white-space="pre-wrap" overflow-wrap="break-word":
@@ -56,17 +67,17 @@ component Linha:
         if r.link != "":
           text r.texto href=r.link target="_blank" color="destaque" text-decoration-line="underline"
         elif r.codigo:
-          text r.texto font-family="RobotoMono" font-weight=400 font-size=(tamanho - 3) background-color="toque.forte" border-radius=4
+          text r.texto font-family="RobotoMono" font-weight=400 font-size=(tamanho - 3) background-color="peca" border-radius=4
+        elif r.destaque:
+          text r.texto font-family="MPLUS1p" font-weight=700 color="destaque"
         elif r.negrito:
-          text r.texto font-family="MPLUS1p" font-weight=700 color=(r.italico ? "apagado" : cor) text-decoration-line=(r.riscado ? "line-through" : "none")
+          text r.texto font-family="MPLUS1p" font-weight=700 color=(r.italico ? "apoio" : cor) text-decoration-line=(r.riscado ? "line-through" : "none")
         else:
-          text r.texto color=(r.italico ? "apagado" : cor) text-decoration-line=(r.riscado ? "line-through" : "none")
+          text r.texto color=(r.italico ? "apoio" : cor) text-decoration-line=(r.riscado ? "line-through" : "none")
+      if cursor:
+        text "▍" color="marca" font-weight=400 aria-hidden=true
 
-// Where a history row's action menu sits: floating under the row's kebab.
-style MenuDaLinha:
-  position="absolute" right=0 top=40 z-index=5
-
-// The drawer's search field: the brand ring while it has the focus.
+// The drawer's search field.
 style CampoDeBusca:
   border-width=2 border-style="solid" border-color="transparent"
 
@@ -90,12 +101,6 @@ component RolagemDaConversa:
     scroll id="conversa" width="100%" height="100%":
       children
 
-// Pressable without chrome, with a reach past its box (small targets).
-style TocavelAmplo:
-  background-color="transparent" border-width=0 padding=0 -exact-hit-slop=8
-style TocavelProximo:
-  background-color="transparent" border-width=0 padding=0 -exact-hit-slop=4
-
 // A bare text field: no focus ring (its container shows focus), the brand caret.
 style CampoNu:
   outline="none" caret-color="marca" resize="none" background-color="transparent"
@@ -116,16 +121,26 @@ component Riscos:
       svg position="absolute" left=0 top=0 width=largura height=altura viewBox=`0 0 ${largura / z} ${altura / z}` aria-hidden=true pointer-events="none":
         for r in riscos key=r.id:
           if r.tipo == "halo":
-            path d=r.d fill="none" stroke="fundo" stroke-width=7 stroke-linecap="round" stroke-linejoin="round"
+            path d=r.d fill="none" stroke="folha" stroke-width=7 stroke-linecap="round" stroke-linejoin="round"
           elif r.tipo == "rota":
-            path d=r.d fill="none" stroke="destaque" stroke-width=4 stroke-linecap="round" stroke-linejoin="round"
+            path d=r.d fill="none" stroke="destaque" stroke-width=3 stroke-linecap="round" stroke-linejoin="round"
           elif r.tipo == "pe":
-            path d=r.d fill="none" stroke="apagado" stroke-width=2 stroke-dasharray="0.1 5" stroke-linecap="round"
+            path d=r.d fill="none" stroke="apoio" stroke-width=2 stroke-dasharray="0.1 5" stroke-linecap="round"
           elif r.tipo == "haloDaSeta":
-            path d=r.d fill="none" stroke="fundo" stroke-width=4 stroke-linecap="round"
+            path d=r.d fill="none" stroke="folha" stroke-width=4 stroke-linecap="round"
           elif r.tipo == "setaFraca":
             path d=r.d fill="none" stroke="destaque" stroke-width=1.6 stroke-dasharray="5 4" stroke-linecap="round"
           elif r.tipo == "setaConjunto":
             path d=r.d fill="none" stroke="destaque" stroke-width=1.6 stroke-dasharray="1.5 3.5" stroke-linecap="round"
           else:
-            path d=r.d fill="none" stroke="destaque" stroke-width=1.6 stroke-linecap="round" stroke-linejoin="round"
+            path d=r.d fill="none" stroke="destaque" stroke-width=1.8 stroke-linecap="round" stroke-linejoin="round"
+
+// The sheet's handle: drag it down to close (a press closes too).
+component AlcaDaFolha:
+  props:
+    fechar: action
+    arrastar: action(number, number)
+    soltar: action(number, number)
+  view:
+    button press=fechar aria-label="Fechar" appearance="none" display="flex" align-items="center" justify-content="center" width="100%" height=28 border-width=0 padding=0 background-color="transparent" cursor="grab" pan=arrastar panrelease=soltar box-sizing="border-box":
+      column width=36 height=4 border-radius=2 background-color="apoio" opacity=0.5:

@@ -1,24 +1,26 @@
-// The drawer's history: the person's conversations, search, rename, favorite and delete with undo.
+// The drawer's history: the person's conversations, search (route /busca), rename, favorite and
+// delete with an undo (the confirmation in nucleo/camadas.contract).
 use LinhaDeConversa, LinhaDeMensagem, Conversa, Nada from "./tipos.contract"
 members App
   // Bumped to read the list again (after a write, a new answer or a sign-out).
   state historicoVersao = 0
   state busca = ""
-  state buscando = false
-  state menuDe = ""
   state editando = ""
   state tituloEditado = ""
   state apagada = ""
   // Deleted here: hidden from the list from the press on.
   state ocultas: string[64] = []
   state avisoDoHistorico = ""
-  state perfilAberto = false
   // The day the groups are counted from, ticked each minute.
   state agora = 0
 
   resource conversasLidas = lerConversas(token, uid, historicoVersao) when entrou && sessaoValida as shape LinhaDeConversa[]
   resource mensagensLidas = lerMensagens(token, conversasLidas.slice(0, 30).map(c => c.id).join(","), historicoVersao) when entrou && sessaoValida && conversasLidas.length > 0 as shape LinhaDeMensagem[]
-  resource conversasVisiveis = conversasDoHistorico(conversasLidas, mensagensLidas, relogio.utcOffset, busca, ocultas.slice(0, 63).concat([apagada]).join(",")) with relogio.epochAtZero + agora as shape Conversa[]
+  resource conversasVisiveis = conversasDoHistorico(conversasLidas, mensagensLidas, relogio.utcOffset, "", ocultas.slice(0, 63).concat([apagada]).join(",")) with relogio.epochAtZero + agora as shape Conversa[]
+  resource encontradas = conversasDoHistorico(conversasLidas, mensagensLidas, relogio.utcOffset, busca, ocultas.slice(0, 63).concat([apagada]).join(",")) with relogio.epochAtZero + agora when busca.trim().length >= 2 as shape Conversa[]
+  resource prontas = perguntasProntas(busca) as shape string[]
+  // "Volte para" on the home: up to three, favorites first.
+  derive recentes = conversasVisiveis.slice(0, 30).filter(c => c.favorita).concat(conversasVisiveis.slice(0, 30).filter(c => !c.favorita)).slice(0, 3)
 
   mutation renomeada as shape Nada[] then releu
   mutation favoritada as shape Nada[] then releu
@@ -28,8 +30,6 @@ members App
 
   task diaDoHistorico mount:
     every(60000, marcarAgora)
-  task confirmarApagar when apagada != "" key=apagada:
-    after(6000, apagarDeVez)
   task limparAviso when avisoDoHistorico != "" key=avisoDoHistorico:
     after(4000, esquecerAviso)
 
@@ -47,21 +47,18 @@ members App
   action irAjustes:
     fecharGaveta()
     nav = go(nav, "/settings")
-  action alternarBusca:
-    buscando = !buscando
+  action irBusca:
+    fecharGaveta()
+    fecharFolha()
     busca = ""
+    nav = go(nav, "/busca")
   action editarBusca(v: string):
     busca = v
   action abrirMenu(id: string):
-    menuDe = menuDe == id ? "" : id
-    tocar("selection")
-  action fecharMenu:
-    menuDe = ""
-  action alternarPerfil:
-    perfilAberto = !perfilAberto
+    abrirFolha("menu", id)
 
   action favoritar(id: string):
-    menuDe = ""
+    fecharFolha()
     let c = first(conversasVisiveis.slice(0, 30).filter(x => x.id == id))
     match c:
       case some(x):
@@ -71,10 +68,10 @@ members App
           send favoritada = favoritarConversa(token, id, !x.favorita)
           tocar("selection")
       case none:
-        menuDe = ""
+        avisoDoHistorico = ""
 
   action comecarRenomear(id: string):
-    menuDe = ""
+    renomeando = true
     editando = id
     tituloEditado = match first(conversasVisiveis.slice(0, 30).filter(x => x.id == id)) { case some(x) => x.titulo, case none => "" }
   action editarTitulo(v: string):
@@ -83,15 +80,16 @@ members App
     if editando != "" && tituloEditado.trim() != "":
       send renomeada = renomearConversa(token, editando, tituloEditado.trim().slice(0, 120))
     editando = ""
+    fecharFolha()
   action cancelarTitulo:
     editando = ""
+    renomeando = false
 
-  // Delete hides the row at once; the request goes after the undo window (6 s) closes.
+  // Delete hides the row at once; the request goes after the undo window (6 s) closes, and a new
+  // confirmation settles the one before it.
   action apagar(id: string):
-    menuDe = ""
-    if apagada != "":
-      send apagamento = apagarConversa(token, apagada)
-      ocultas = ocultas.slice(0, 63).concat([apagada])
+    fecharFolha()
+    pedirConfirmacao("Conversa apagada", "apagada", id)
     apagada = id
     tocar("impact-medium")
     if top(nav).name == "chat" && top(nav).params.id == id:

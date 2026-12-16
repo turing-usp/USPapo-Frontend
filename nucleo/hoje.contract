@@ -1,0 +1,21 @@
+// The home's "Hoje na USP": the next bus, today's dish and the next deadline (GET /api/hoje). Read
+// when the home opens and every 5 minutes there; the minutes count down each 15 s. Without an
+// answer (an older backend, no network) the home shows suggestions instead.
+use Hoje, LinhaDeHoje from "./tipos.contract"
+
+members App
+  state hojeVersao = 0
+  state agoraDoHoje = 0
+  resource hoje = lerHoje(token, hojeVersao) when token != "" && sessaoValida && (top(nav).name == "inicio") as shape Hoje
+  resource linhasDoHoje = linhasDeHoje(hoje, relogio.utcOffset) with relogio.epochAtZero + agoraDoHoje as shape LinhaDeHoje[]
+  derive hojeFalhou = failed(hoje)
+
+  task releHoje when top(nav).name == "inicio" && token != "":
+    every(300000, releHoje)
+  task relogioDoHoje when top(nav).name == "inicio":
+    every(15000, passarHoje)
+
+  action releHoje:
+    hojeVersao = hojeVersao + 1
+  action passarHoje:
+    agoraDoHoje = performanceNow()

@@ -1,0 +1,96 @@
+// What opens over a screen: the one bottom sheet (a conversation's menu, the "+" tools, a notice,
+// the sources, why an answer was bad), the confirmation that takes the field's place with an undo,
+// and the frame clock of the only loader (the blades turning). docs/interface.md, "Camadas".
+use marcaD, quadrosEntrada, quadrosLaco from "../ui/graficos.contract"
+
+members App
+  // The sheet: its kind ("menu", "mais", "aviso", "fontes", "motivo") and what it is about (a
+  // conversation's id, a notice's id, a turn's order). `folhaVisivel` trails `folha` by a frame so
+  // the sheet mounts below the screen and slides up with a transition (Android has no keyframes).
+  state folha = ""
+  state folhaAlvo = ""
+  state folhaVisivel = false
+  state folhaFechando = false
+  state folhaFechamentos = 0
+  state arrasto = 0
+  // A conversation renamed from its sheet.
+  state renomeando = false
+  // The confirmation with an undo: what it says, and what undoing does ("apagada", "oculto").
+  state confirmacao = ""
+  state confirmacaoTipo = ""
+  state confirmacaoAlvo = ""
+  // The loader's frame (one every 43 ms while something loads).
+  state quadroDoCarregador = 0
+
+  derive folhaAberta = folha != "" && !folhaFechando
+  derive carregandoAlgo = pending(login) || pending(cadastro) || pending(recuperacao) || pending(senhaTrocada) || pending(verificacao) || pending(memoriaAlterada) || pending(arquivoMudou) || pending(arquivoApagado) || lendo != "" || pending(resumoLido) || (pending(patrocinio) && top(nav).name == "patrocinio") || pending(leitura) || pending(avaliacaoSalva)
+  derive dCarregando = parado ? marcaD() : (quadroDoCarregador < 6 ? quadrosEntrada().at(quadroDoCarregador) ?? marcaD() : quadrosLaco().at((quadroDoCarregador - 6) % 48) ?? marcaD())
+
+  task mostrarFolhaPedida when folha != "" && !folhaVisivel && !folhaFechando key=`${folha}:${folhaAlvo}`:
+    after(20, mostrarFolha)
+  task desmontarFolha when folhaFechando key=folhaFechamentos:
+    after(300, limparFolha)
+  task carregador when carregandoAlgo && !parado:
+    every(43, passoDoCarregador)
+  // A deletion's undo lasts 6 s; a hidden notice's, 5 s.
+  task fimDaApagada when confirmacao != "" && confirmacaoTipo == "apagada" key=confirmacaoAlvo:
+    after(6000, confirmar)
+  task fimDaConfirmacao when confirmacao != "" && confirmacaoTipo != "apagada" key=`${confirmacaoTipo}:${confirmacaoAlvo}`:
+    after(5000, confirmar)
+
+  action passoDoCarregador:
+    quadroDoCarregador = quadroDoCarregador + 1
+  action mostrarFolha:
+    folhaVisivel = true
+
+  action abrirFolha(tipo: string, alvo: string):
+    folhaFechando = false
+    folha = tipo
+    folhaAlvo = alvo
+    folhaVisivel = false
+    arrasto = 0
+    renomeando = false
+    tocar("selection")
+  action fecharFolha:
+    if folha != "":
+      folhaVisivel = false
+      folhaFechando = true
+      renomeando = false
+      folhaFechamentos = folhaFechamentos + 1
+  action limparFolha:
+    folha = ""
+    folhaAlvo = ""
+    folhaFechando = false
+    arrasto = 0
+
+  // A drag on the sheet's top pulls it down; let go far or fast enough and it closes.
+  action arrastarFolha(dx: number, dy: number):
+    arrasto = max(0, dy)
+  action soltarFolha(vx: number, vy: number):
+    if arrasto > 96 || vy > 700:
+      fecharFolha()
+    else:
+      arrasto = 0
+
+  // The confirmation: a new one settles the previous (its action goes through).
+  action pedirConfirmacao(texto: string, tipo: string, alvo: string):
+    if confirmacao != "":
+      confirmar()
+    confirmacao = texto
+    confirmacaoTipo = tipo
+    confirmacaoAlvo = alvo
+  action confirmar:
+    if confirmacaoTipo == "apagada":
+      apagarDeVez()
+    confirmacao = ""
+    confirmacaoTipo = ""
+    confirmacaoAlvo = ""
+  action desfazerConfirmacao:
+    if confirmacaoTipo == "apagada":
+      desfazerApagar()
+    elif confirmacaoTipo == "oculto":
+      mostrarDeNovo(confirmacaoAlvo)
+    confirmacao = ""
+    confirmacaoTipo = ""
+    confirmacaoAlvo = ""
+    tocar("selection")

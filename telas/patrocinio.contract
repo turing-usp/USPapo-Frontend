@@ -19,7 +19,7 @@ component Cabecalho:
   view:
     row align-items="center" gap=8:
       button press=voltar aria-label=rotulo appearance="none" display="flex" class=TocavelAmplo padding=6 margin=-6 border-radius=9999 box-sizing="border-box":
-        Icone(nome="setaEsquerda", cor="apagado", tamanho=22, traco=1.8)
+        Icone(nome="setaEsquerda", cor="apoio", tamanho=22, traco=1.8)
       text titulo class=Titulo role="heading" aria-level=1
 
 component Patrocinio:
@@ -102,7 +102,7 @@ component Arquivo:
           BotaoDeIcone(icone="lixo", rotulo=`Apagar ${arquivo.nome}`, tamanho=18, lado=32, ativo=confirmando, press=confirmar(arquivo.id))
       Interruptor(ligado=arquivo.ativo, rotulo="Publicado no USPapo", press=publicar(arquivo.id, !arquivo.ativo))
       if confirmando:
-        text `Apagar remove o arquivo, as versões guardadas e os ${arquivo.eventos} eventos do USPapo.` class=Legenda
+        text `Apagar remove o arquivo, as versões guardadas e ${arquivo.eventos == 1 ? "o evento" : `os ${arquivo.eventos} eventos`} do USPapo.` class=Legenda
         row gap=8:
           Botao(rotulo="Apagar arquivo", icone="lixo", primario=true, compacto=true, carregando=apagando, desabilitado=false, press=apagar)
           Botao(rotulo="Cancelar", icone="", primario=false, compacto=true, carregando=false, desabilitado=false, press=confirmar(arquivo.id))

@@ -1,0 +1,46 @@
+// T11 Busca (/busca): the field at the top; the conversations that hold the term, each with the
+// passage around it (the term in bold blue), and below, ready questions with the term.
+use BotaoDeIcone, Grupo, FileiraDeToque, Coluna, Legenda, Corpo, posicaoNoGrupo from "../ui/base.contract"
+use Icone from "../ui/desenhos.contract"
+use CampoNu, Linha, Tocavel, TocavelTonal from "../ui/plataforma.contract"
+use Conversa from "../nucleo/tipos.contract"
+
+component Busca:
+  props:
+    busca: string
+    encontradas: Conversa[]
+    prontas: string[]
+    editar: action(string)
+    voltar: action
+    abrir: action(string)
+    perguntar: action(string)
+  inject:
+    largo: bool
+  view:
+    scroll width="100%" height="100%":
+      Coluna(chat=true):
+        column gap=16 padding-top=(largo ? "32px" : "calc(env(safe-area-inset-top) + 8px)") padding-bottom="calc(env(safe-area-inset-bottom) + 24px)":
+          row align-items="center" gap=8:
+            BotaoDeIcone(icone="setaEsquerda", rotulo="Voltar", tamanho=22, lado=44, ativo=false, press=voltar)
+            row flex=1 align-items="center" gap=12 min-height=56 padding-left=18 padding-right=12 border-radius=30 background-color="campo" box-sizing="border-box":
+              Icone(nome="busca", cor="apoio", tamanho=20, traco=1.8)
+              input class=CampoNu id="busca" value=busca input=editar placeholder="Buscar nas conversas" aria-label="Buscar nas conversas" autofocus=true autocapitalize="none" enterkeyhint="search" flex=1 min-width=0 border-width=0 color="texto" font-family="MPLUS1p" font-size=16 padding=0
+          if busca.trim().length >= 2:
+            if encontradas.length == 0:
+              text "Nenhuma conversa com esse termo." class=Legenda padding-left=16
+            column gap=2:
+              for c, i in encontradas.slice(0, 20) key=c.id:
+                button press=abrir(c.id) aria-label=c.titulo appearance="none" display="flex" class=TocavelTonal flex-direction="column" align-items="flex-start" gap=4 width="100%" padding-left=18 padding-right=18 padding-top=14 padding-bottom=14 border-top-left-radius=(i == 0 ? 24 : 6) border-top-right-radius=(i == 0 ? 24 : 6) border-bottom-left-radius=(i == min(20, encontradas.length) - 1 ? 24 : 6) border-bottom-right-radius=(i == min(20, encontradas.length) - 1 ? 24 : 6) box-sizing="border-box":
+                  row align-items="center" gap=8 width="100%":
+                    if c.favorita:
+                      Icone(nome="estrela", cor="destaque", tamanho=16, traco=1.8)
+                    text c.titulo font-family="Changa" font-weight=500 font-size=16 line-height="22px" color="texto" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" flex=1 min-width=0 text-align="start"
+                  if c.achado.length > 0:
+                    column width="100%" align-items="flex-start":
+                      Linha(trechos=c.achado, md="", tamanho=14, linha="21px", familia="MPLUS1p", peso=400, cor="apoio", cursor=false, abrir=abrir)
+            column gap=8:
+              text "Perguntar" class=Legenda padding-left=16
+              Grupo():
+                for p, i in prontas key=p:
+                  FileiraDeToque(icone="novo", texto=p, apoio="", posicao=posicaoNoGrupo(i, prontas.length + 1), valor="", fim="", press=perguntar(p))
+                FileiraDeToque(icone="novo", texto=`Perguntar sobre “${busca.trim()}”`, apoio="", posicao=posicaoNoGrupo(prontas.length, prontas.length + 1), valor="", fim="", press=perguntar(busca.trim()))

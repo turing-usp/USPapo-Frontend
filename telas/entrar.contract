@@ -1,26 +1,28 @@
-// The auth screens: login, register and password recovery, centered over the canvas with the mark
-// above and the Turing signature below (docs/interface.md).
-use Marca, Assinatura, Botao, Erro, Corpo, Suave, Legenda, Titulo, Link from "../ui/base.contract"
-use Icone, GoogleG from "../ui/desenhos.contract"
-use Tocavel, TocavelAmplo, CampoNu, CampoDeVidro, PilulaDoGoogle from "../ui/plataforma.contract"
+// T12 Entrada: Google or e-mail on one screen; the next step asks for the password, with "Criar
+// conta" as a way out (the step never says whether an e-mail has an account). Register and
+// recovery keep their own routes. The Turing trails sit behind the mark (docs/interface.md).
+use Assinatura, Botao, Erro, Corpo, Suave, Legenda, Titulo, Link from "../ui/base.contract"
+use Icone, Logo, GoogleG, Trilhas from "../ui/desenhos.contract"
+use Tocavel, TocavelTonal, TocavelProximo, CampoNu from "../ui/plataforma.contract"
 use Regra from "../nucleo/tipos.contract"
 use regrasDaSenha from "../nucleo/sessao.contract"
 
-// The centered 448 column: the mark, the form, the signature.
+// The centered 420 column: the trails and the mark, the form, the signature.
 component ColunaCentral:
-  inject:
   slot
   view:
     scroll width="100%" height="100%":
       column min-height="100%" align-items="center" justify-content="center" padding=20 padding-top="calc(env(safe-area-inset-top) + 20px)" padding-bottom="calc(env(safe-area-inset-bottom) + 20px)" box-sizing="border-box":
-        column width="100%" max-width=448 gap=16:
-          column align-items="center" margin-bottom=8:
-            Marca(logo=32, fonte=30, coluna=false)
+        column width="100%" max-width=420 gap=16:
+          column position="relative" align-items="center" justify-content="center" height=150 margin-bottom=4:
+            column position="absolute" top=0 left=-20 right=-20 bottom=0 opacity=0.3 align-items="flex-end":
+              Trilhas(cor="destaque", largura=260, altura=130)
+            Logo(tamanho=110, cor="marca")
           children
           column margin-top=16:
             Assinatura(inicio=false)
 
-// A glass field with its leading icon and, optionally, the password's eye.
+// A filled field: its icon in the label's place and, optionally, the password's eye.
 component Campo:
   props:
     icone: string
@@ -34,16 +36,14 @@ component Campo:
     editar: action(string)
     enviar: action
     alternar: action
-  inject:
-    oled: bool
   view:
-    row class=CampoDeVidro background-color=(oled ? "oled.vidro.superficie" : "vidro.superficie") border-top-color=(oled ? "oled.filete.topo" : "filete.topo") align-items="center" gap=12 min-height=52 padding-left=18 padding-right=18 border-radius=9999 box-sizing="border-box":
-      Icone(nome=icone, cor="apagado", tamanho=20, traco=1.8)
+    row align-items="center" gap=12 min-height=60 padding-left=20 padding-right=14 border-radius=30 background-color="campo" box-sizing="border-box":
+      Icone(nome=icone, cor="apoio", tamanho=20, traco=1.8)
       column flex=1 min-width=0:
         input class=CampoNu value=valor input=editar submit=enviar type=((senha && !verSenha) ? "password" : "text") inputmode=(email ? "email" : "text") placeholder=rotulo aria-label=rotulo autocomplete=completar autocapitalize="none" width="100%" min-height=48 border-width=0 color="texto" font-family="MPLUS1p" font-size=16 padding=0
       if olho:
-        button press=alternar aria-label=(verSenha ? "Ocultar senha" : "Mostrar senha") appearance="none" display="flex" class=TocavelAmplo padding=6 margin=-6 border-radius=9999 box-sizing="border-box":
-          Icone(nome=(verSenha ? "olhoFechado" : "olho"), cor="apagado", tamanho=20, traco=1.8)
+        button press=alternar aria-label=(verSenha ? "Ocultar senha" : "Mostrar senha") appearance="none" display="flex" class=TocavelProximo width=44 height=44 border-radius=9999 align-items="center" justify-content="center" box-sizing="border-box":
+          Icone(nome=(verSenha ? "olhoFechado" : "olho"), cor="apoio", tamanho=20, traco=1.8)
 
 // The five password rules, ticked as the password meets them.
 component RegrasDeSenha:
@@ -53,14 +53,14 @@ component RegrasDeSenha:
     column gap=4 padding-left=8 padding-right=8:
       for r in regrasDaSenha(senha) key=r.rotulo:
         row align-items="center" gap=6:
-          Icone(nome=(r.ok ? "check" : "fechar"), cor=(r.ok ? "destaque" : "apagado"), tamanho=14, traco=2.2)
-          text r.rotulo class=Legenda color=(r.ok ? "texto" : "apagado")
+          Icone(nome=(r.ok ? "check" : "fechar"), cor=(r.ok ? "destaque" : "apoio"), tamanho=14, traco=2.2)
+          text r.rotulo class=Legenda color=(r.ok ? "texto" : "apoio")
 
 component Divisor:
   view:
     row align-items="center" gap=12:
       column flex=1 height=1 background-color="linha":
-      text "OU" class=Suave
+      text "ou" class=Suave
       column flex=1 height=1 background-color="linha":
 
 // "Não tem uma conta? Cadastre-se": a sentence and its link.
@@ -85,6 +85,7 @@ component LinkCentral:
 
 component Entrar:
   props:
+    passo: number
     email: string
     senha: string
     verSenha: bool
@@ -93,6 +94,8 @@ component Entrar:
     editarEmail: action(string)
     editarSenha: action(string)
     alternarSenha: action
+    continuar: action
+    trocarEmail: action
     entrar: action
     google: string
     comGoogle: bool
@@ -100,19 +103,30 @@ component Entrar:
     irRedefinir: action
   view:
     ColunaCentral():
-      text "Entre com sua conta" class=Titulo text-align="center" role="heading" aria-level=1
-      Campo(icone="envelope", valor=email, rotulo="E-mail", email=true, completar="email", senha=false, olho=false, verSenha=false, editar=editarEmail, enviar=entrar, alternar=alternarSenha)
-      Campo(icone="cadeado", valor=senha, rotulo="Senha", email=false, completar="current-password", senha=true, olho=true, verSenha=verSenha, editar=editarSenha, enviar=entrar, alternar=alternarSenha)
-      if erro != "":
-        Erro(mensagem=erro, centro=true)
-      Botao(rotulo="Entrar", icone="", primario=true, compacto=false, carregando=carregando, desabilitado=false, press=entrar)
-      LinkCentral(rotulo="Esqueceu a senha?", ir=irRedefinir)
-      if comGoogle:
-        Divisor()
-        link href=google aria-label="Continuar com o Google" text-decoration="none" color="texto" display="flex" class=PilulaDoGoogle flex-direction="row" align-items="center" justify-content="center" gap=8 min-height=48 padding="0px 20px" border-radius=9999 cursor="pointer" box-sizing="border-box":
-          GoogleG(tamanho=20)
-          text "Continuar com o Google" font-family="Changa" font-weight=500 font-size=16 line-height="24px" color="texto"
-      Convite(frase="Não tem uma conta?", acao="Cadastre-se", ir=irCadastro)
+      if passo == 1:
+        text "Entre no USPapo" class=Titulo font-size=30 line-height="36px" text-align="center" role="heading" aria-level=1
+        if comGoogle:
+          link href=google aria-label="Continuar com o Google" text-decoration="none" color="texto" display="flex" class=TocavelTonal flex-direction="row" align-items="center" justify-content="center" gap=10 min-height=56 padding="0px 20px" border-radius=18 box-sizing="border-box":
+            GoogleG(tamanho=20)
+            text "Continuar com o Google" font-family="Changa" font-weight=500 font-size=16 line-height="24px" color="texto"
+          Divisor()
+        Campo(icone="envelope", valor=email, rotulo="E-mail", email=true, completar="email", senha=false, olho=false, verSenha=false, editar=editarEmail, enviar=continuar, alternar=alternarSenha)
+        if erro != "":
+          Erro(mensagem=erro, centro=true)
+        Botao(rotulo="Continuar com e-mail", icone="", primario=true, compacto=false, carregando=false, desabilitado=(email.trim() == ""), press=continuar)
+      else:
+        text "Sua senha" class=Titulo font-size=30 line-height="36px" text-align="center" role="heading" aria-level=1
+        button press=trocarEmail aria-label=`${email.trim()}: trocar e-mail` appearance="none" display="flex" class=TocavelTonal flex-direction="row" align-items="center" gap=10 align-self="center" min-height=44 padding-left=16 padding-right=12 border-radius=9999 box-sizing="border-box":
+          Icone(nome="envelope", cor="apoio", tamanho=18, traco=1.8)
+          text email.trim() font-family="RobotoMono" font-size=14 line-height="20px" color="texto"
+          Icone(nome="editar", cor="apoio", tamanho=16, traco=1.8)
+        Campo(icone="cadeado", valor=senha, rotulo="Senha", email=false, completar="current-password", senha=true, olho=true, verSenha=verSenha, editar=editarSenha, enviar=entrar, alternar=alternarSenha)
+        if erro != "":
+          Erro(mensagem=erro, centro=true)
+        Botao(rotulo="Entrar", icone="", primario=true, compacto=false, carregando=carregando, desabilitado=false, press=entrar)
+        row justify-content="space-between" flex-wrap="wrap" gap=8:
+          LinkCentral(rotulo="Esqueceu a senha?", ir=irRedefinir)
+          LinkCentral(rotulo="Criar conta", ir=irCadastro)
 
 component Cadastro:
   props:

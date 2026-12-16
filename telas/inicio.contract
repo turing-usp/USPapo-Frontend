@@ -1,82 +1,107 @@
-// Home (a new chat): the brand, the composer, three shuffled frequent questions and the Turing
-// signature, on one screen without scrolling; short screens get a tighter layout.
-use Marca, Assinatura, Coluna, Secao, Suave, Legenda, Corpo, margem from "../ui/base.contract"
-use Icone from "../ui/desenhos.contract"
-use PilulaDeVidro, Desfoque, fundoDoDesfoque, CampoNu from "../ui/plataforma.contract"
-
-// The frequent questions: [chip, the question it sends].
-fn perguntaFrequente(i: number) -> string[] = i == 0 ? ["Cardápio de hoje?", "Qual é o cardápio de hoje nos bandejões do Butantã, no almoço e no jantar?"] : (i == 1 ? ["Tem choque de horário?", "Quais são as turmas de MAC0110 e MAT2454 neste semestre, e existe choque de horário entre elas?"] : (i == 2 ? ["O que se estuda em Engenharia de Computação?", "Quais são as disciplinas obrigatórias do primeiro semestre de Engenharia de Computação na Poli?"] : (i == 3 ? ["Como funciona uma disciplina?", "Qual é a ementa de MAC2166, quantos créditos ela vale e quais são os requisitos para cursá-la?"] : (i == 4 ? ["O que é o Jupiterweb?", "O que é o JupiterWeb e para que um aluno da USP usa esse sistema?"] : ["Quanto dura o curso de Direito?", "Quantos semestres dura o curso de Direito na USP e quais disciplinas se cursa em cada um?"]))))
-
-// The composer's height for `texto`: 24 px lines (wrapped at about 8.6 px a character), from one
-// to six, plus 10 px above and below; never under the 44 target.
-fn alturaDoComposer(texto: string, largura: number) -> number = max(44, min(164, 20 + 24 * sum(texto.slice(0, 4000).split("\n").slice(0, 200).map(l => max(1, ceil(l.length * 8.6 / max(80, largura)))))))
+// T1 Início: the 72 px mark (it opens the conversations) beside "Hoje / na USP" and the temporary
+// chat on the right; the notice's card; "Hoje na USP" (the next bus, today's dish, the next
+// deadline: a press sends its question) or, without it, suggestions; "Volte para" with up to three
+// conversations; the Turing signature; the field at the foot with the ember. It fits 390 × 844
+// without scrolling: shorter screens drop the signature, then the third conversation. With no
+// conversation yet (T14) the mark is 190 px over three suggestions.
+use BotaoDeIcone, Assinatura, Grupo, FileiraDeToque, Legenda, Corpo, Titulo, Carregando, posicaoNoGrupo from "../ui/base.contract"
+use Icone, Logo from "../ui/desenhos.contract"
+use Tocavel, TocavelProximo from "../ui/plataforma.contract"
+use Doca from "./campo.contract"
+use CartaoDoAviso from "./avisos.contract"
+use LinhaDeHoje, Conversa from "../nucleo/tipos.contract"
 
 component Inicio:
   props:
     rascunho: string
     temporario: bool
-    perguntas: number[]
-    editar: action(string)
-    enviar: action(string)
-  inject:
-    largura: number
-    altura: number
-    escuro: bool
-  view:
-    scroll width="100%" height="100%":
-      column min-height="100%" padding-top="calc(env(safe-area-inset-top) + 56px)" padding-bottom="env(safe-area-inset-bottom)" box-sizing="border-box":
-        column flex=1 justify-content="center" padding-top=16 padding-bottom=16 gap=(compacto(altura) ? 20 : 32):
-          Coluna(chat=false):
-            column align-items="center" gap=(compacto(altura) ? 8 : 12):
-              Marca(logo=(largura >= 768 ? 48 : (compacto(altura) ? 32 : 40)), fonte=(largura >= 768 ? 48 : (compacto(altura) ? 30 : 36)), coluna=(largura < 768))
-              text text-align="center" font-family="MPLUS1p" font-size=(largura >= 768 ? 20 : 16) line-height=(largura >= 768 ? "28px" : "24px") color="apagado":
-                text "Seu "
-                // The color by hand: Android reads a nested run's token in the system's scheme, not the app's.
-                text "assistente inteligente" color=(escuro ? "marca" : "azul")
-                text " para navegar pela USP"
-          Coluna(chat=true):
-            Composer(valor=rascunho, respondendo=false, desfoque=false, editar=editar, enviar=enviar(rascunho), parar=enviar(rascunho))
-            if temporario:
-              text "Fora do histórico e da memória pessoal. Descartado ao sair ou recarregar." class=Legenda text-align="center" margin-top=8
-          Coluna(chat=false):
-            column align-items="center" gap=(compacto(altura) ? 8 : 12):
-              text "PERGUNTAS FREQUENTES" class=Secao
-              column flex-direction=(largura >= 768 ? "row" : "column") gap=(largura >= 768 ? 16 : (compacto(altura) ? 8 : 12)) width="100%" justify-content="center" align-items="center":
-                for q, n in perguntas key=q:
-                  button press=enviar((perguntaFrequente(q).at(1) ?? "")) aria-label=(perguntaFrequente(q).at(0) ?? "") appearance="none" display="flex" class=PilulaDeVidro align-items="center" justify-content="center" min-height=(compacto(altura) ? 44 : 52) padding-left=16 padding-right=16 border-radius=9999 width=(largura >= 768 ? "auto" : "100%") max-width=288 flex=(largura >= 768 ? 1 : 0) box-sizing="border-box" animation=(n == 0 ? "surge 320ms cubic-bezier(0.3,0.7,0.4,1) 140ms both" : (n == 1 ? "surge 320ms cubic-bezier(0.3,0.7,0.4,1) 210ms both" : "surge 320ms cubic-bezier(0.3,0.7,0.4,1) 280ms both")):
-                    text (perguntaFrequente(q).at(0) ?? "") class=Corpo text-align="center"
-        column padding-top=8 padding-bottom=(compacto(altura) ? 12 : 20):
-          Assinatura(inicio=false)
-
-// Short screens (under 640 between the chrome and the bottom, with a phone's bars) tighten.
-fn compacto(altura: number) -> bool = altura - 56 - 72 < 640
-
-keyframes surge
-  from opacity=0 scale=0.92
-
-// The composer: a brand-edged glass pill with an auto-growing field and the send (or stop) disc,
-// which appears once there is something to send. Enter sends; the field keeps a typed line break
-// only past what Enter does (pasted text).
-component Composer:
-  props:
-    valor: string
-    respondendo: bool
-    desfoque: bool
+    linhas: LinhaDeHoje[]
+    sugestoes: LinhaDeHoje[]
+    recentes: Conversa[]
+    primeira: bool
+    avisoTitulo: string
+    avisoApoio: string
+    patrocinado: bool
+    confirmacao: string
+    novas: string[]
     editar: action(string)
     enviar: action
-    parar: action
+    perguntar: action(string)
+    abrir: action(string)
+    gaveta: action
+    alternarTemporario: action
+    abrirAviso: action
+    mais: action
+    desfazer: action
   inject:
-    largura: number
-    oled: bool
+    altura: number
+    largo: bool
+    parado: bool
   view:
-    column border-radius=30 class=Desfoque background-color=fundoDoDesfoque(oled) width="100%":
-      row align-items="center" gap=4 padding=8 padding-left=16 border-radius=30 border-width=1.5 border-style="solid" border-color="marca" background-color=(desfoque ? (oled ? "oled.vidro.denso" : "vidro.denso") : (oled ? "oled.vidro.superficie" : "vidro.superficie")) box-shadow="0px 6px 10px sombra" width="100%" box-sizing="border-box":
-        textarea id="pergunta" class=CampoNu value=valor input=editar rows=1 maxlength=4000 placeholder="Pergunte sobre a USP" aria-label="Pergunta" enterkeyhint="send" flex=1 min-width=0 height=alturaDoComposer(valor, min(768, largura) - 2 * margem(largura) - 84) padding-top=10 padding-bottom=10 padding-left=0 padding-right=0 border-width=0 color="texto" font-family="MPLUS1p" font-size=16 line-height="24px" box-sizing="border-box"
-        if respondendo:
-          button press=parar aria-label="Parar" appearance="none" display="flex" width=44 height=44 align-items="center" justify-content="center" border-width=0 background-color="transparent" padding=0 cursor="pointer" retainFocus=true animation="surge 200ms ease-out both" box-sizing="border-box":
-            column width=36 height=36 border-radius=9999 background-color="texto" align-items="center" justify-content="center":
-              Icone(nome="parar", cor="fundo", tamanho=20, traco=2.5)
-        elif valor.trim() != "":
-          button press=enviar aria-label="Enviar pergunta" appearance="none" display="flex" width=44 height=44 align-items="center" justify-content="center" border-width=0 background-color="transparent" padding=0 cursor="pointer" retainFocus=true animation="surge 200ms ease-out both" box-sizing="border-box":
-            column width=36 height=36 border-radius=9999 background-color="marca" align-items="center" justify-content="center":
-              Icone(nome="enviar", cor="sobre-marca", tamanho=20, traco=2.5)
+    column width="100%" height="100%" position="relative":
+      scroll width="100%" height="100%":
+        column width="100%" max-width=(largo ? 752 : 560) margin-left="auto" margin-right="auto" gap=16 padding-left=16 padding-right=16 padding-top=(largo ? "40px" : "calc(env(safe-area-inset-top) + 16px)") padding-bottom="calc(env(safe-area-inset-bottom) + 120px)" box-sizing="border-box":
+          if primeira:
+            row justify-content="flex-end":
+              BotaoTemporario(ligado=temporario, press=alternarTemporario)
+            column align-items="center" gap=24 padding-top=(altura < 700 ? 8 : 40):
+              button press=gaveta aria-label="Conversas" appearance="none" display="flex" class=TocavelProximo border-radius=24 padding=8 box-sizing="border-box":
+                Logo(tamanho=(altura < 700 ? 120 : 190), cor="marca")
+              text "O que você quer saber da USP?" class=Titulo font-size=28 line-height="34px" text-align="center"
+            Grupo():
+              for l, i in sugestoes key=l.id:
+                FileiraDeToque(icone=l.icone, texto=l.texto, apoio=l.apoio, posicao=posicaoNoGrupo(i, sugestoes.length), valor=l.valor, fim="", press=perguntar(l.pergunta))
+          else:
+            row align-items="center" gap=14 min-height=88:
+              if largo:
+                Logo(tamanho=72, cor="marca")
+              else:
+                button press=gaveta aria-label="Conversas" appearance="none" display="flex" class=TocavelProximo border-radius=20 padding=4 margin-left=-4 box-sizing="border-box":
+                  Logo(tamanho=72, cor="marca")
+              column flex=1 min-width=0:
+                text "Hoje" class=Titulo
+                text "na USP" class=Titulo
+              if !largo:
+                BotaoTemporario(ligado=temporario, press=alternarTemporario)
+            if temporario:
+              row align-items="center" gap=8 animation=(parado ? "none" : "sobe 280ms cubic-bezier(0.2,0,0,1) both"):
+                Icone(nome="temporario", cor="apoio", tamanho=16, traco=1.8)
+                text "Temporária: fora do histórico e da memória" class=Legenda
+            if avisoTitulo != "":
+              column animation=(parado ? "none" : "sobe 320ms cubic-bezier(0.2,0,0,1) 40ms both"):
+                CartaoDoAviso(titulo=avisoTitulo, apoio=avisoApoio, patrocinado=patrocinado, grande=false, press=abrirAviso)
+            column flex-direction=(largo ? "row" : "column") align-items=(largo ? "flex-start" : "stretch") gap=(largo ? 32 : 16):
+              column flex=(largo ? 1.2 : 0) min-width=0 animation=(parado ? "none" : "sobe 320ms cubic-bezier(0.2,0,0,1) 85ms both"):
+                Grupo():
+                  for l, i in (linhas.length > 0 ? linhas : sugestoes) key=l.id:
+                    FileiraDeToque(icone=l.icone, texto=l.texto, apoio=l.apoio, posicao=posicaoNoGrupo(i, (linhas.length > 0 ? linhas : sugestoes).length), valor=l.valor, fim="", press=perguntar(l.pergunta))
+              if recentes.length > 0:
+                column flex=(largo ? 1 : 0) min-width=0 gap=2 animation=(parado ? "none" : "sobe 320ms cubic-bezier(0.2,0,0,1) 130ms both"):
+                  text "Volte para" class=Legenda padding-left=16 padding-top=4 padding-bottom=4
+                  for c in recentes.slice(0, (altura < 760 ? 2 : 3)) key=c.id:
+                    button press=abrir(c.id) aria-label=c.titulo appearance="none" display="flex" class=Tocavel flex-direction="row" align-items="center" gap=12 min-height=48 padding-left=16 padding-right=16 border-radius=16 box-sizing="border-box":
+                      if c.favorita:
+                        Icone(nome="estrela", cor="destaque", tamanho=18, traco=1.8)
+                      text c.titulo class=Corpo white-space="nowrap" overflow="hidden" text-overflow="ellipsis" flex=1 min-width=0 text-align="start"
+                      if c.pendente:
+                        Carregando(tamanho=20, cor="marca")
+                      elif novas.includes(c.id):
+                        column width=10 height=10 border-radius=9999 background-color="destaque":
+            if altura >= 820 && !largo:
+              column padding-top=8:
+                Assinatura(inicio=false)
+      if largo:
+        row position="absolute" top=20 right=20:
+          BotaoTemporario(ligado=temporario, press=alternarTemporario)
+      Doca(valor=rascunho, dica="Pergunte sobre a USP", respondendo=false, pensando=false, confirmacao=confirmacao, editar=editar, enviar=enviar, parar=enviar, mais=mais, desfazer=desfazer)
+
+component BotaoTemporario:
+  props:
+    ligado: bool
+    press: action
+  view:
+    button press=press aria-label=(ligado ? "Desligar conversa temporária" : "Conversa temporária") aria-pressed=ligado appearance="none" display="flex" class=TocavelProximo width=48 height=48 border-radius=9999 align-items="center" justify-content="center" flex-shrink=0 background-color=(ligado ? "marca" : "transparent") box-sizing="border-box":
+      Icone(nome="temporario", cor=(ligado ? "sobre-marca" : "texto"), tamanho=24, traco=1.8)
+
+keyframes sobe
+  from opacity=0 translate="0px 16px"

@@ -1,6 +1,6 @@
 // The open conversation: send a question, follow the server's answer by polling, reveal it at a
 // reading pace, stop, retry, rate, copy and share. The server is the single writer of turns.
-use Turno, Par, Iniciado, Lote, Parou, LinhaDeMensagem, Bloco from "./tipos.contract"
+use Turno, Par, Iniciado, Lote, Parou, LinhaDeMensagem, Bloco, LinhaDeHoje from "./tipos.contract"
 use marcaD, quadrosEntrada, quadrosLaco, quadrosColapso, quadrosRepousoAndamento from "../ui/graficos.contract"
 members App
   state conversaAtual = ""
@@ -27,7 +27,11 @@ members App
   state ancoraDoAndamento = 0
   state andamentoDesde = 0
 
-  resource perguntas = sortearPerguntas() with relogio.seed as shape number[]
+  resource sugestoes = sugestoesDoInicio() with relogio.seed as shape LinhaDeHoje[]
+  // A question sent before the session opened waits here (the turn is already on screen).
+  state naFila = false
+  // Conversations left while answering: their answer is new until opened again.
+  state novas: string[16] = []
   resource blocos = blocosDaResposta(t.ordem == ordemAtual ? t.resposta.slice(0, revelado) : t.resposta, t.ordem == ordemAtual && (respondendo || revelado < t.resposta.length), floor(min(768, largura)) - 32) for t in turnos key=t.ordem as shape Bloco[]
 
   mutation inicio as shape Iniciado then listarConversa
@@ -43,6 +47,8 @@ members App
 
   task sondar when respondendo:
     every(350, sondarEventos)
+  task enviarFila when naFila && sessaoValida:
+    after(1, enviarDaFila)
   task andar when faseDoAndamento != "" && faseDoAndamento != "escrevendo":
     every(33, andarAndamento)
   task revelar when revelado < tamanhoDaResposta && faseDoAndamento == "escrevendo":
@@ -69,6 +75,9 @@ members App
     sairDaConversa()
   // A new chat with the drawer as it is (it holds the undo of a deletion).
   action sairDaConversa:
+    if respondendo && !chatTemporario && conversaAtual != "":
+      novas = [conversaAtual].concat(novas.slice(0, 15).filter(n => n != conversaAtual)).slice(0, 16)
+    naFila = false
     conversaAtual = ""
     turnos = []
     respondendo = false
@@ -80,6 +89,8 @@ members App
 
   // Opens a saved conversation: its turns come from Supabase (a pending one is followed again).
   action abrirChat(id: string):
+    novas = novas.slice(0, 16).filter(n => n != id)
+    naFila = false
     conversaAtual = id
     chatTemporario = false
     turnos = []
@@ -154,11 +165,23 @@ members App
       rascunhoDoChat = ""
       turnos = [Turno(ordem=0, pergunta=pergunta, resposta="", fontes=[], completo=false, erro="", nota="")]
       seguirTurno(0, false)
-      send inicio = iniciarTurno(token, pergunta, temporario, vazio, id, id, 0)
+      if sessaoValida:
+        send inicio = iniciarTurno(token, pergunta, temporario, vazio, id, id, 0)
+      else:
+        naFila = true
       tocar("impact-light")
       nav = go(nav, path("chat", id))
 
   // A question in the open conversation; the failed last question again keeps its turn.
+  action enviarDaFila:
+    let vazio = turnos.filter(t => false).map(t => Par(pergunta=t.pergunta, resposta=t.resposta))
+    naFila = false
+    match first(turnos.filter(t => t.ordem == 0)):
+      case some(t):
+        send inicio = iniciarTurno(token, t.pergunta, chatTemporario, vazio, conversaAtual, conversaAtual, 0)
+      case none:
+        naFila = false
+
   action perguntarNoChat:
     let pergunta = rascunhoDoChat.trim()
     if pergunta != "" && !respondendo && conversaAtual != "":
@@ -185,7 +208,7 @@ members App
     tocar("impact-light")
 
   action sondarEventos:
-    if !pending(inicio) && !pending(lote) && falhaDoInicio == "":
+    if !naFila && !pending(inicio) && !pending(lote) && falhaDoInicio == "":
       let falhas = failed(lote) && sondaDe == `${conversaAtual}:${ordemAtual}` ? sondaFalhas + 1 : sondaFalhas
       sondaFalhas = falhas
       if falhas > 60:

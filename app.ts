@@ -2,6 +2,7 @@
 // No I/O here: HTTP is declared in app.contract. On the web these become browser ES modules; on
 // Android they are compiled to the Exact runtime's bytecode.
 import type { Bloco, Celula, Conversa, Item, LinhaDeConversa, LinhaDeMensagem, LinhaDeTabela, Trecho } from './app.contract.d.ts';
+import type { Hoje, LinhaDeHoje } from './app.contract.d.ts';
 import type { DadosDoWidget, PedidoDeWidget, QuadroDoWidget, Requisito } from './app.contract.d.ts';
 import type { PainelDeMetricas, Resumo } from './app.contract.d.ts';
 import { comFormulas } from './nucleo/formulas';
@@ -15,7 +16,7 @@ function em(linhas: readonly string[], i: number): string {
   return linhas.slice(i, i + 1).join('');
 }
 
-const vazio = Object.freeze({ negrito: false, italico: false, codigo: false, riscado: false, link: '' });
+const vazio = Object.freeze({ negrito: false, italico: false, codigo: false, riscado: false, link: '', destaque: false });
 
 /** A link the app opens: web and mail only, as the old app did. Anything else in an answer's
  * Markdown is the model's (a placeholder, a `javascript:`) and stays plain text: a host may also
@@ -257,7 +258,7 @@ export function conversasDoHistorico(linhas: LinhaDeConversa[], mensagens: Linha
       const pergunta = ms[0]?.pergunta ?? '';
       const ultima = ms.slice(-1)[0];
       const titulo = (c.titulo ?? '').trim() || pergunta.trim() || 'Nova conversa';
-      const texto = [titulo, ...ms.flatMap((m) => [m.pergunta, m.resposta ?? ''])].join(' ');
+      const texto = [titulo, ...ms.flatMap((m) => [m.pergunta, semCercas(m.resposta ?? '')])].join(' ');
       return {
         id: c.id,
         titulo,
@@ -267,10 +268,11 @@ export function conversasDoHistorico(linhas: LinhaDeConversa[], mensagens: Linha
         pendente: !!ultima && !(ultima.resposta ?? '').trim(),
         busca: texto,
         grupo: grupo(c),
+        achado: [],
       };
     })
     .filter((c) => !termo || semAcentos(c.busca).includes(termo))
-    .map((c) => ({ ...c, busca: '' }))
+    .map((c) => ({ ...c, achado: termo ? achado(c.busca.slice(c.titulo.length + 1), termo) : [], busca: '' }))
     .sort((a, b) => ordem.indexOf(a.grupo) - ordem.indexOf(b.grupo));
 }
 
@@ -308,4 +310,83 @@ export function datasDosArquivos(instantes: string[], offset: number): string[] 
 /** The admin panel's numbers as they are drawn (nucleo/metricas.ts). */
 export function painelDeMetricas(resumo: Resumo, offset: number): PainelDeMetricas {
   return painelDoResumo(resumo, (iso) => dataHora(iso, offset));
+}
+
+/** An answer's text without its widget fences (what a search reads). */
+function semCercas(texto: string): string {
+  return texto.replace(/```uspapo-[\s\S]*?(```|$)/g, ' ').replace(/[*_`#>|]/g, ' ').replace(/\s+/g, ' ');
+}
+
+/** Where `termo` (folded) first shows in `texto`: about 90 characters around it, the term apart. */
+function achado(texto: string, termo: string): Trecho[] {
+  const i = semAcentos(texto).indexOf(termo);
+  if (i < 0) return [];
+  const de = Math.max(0, i - 36), ate = Math.min(texto.length, i + termo.length + 54);
+  const antes = (de > 0 ? '…' : '') + texto.slice(de, i).trimStart();
+  const depois = texto.slice(i + termo.length, ate).trimEnd() + (ate < texto.length ? '…' : '');
+  return [{ ...vazio, texto: antes }, { ...vazio, texto: texto.slice(i, i + termo.length), destaque: true }, { ...vazio, texto: depois }].filter((t) => t.texto);
+}
+
+// Questions ready to send, offered by the search when they hold its term.
+const PRONTAS = Object.freeze([
+  'Quando começa a matrícula?', 'Como trancar a matrícula?', 'Qual é o cardápio de hoje no bandejão?', 'Quando passa o próximo circular para o metrô?',
+  'Como chego ao P3 saindo do metrô?', 'Quais são as turmas de MAC0110 neste semestre?', 'Quanto dura o curso de Direito na USP?',
+  'O que é o JupiterWeb?', 'Onde fica o Bandejão Central?', 'Quando são as férias da USP?', 'Como pedir aproveitamento de disciplinas?',
+  'Onde fica a Biblioteca Brasiliana?', 'Como funciona o trancamento parcial?', 'Quais são os requisitos de MAC0122?',
+  'Que horas abre o bandejão da Física?', 'Como chego ao CEPE pelo circular?', 'Quando é a rematrícula?', 'Como funciona a Semana de Recepção?',
+]);
+
+/** Up to three ready questions that hold `busca` (accents and case ignored). */
+export function perguntasProntas(busca: string): string[] {
+  const termo = semAcentos(busca.trim());
+  if (termo.length < 2) return [];
+  return PRONTAS.filter((p) => semAcentos(p).includes(termo)).slice(0, 3);
+}
+
+const MESES_CURTOS = Object.freeze(['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']);
+
+/** The home's "Hoje na USP" rows: the next bus (minutes to it at `agora`), today's dish and the next
+ * deadline, each with the question a press sends. A part the backend could not read is left out. */
+export function linhasDeHoje(hoje: Hoje, offset: number, agora: number): LinhaDeHoje[] {
+  const saida: LinhaDeHoje[] = [];
+  const o = hoje.onibus;
+  if (o) {
+    const ms = msDeIso(o.instante);
+    const min = Math.round((ms - agora) / 60_000);
+    const minutos = Math.floor(ms / 60_000) + offset, h = Math.floor(minutos / 60) % 24, m = minutos % 60;
+    const valor = !(ms > 0) ? '' : min <= 0 ? 'agora' : min < 60 ? `${min} min` : `${doisDigitos((h + 24) % 24)}:${doisDigitos((m + 60) % 60)}`;
+    saida.push({ id: 'onibus', icone: 'onibus', texto: o.parada, apoio: `${o.linha} · ${o.sentido}`, valor, pergunta: `Quando passa o próximo ${o.linha} no ${o.parada}?` });
+  }
+  const c = hoje.cardapio;
+  if (c) {
+    const ate = c.ate ? `, até ${c.ate.replace(':', 'h').replace(/h00$/, 'h')}` : '';
+    saida.push({ id: 'cardapio', icone: 'prato', texto: c.prato, apoio: `${c.restaurante}${ate}`, valor: '', pergunta: `Qual é o cardápio de hoje no ${c.restaurante}?` });
+  }
+  const p = hoje.prazo;
+  if (p) {
+    const mes = Number(p.data.slice(5, 7)), dia = Number(p.data.slice(8, 10));
+    const valor = mes >= 1 && mes <= 12 && dia > 0 ? `${dia} ${item(MESES_CURTOS, mes - 1) ?? ''}` : '';
+    saida.push({ id: 'prazo', icone: 'agenda', texto: p.titulo, apoio: '', valor, pergunta: `Quando é ${p.titulo.charAt(0).toLowerCase()}${p.titulo.slice(1)}?` });
+  }
+  return saida;
+}
+
+function item<T>(xs: readonly T[], i: number): T | undefined {
+  return xs.slice(i, i + 1)[0];
+}
+
+// The home's suggestions when there is no "Hoje" (first visit, or /api/hoje did not answer).
+const SUGESTOES = Object.freeze([
+  Object.freeze(['onibus', 'Quando passa o próximo circular?', 'Quando passa o próximo circular saindo do Metrô Butantã?'] as const),
+  Object.freeze(['prato', 'Cardápio de hoje', 'Qual é o cardápio de hoje nos bandejões do Butantã, no almoço e no jantar?'] as const),
+  Object.freeze(['agenda', 'Tem choque de horário?', 'Quais são as turmas de MAC0110 e MAT2454 neste semestre, e existe choque de horário entre elas?'] as const),
+  Object.freeze(['livro', 'O que se estuda em Computação?', 'Quais são as disciplinas obrigatórias do primeiro semestre de Engenharia de Computação na Poli?'] as const),
+  Object.freeze(['lugar', 'Onde fica o Bandejão Central?', 'Onde fica o Bandejão Central e como chego lá saindo do Metrô Butantã?'] as const),
+  Object.freeze(['relogio', 'Quanto dura o curso de Direito?', 'Quantos semestres dura o curso de Direito na USP e quais disciplinas se cursa em cada um?'] as const),
+]);
+
+/** Three suggestions as home rows, a new draw each launch. */
+export function sugestoesDoInicio(semente: number): LinhaDeHoje[] {
+  return sortearPerguntas(semente).map((i) => item(SUGESTOES, i)).filter((s) => s !== undefined)
+    .map((s) => ({ id: `sugestao-${s[0]}`, icone: s[0], texto: s[1], apoio: '', valor: '', pergunta: s[2] }));
 }

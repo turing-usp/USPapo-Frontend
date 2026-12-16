@@ -1,5 +1,5 @@
 // The answers' ratings (Supabase, `mensagem_feedbacks`: one per person and turn). A press saves at
-// once; "Resposta ruim" also opens a form for the reason. What was pressed here shows over what was
+// once; "Não gostei" also opens the sheet that asks why. What was pressed here shows over what was
 // read when the conversation opened, and comes back if it cannot be saved.
 use Avaliacao, NotaDaqui from "./tipos.contract"
 
@@ -35,6 +35,8 @@ members App
       comentario = ""
       feedbackEnviado = false
       enviandoForm = false
+      if nova == "dislike":
+        abrirFolha("motivo", `${ordem}`)
       if nova == "":
         send avaliacaoRemovida = apagarAvaliacao(token, uid, conversaAtual, ordem)
       else:
@@ -44,6 +46,8 @@ members App
     if enviandoForm:
       feedbackEnviado = true
       enviandoForm = false
+      formDeFeedback = -1
+      fecharFolha()
       tocar("success")
   action desfazerAvaliacao:
     avaliacaoFalha = avaliando
@@ -59,6 +63,7 @@ members App
     comentario = v
   action fecharFeedback:
     formDeFeedback = -1
+    fecharFolha()
   action enviarFeedback:
     if formDeFeedback >= 0 && !pending(avaliacaoSalva):
       enviandoForm = true

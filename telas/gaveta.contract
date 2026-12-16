@@ -1,186 +1,126 @@
-// The drawer: the brand (a new chat), search, "Novo chat", the conversations grouped by date with
-// favorite/rename/delete (6 s undo), and the profile footer with settings and "Sair".
-use BotaoDeIcone, Botao, Marca, Secao, Suave, Legenda, Detalhe, Corpo, Erro from "../ui/base.contract"
-use Icone from "../ui/desenhos.contract"
-use Tocavel, PilulaDeVidro, Desfoque, CampoDeBusca, CampoNu, MenuDaLinha, fundoDoDesfoque from "../ui/plataforma.contract"
+// T5 Conversas, on the window color: the mark with the name (a new chat) and search; "Novo chat",
+// the Mural with its count; the conversations, favorites first, each with its state at the end; the
+// person at the foot, who opens Você. On a phone the screen slides 300 px aside to show it; on a
+// large screen it stays at the left of a conversation (284 px), and the home has the 72 px rail.
+use BotaoDeIcone, Marca, Legenda, Corpo, Carregando from "../ui/base.contract"
+use Icone, Logo from "../ui/desenhos.contract"
+use Tocavel, TocavelTonal, TocavelProximo from "../ui/plataforma.contract"
 use Conversa from "../nucleo/tipos.contract"
 
-fn larguraDaGaveta(janela: number) -> number = janela >= 768 ? 320 : min(304, janela - 56)
-
-keyframes entra
-  from translate="-340px 0px"
-keyframes sai
-  to translate="-340px 0px"
-keyframes veuEntra
-  from opacity=0
-keyframes veuSai
-  to opacity=0
-keyframes surge
-  from opacity=0 scale=0.94
+// A conversation's state at the end of its row: "respondendo" (the blades), "nova" (a full dot),
+// "falhou" (the alert), "fila" (the clock) or "".
+fn estadoDaConversa(c: Conversa, atual: string, respondendo: bool, novas: string[], falhou: bool, naFila: bool) -> string = c.id == atual && naFila ? "fila" : ((c.id == atual && respondendo) || c.pendente ? "respondendo" : (novas.includes(c.id) ? "nova" : (c.id == atual && falhou ? "falhou" : "")))
 
 component Gaveta:
   props:
-    aberta: bool
-    montada: bool
     conversas: Conversa[]
     carregou: bool
     falhou: bool
     atual: string
-    busca: string
-    buscando: bool
-    menuDe: string
-    editando: string
-    tituloEditado: string
-    apagada: string
-    aviso: string
-    perfilAberto: bool
+    respondendo: bool
+    novas: string[]
+    falhouAtual: bool
+    naFila: bool
+    naoLidos: number
     nome: string
-    email: string
     foto: string
-    fechar: action
+    fixa: bool
     novo: action
     abrir: action(string)
-    ajustes: action
-    alternarBusca: action
-    editarBusca: action(string)
-    abrirMenu: action(string)
-    fecharMenu: action
-    favoritar: action(string)
-    renomear: action(string)
-    editarTitulo: action(string)
-    confirmarTitulo: action
-    cancelarTitulo: action
-    apagar: action(string)
-    desfazer: action
-    alternarPerfil: action
-    admin: bool
-    metricas: action
-    sair: action
-  inject:
-    largura: number
-    oled: bool
+    menu: action(string)
+    mural: action
+    buscar: action
+    voce: action
   view:
-    if montada:
-      column position="absolute" inset=0 z-index=40 pointer-events=(aberta ? "auto" : "none"):
-        button press=fechar aria-label="Fechar menu lateral" appearance="none" position="absolute" inset=0 border-width=0 padding=0 background-color="veu" animation=(aberta ? "veuEntra 280ms cubic-bezier(0.3,0.7,0.4,1) both" : "veuSai 220ms cubic-bezier(0.3,0.7,0.4,1) both") box-sizing="border-box":
-        column position="absolute" top=0 bottom=0 left=0 width=larguraDaGaveta(largura) background-color=(oled ? "oled.fundo" : "fundo") border-right-width=1 border-right-style="solid" border-right-color=(oled ? "oled.filete.lados" : "filete.lados") box-shadow="0px 6px 10px sombra" animation=(aberta ? "entra 280ms cubic-bezier(0.3,0.7,0.4,1) both" : "sai 220ms cubic-bezier(0.3,0.7,0.4,1) both") aria-label="Barra lateral":
-          column flex=1 min-height=0 gap=12 position="relative" background-color=(oled ? "oled.vidro.superficie" : "vidro.superficie") padding-top="calc(env(safe-area-inset-top) + 12px)" padding-bottom="calc(env(safe-area-inset-bottom) + 12px)" padding-left=12 padding-right=12 box-sizing="border-box":
-            row justify-content="space-between" align-items="center" min-height=44 padding-left=4:
-              button press=novo aria-label="USPapo — novo chat" appearance="none" display="flex" border-width=0 background-color="transparent" padding=0 cursor="pointer" box-sizing="border-box":
-                Marca(logo=24, fonte=22, coluna=false)
-              row align-items="center" gap=4:
-                BotaoDeIcone(icone="busca", rotulo=(buscando ? "Fechar pesquisa" : "Pesquisar conversas"), tamanho=19, lado=36, ativo=buscando, press=alternarBusca)
-                BotaoDeIcone(icone="painel", rotulo="Minimizar barra lateral", tamanho=21, lado=36, ativo=false, press=fechar)
-            button press=novo aria-label="Novo chat" appearance="none" display="flex" class=Tocavel flex-direction="row" align-items="center" gap=12 min-height=44 padding-left=12 padding-right=12 border-radius=12 background-color="toque.leve" box-sizing="border-box":
-              Icone(nome="novo", cor="marca", tamanho=24, traco=1.8)
-              text "Novo chat" font-family="Changa" font-weight=500 font-size=16 line-height="24px" color="texto"
-            if admin:
-              button press=metricas aria-label="Painel de métricas" appearance="none" display="flex" class=Tocavel flex-direction="row" align-items="center" gap=12 min-height=44 padding-left=12 padding-right=12 border-radius=12 box-sizing="border-box":
-                Icone(nome="grafico", cor="marca", tamanho=24, traco=1.8)
-                text "Painel de métricas" font-family="Changa" font-weight=500 font-size=16 line-height="24px" color="texto"
-            Historico(conversas=conversas, carregou=carregou, falhou=falhou, atual=atual, busca=busca, buscando=buscando, menuDe=menuDe, editando=editando, tituloEditado=tituloEditado, apagada=apagada, aviso=aviso, abrir=abrir, editarBusca=editarBusca, abrirMenu=abrirMenu, fecharMenu=fecharMenu, favoritar=favoritar, renomear=renomear, editarTitulo=editarTitulo, confirmarTitulo=confirmarTitulo, cancelarTitulo=cancelarTitulo, apagar=apagar, desfazer=desfazer)
-            column border-top-width=1 border-top-style="solid" border-top-color="linha" padding-top=8 position="relative":
-              row align-items="center" gap=4:
-                button press=alternarPerfil aria-label="Menu do perfil" aria-expanded=perfilAberto appearance="none" display="flex" class=Tocavel flex=1 min-width=0 min-height=52 flex-direction="row" align-items="center" gap=8 padding-left=8 padding-right=8 border-radius=12 background-color=(perfilAberto ? "toque.leve" : "transparent") box-sizing="border-box":
-                  // No clip here: Android refuses the turn that mounts an overflow="hidden" box inside a
-                  // button, so the photo rounds itself.
-                  column width=36 height=36 border-radius=9999 background-color="marca" align-items="center" justify-content="center" flex-shrink=0:
-                    if foto != "":
-                      image foto width=36 height=36 border-radius=18 object-fit="cover" alt=""
-                    else:
-                      text (nome != "" ? nome.slice(0, 1).toUpperCase() : "U") font-family="Changa" font-weight=500 font-size=18 line-height="26px" color="sobre-marca"
-                  column flex=1 min-width=0 align-items="flex-start":
-                    text (nome != "" ? nome : "Minha conta") font-family="Changa" font-weight=500 font-size=14 line-height="20px" color="texto" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width="100%"
-                    text (email != "" ? email : "USPapo") class=Legenda white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width="100%"
-                button press=ajustes aria-label="Configurações" appearance="none" display="flex" class=Tocavel width=44 height=44 border-radius=12 align-items="center" justify-content="center" box-sizing="border-box":
-                  Icone(nome="ajustes", cor="marca", tamanho=24, traco=1.8)
-            // The profile menu floats over the history, above the footer. It hangs from this panel,
-            // which contains it: Android paints and hits a box only inside its parent's box.
-            if perfilAberto:
-              column position="absolute" left=12 right=12 bottom="calc(env(safe-area-inset-bottom) + 12px + 64px)" border-radius=16 class=Desfoque background-color=fundoDoDesfoque(oled) animation="surge 180ms cubic-bezier(0.3,0.7,0.4,1) both" z-index=3:
-                column padding=4 border-radius=16 background-color=(oled ? "oled.vidro.denso" : "vidro.denso") border-width=1 border-style="solid" border-color="filete.lados" border-top-color="filete.topo" box-shadow="0px 6px 10px sombra" box-sizing="border-box":
-                  column padding-left=12 padding-right=12 padding-top=8 padding-bottom=8:
-                    text (nome != "" ? nome : "Minha conta") class=Corpo white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-                    text email class=Legenda white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-                  column height=1 background-color="linha" margin-top=4 margin-bottom=4:
-                  ItemDeMenu(icone="sair", rotulo="Sair", press=sair)
-
-component ItemDeMenu:
-  props:
-    icone: string
-    rotulo: string
-    press: action
-  view:
-    button press=press aria-label=rotulo appearance="none" display="flex" class=Tocavel flex-direction="row" align-items="center" gap=12 min-height=40 padding-left=12 padding-right=12 border-radius=10 width="100%" box-sizing="border-box":
-      Icone(nome=icone, cor="texto", tamanho=18, traco=1.8)
-      text rotulo class=Corpo font-size=14 line-height="20px"
-
-// The conversations: search field, groups and rows with their kebab menu, and the undo bar.
-component Historico:
-  props:
-    conversas: Conversa[]
-    carregou: bool
-    falhou: bool
-    atual: string
-    busca: string
-    buscando: bool
-    menuDe: string
-    editando: string
-    tituloEditado: string
-    apagada: string
-    aviso: string
-    abrir: action(string)
-    editarBusca: action(string)
-    abrirMenu: action(string)
-    fecharMenu: action
-    favoritar: action(string)
-    renomear: action(string)
-    editarTitulo: action(string)
-    confirmarTitulo: action
-    cancelarTitulo: action
-    apagar: action(string)
-    desfazer: action
-  inject:
-    oled: bool
-  view:
-    column flex=1 min-height=0 gap=8:
-      if buscando:
-        row class=CampoDeBusca align-items="center" gap=8 height=40 padding-left=12 padding-right=12 border-radius=9999 background-color="toque.leve" box-sizing="border-box":
-          Icone(nome="busca", cor="apagado", tamanho=16, traco=1.8)
-          input class=CampoNu id="busca" value=busca input=editarBusca placeholder="Buscar nas conversas" aria-label="Buscar nas conversas" autofocus=true autocapitalize="none" flex=1 min-width=0 border-width=0 color="texto" font-family="MPLUS1p" font-size=14 padding=0
-      if aviso != "":
-        Erro(mensagem=aviso, centro=false)
-      scroll flex=1 min-height=0 margin-left=-4 margin-right=-4:
-        column padding-left=4 padding-right=4 padding-bottom=12:
+    column position="absolute" top=0 bottom=0 left=0 width=(fixa ? 284 : 300) padding-top=(fixa ? "20px" : "calc(env(safe-area-inset-top) + 12px)") padding-bottom=(fixa ? "20px" : "calc(env(safe-area-inset-bottom) + 12px)") padding-left=12 padding-right=(fixa ? 0 : 12) gap=8 box-sizing="border-box" aria-label="Conversas":
+      row align-items="center" justify-content="space-between" min-height=52 padding-left=6:
+        button press=novo aria-label="USPapo: novo chat" appearance="none" display="flex" class=TocavelProximo border-radius=16 padding=4 box-sizing="border-box":
+          Marca(logo=34, fonte=28, coluna=false)
+        if !fixa:
+          BotaoDeIcone(icone="busca", rotulo="Buscar", tamanho=22, lado=44, ativo=false, press=buscar)
+      button press=novo aria-label="Novo chat" appearance="none" display="flex" class=Tocavel flex-direction="row" align-items="center" gap=14 min-height=52 padding-left=16 padding-right=16 border-radius=18 background-color="folha" box-sizing="border-box":
+        Icone(nome="novo", cor="texto", tamanho=22, traco=1.8)
+        text "Novo chat" class=Corpo
+      if fixa:
+        button press=buscar aria-label="Buscar" appearance="none" display="flex" class=Tocavel flex-direction="row" align-items="center" gap=14 min-height=52 padding-left=16 padding-right=12 border-radius=18 box-sizing="border-box":
+          Icone(nome="busca", cor="texto", tamanho=22, traco=1.8)
+          text "Buscar" class=Corpo flex=1 text-align="start"
+      button press=mural aria-label=(naoLidos > 0 ? `Mural, ${naoLidos} ${naoLidos == 1 ? "novo" : "novos"}` : "Mural") appearance="none" display="flex" class=Tocavel flex-direction="row" align-items="center" gap=14 min-height=52 padding-left=16 padding-right=12 border-radius=18 box-sizing="border-box":
+        Icone(nome="maleta", cor="texto", tamanho=22, traco=1.8)
+        text "Mural" class=Corpo flex=1 text-align="start"
+        if naoLidos > 0:
+          column min-width=26 height=26 padding-left=7 padding-right=7 border-radius=9 background-color="aviso" align-items="center" justify-content="center" box-sizing="border-box":
+            text `${naoLidos}` font-family="RobotoMono" font-size=13 line-height="18px" color="sobre-aviso"
+      scroll flex=1 min-height=0 margin-top=8:
+        column padding-bottom=12:
           if conversas.length == 0 && carregou:
-            text (busca != "" ? "Nenhuma conversa encontrada." : (falhou ? "Não consegui carregar suas conversas." : "Suas conversas aparecem aqui.")) class=Suave text-align="center" padding-top=16 padding-bottom=16
-          for c, i in conversas key=c.id:
-            if i == 0 || (conversas.at(i - 1)?.grupo ?? "") != c.grupo:
-              text c.grupo.toUpperCase() class=Secao margin-top=12 margin-bottom=4 padding-left=8 padding-right=8
-            column position="relative":
-              row align-items="center" border-radius=12 border-width=2 border-style="solid" border-color=(editando == c.id ? "marca" : "transparent") background-color=(atual == c.id ? "toque.destaque" : "transparent"):
-                if editando == c.id:
-                  row flex=1 align-items="center" gap=8 min-height=40 padding-left=8:
-                    if c.favorita:
-                      Icone(nome="estrela", cor="marca", tamanho=14, traco=1.8)
-                    column flex=1 min-width=0:
-                      input class=CampoNu id="titulo" value=tituloEditado input=editarTitulo submit=confirmarTitulo blur=confirmarTitulo autofocus=true maxlength=120 aria-label="Título da conversa" enterkeyhint="done" width="100%" border-width=0 color="texto" font-family="MPLUS1p" font-size=14 padding=0
-                else:
-                  button press=abrir(c.id) aria-label=c.titulo appearance="none" display="flex" class=Tocavel flex=1 min-width=0 flex-direction="row" align-items="center" gap=8 min-height=40 padding-top=8 padding-bottom=8 padding-left=8 border-radius=12 box-sizing="border-box":
-                    if c.favorita:
-                      Icone(nome="estrela", cor="marca", tamanho=14, traco=1.8)
-                    text c.titulo font-family="MPLUS1p" font-size=14 line-height="20px" color="texto" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" flex=1 min-width=0 text-align="start"
-                    if c.pendente:
-                      text "pendente" class=Detalhe color="destaque"
-                BotaoDeIcone(icone="kebab", rotulo="Ações da conversa", tamanho=18, lado=36, ativo=(menuDe == c.id), press=abrirMenu(c.id))
-              if menuDe == c.id:
-                column class=MenuDaLinha:
-                  column min-width=200 border-radius=16 class=Desfoque background-color=fundoDoDesfoque(oled) animation="surge 160ms cubic-bezier(0.3,0.7,0.4,1) both":
-                    column padding=4 border-radius=16 background-color=(oled ? "oled.vidro.denso" : "vidro.denso") border-width=1 border-style="solid" border-color="filete.lados" border-top-color="filete.topo" box-shadow="0px 6px 10px sombra" box-sizing="border-box":
-                      ItemDeMenu(icone="estrela", rotulo=(c.favorita ? "Remover dos favoritos" : "Favoritar"), press=favoritar(c.id))
-                      ItemDeMenu(icone="editar", rotulo="Renomear", press=renomear(c.id))
-                      ItemDeMenu(icone="lixo", rotulo="Apagar", press=apagar(c.id))
-      if apagada != "":
-        row align-items="center" gap=8 padding-left=12 padding-right=4 padding-top=4 padding-bottom=4 border-radius=12 background-color="toque.forte" animation="surge 200ms cubic-bezier(0.3,0.7,0.4,1) both":
-          text "Conversa apagada" class=Suave color="texto" flex=1
-          Botao(rotulo="Desfazer", icone="", primario=false, compacto=true, carregando=false, desabilitado=false, press=desfazer)
+            text (falhou ? "Não consegui carregar suas conversas." : "Suas conversas aparecem aqui.") class=Legenda padding=16
+          for c in conversas key=c.id:
+            LinhaDaGaveta(conversa=c, atual=(atual == c.id), estado=estadoDaConversa(c, atual, respondendo, novas, falhouAtual, naFila), abrir=abrir(c.id), menu=menu(c.id))
+      button press=voce aria-label=(nome != "" ? `${nome}: Você` : "Você") appearance="none" display="flex" class=Tocavel flex-direction="row" align-items="center" gap=12 min-height=56 padding-left=8 padding-right=12 border-radius=18 box-sizing="border-box":
+        Avatar(nome=nome, foto=foto, tamanho=40)
+        text (nome != "" ? nome : "Você") font-family="Changa" font-weight=500 font-size=16 line-height="22px" color="texto" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" flex=1 min-width=0 text-align="start"
+
+// A conversation's row: the star if favorite, the title, its state; the open one has its menu.
+component LinhaDaGaveta:
+  props:
+    conversa: Conversa
+    atual: bool
+    estado: string
+    abrir: action
+    menu: action
+  view:
+    row align-items="center" border-radius=16 background-color=(atual ? "peca" : "transparent"):
+      button press=abrir aria-label=(estado == "" ? conversa.titulo : `${conversa.titulo}, ${estado == "respondendo" ? "respondendo" : (estado == "nova" ? "resposta nova" : (estado == "falhou" ? "falhou" : "na fila"))}`) aria-current=(atual ? "page" : "false") appearance="none" display="flex" class=Tocavel flex=1 min-width=0 flex-direction="row" align-items="center" gap=12 min-height=50 padding-left=16 padding-right=(atual ? 4 : 16) border-radius=16 box-sizing="border-box":
+        if conversa.favorita:
+          Icone(nome="estrela", cor="destaque", tamanho=18, traco=1.8)
+        text conversa.titulo class=Corpo white-space="nowrap" overflow="hidden" text-overflow="ellipsis" flex=1 min-width=0 text-align="start"
+        if estado == "respondendo":
+          Carregando(tamanho=22, cor="marca")
+        elif estado == "nova":
+          column width=10 height=10 border-radius=9999 background-color="destaque" margin-right=4:
+        elif estado == "falhou":
+          Icone(nome="alerta", cor="marca", tamanho=18, traco=2)
+        elif estado == "fila":
+          Icone(nome="relogio", cor="apoio", tamanho=18, traco=1.8)
+      if atual:
+        BotaoDeIcone(icone="pontos", rotulo="Ações da conversa", tamanho=22, lado=44, ativo=false, press=menu)
+
+component Avatar:
+  props:
+    nome: string
+    foto: string
+    tamanho: number
+  view:
+    // No clip: Android refuses the turn that mounts an overflow="hidden" box inside a button, so the
+    // photo rounds itself.
+    column width=tamanho height=tamanho border-radius=9999 background-color="marca" align-items="center" justify-content="center" flex-shrink=0:
+      if foto != "":
+        image foto width=tamanho height=tamanho border-radius=(tamanho / 2) object-fit="cover" alt=""
+      else:
+        text (nome != "" ? nome.slice(0, 1).toUpperCase() : "U") font-family="Changa" font-weight=500 font-size=(tamanho >= 64 ? 28 : 18) line-height=(tamanho >= 64 ? "38px" : "24px") color="sobre-marca"
+
+// The large screen's home rail: the mark, a new chat, search, the Mural (a dot when unread) and the
+// person at the foot.
+component Trilho:
+  props:
+    naoLidos: number
+    nome: string
+    foto: string
+    novo: action
+    buscar: action
+    mural: action
+    voce: action
+  view:
+    column position="absolute" top=0 bottom=0 left=0 width=72 align-items="center" gap=8 padding-top=24 padding-bottom=20 box-sizing="border-box" aria-label="Atalhos":
+      column height=48 justify-content="center" margin-bottom=8:
+        Logo(tamanho=36, cor="marca")
+      BotaoDeIcone(icone="novo", rotulo="Novo chat", tamanho=22, lado=48, ativo=false, press=novo)
+      BotaoDeIcone(icone="busca", rotulo="Buscar", tamanho=22, lado=48, ativo=false, press=buscar)
+      column position="relative":
+        BotaoDeIcone(icone="maleta", rotulo=(naoLidos > 0 ? `Mural, ${naoLidos} ${naoLidos == 1 ? "novo" : "novos"}` : "Mural"), tamanho=22, lado=48, ativo=false, press=mural)
+        if naoLidos > 0:
+          column position="absolute" top=8 right=8 width=10 height=10 border-radius=9999 background-color="aviso" pointer-events="none":
+      column flex=1:
+      button press=voce aria-label="Você" appearance="none" display="flex" class=TocavelProximo width=48 height=48 border-radius=9999 align-items="center" justify-content="center" box-sizing="border-box":
+        Avatar(nome=nome, foto=foto, tamanho=40)

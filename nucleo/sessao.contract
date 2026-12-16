@@ -2,7 +2,6 @@
 // Tokens persist at the root (the page's localStorage, the app's own store natively).
 use Sessao, Metadados, Regra, Usuario, Cadastrado, Nada, Perfil, Identidade, AjustesDoAuth from "./tipos.contract"
 use retornoDoGoogle from "../ui/plataforma.contract"
-use marcaD, quadrosEntrada, quadrosLaco, quadrosRepousoAbertura from "../ui/graficos.contract"
 members App
   state token = "" persist
   state renovador = "" persist
@@ -16,10 +15,6 @@ members App
   state iniciou = false
   state sessaoPronta = false
   state sessaoValida = false
-  // The opening mark's frame: 6 coming in, then the 48-frame loop; settling from a corner.
-  state quadroAbertura = 0
-  state repousoK = -1
-  state repousoDesde = 0
   // The auth forms (shared by login, register, reset and the password change).
   state formEmail = ""
   state formAtual = ""
@@ -27,6 +22,8 @@ members App
   state formNome = ""
   state formConfirma = ""
   state verSenha = false
+  // The entry's step: 1 the e-mail (or Google), 2 the password.
+  state entradaPasso = 1
   state erroAuth = ""
   state cadastroEnviado = false
   state recuperacaoEnviada = false
@@ -69,7 +66,8 @@ members App
   // Supabase refused the token itself; a busy or broken server (429, 5xx) says nothing about it.
   derive renovacaoRecusada = match failure(renovacao) { case some(f) => ["HTTP 400", "HTTP 401", "HTTP 403"].filter(h => f.message.slice(0, 300).includes(h)).length > 0, case none => false }
 
-  task abertura when !iniciou:
+  // No opening screen: the stored session is refreshed while the first screen is already up.
+  task abertura when !sessaoPronta:
     every(43, passoDaAbertura)
   task pedirAjustes when !ajustesPedidos:
     after(1, pedirAjustesDoAuth)
@@ -90,26 +88,14 @@ members App
   task renovacaoFalhou when falhaDaRenovacao != "" key=falhaDaRenovacao:
     after(1, naoRenovou)
 
-  derive dAbertura = parado || quadroAbertura < 0 ? marcaD() : (repousoK >= 0 ? quadrosRepousoAbertura(repousoK).at(min(10, quadroAbertura - repousoDesde)) ?? marcaD() : (quadroAbertura < 6 ? quadrosEntrada().at(quadroAbertura) ?? marcaD() : quadrosLaco().at((quadroAbertura - 6) % 48) ?? marcaD()))
-  derive aberturaSaindo = sessaoPronta && (parado || (repousoK >= 0 && quadroAbertura - repousoDesde >= 10))
-
-  // The opening (one frame per 43 ms, a 520 ms step): refresh the stored session; once it is
-  // known and the mark has turned two steps, settle at the next corner, fade, and leave.
+  // Refresh the stored session; once it is known, route (a send meanwhile waits in the queue).
   action passoDaAbertura:
-    let q = quadroAbertura + 1
-    let laco = q - 7
-    quadroAbertura = q
-    if !sessaoPronta:
-      if renovador != "" && !sessaoValida && !pending(renovacao) && falhaDaRenovacao == "":
-        send renovacao = renovarSessao(renovador)
-      elif renovador == "" || sessaoValida:
-        sessaoPronta = true
-        rotear()
-    elif repousoK < 0 && (parado || (laco >= 24 && laco % 12 == 0)):
-      repousoK = parado ? 0 : floor(laco / 12) % 4
-      repousoDesde = q
-    elif repousoK >= 0 && q > repousoDesde + (parado ? 5 : 16):
+    if renovador != "" && !sessaoValida && !pending(renovacao) && falhaDaRenovacao == "":
+      send renovacao = renovarSessao(renovador)
+    elif renovador == "" || sessaoValida:
+      sessaoPronta = true
       iniciou = true
+      rotear()
 
   // Signed out on a private screen: the login; signed in on an auth screen: the home.
   action rotear:
@@ -204,6 +190,18 @@ members App
     verSenha = false
     erroAuth = ""
 
+  // To the password, whatever the e-mail: whether it has an account is never told here.
+  action continuarEntrada:
+    if formEmail.trim().includes("@") && formEmail.trim().includes("."):
+      erroAuth = ""
+      entradaPasso = 2
+      focus("senha")
+    else:
+      erroAuth = "Digite um e-mail válido."
+  action trocarEmail:
+    entradaPasso = 1
+    formSenha = ""
+    erroAuth = ""
   action irCadastro:
     limparFormulario()
     cadastroEnviado = false
