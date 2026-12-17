@@ -1,7 +1,7 @@
 // T12 Entrada: Google or e-mail on one screen; the next step asks for the password, with "Criar
 // conta" as a way out (the step never says whether an e-mail has an account). Register and
 // recovery keep their own routes. The Turing trails sit behind the mark (docs/interface.md).
-use Assinatura, Botao, Erro, Corpo, Suave, Legenda, Titulo, Link from "../ui/base.contract"
+use Anuncio, Assinatura, Botao, Erro, Corpo, Suave, Legenda, Titulo, Link from "../ui/base.contract"
 use Icone, Logo, GoogleG, Trilhas from "../ui/desenhos.contract"
 use Tocavel, TocavelTonal, TocavelProximo, CampoNu, TocavelAmplo from "../ui/plataforma.contract"
 use Regra from "../nucleo/tipos.contract"
@@ -52,9 +52,10 @@ component RegrasDeSenha:
   props:
     senha: string
   view:
-    column gap=4 padding-left=8 padding-right=8:
+    // The tick is an icon and a color: the label says it in words for a screen reader.
+    column role="list" aria-label="Requisitos da senha" gap=4 padding-left=8 padding-right=8:
       for r in regrasDaSenha(senha) key=r.rotulo:
-        row align-items="center" gap=6:
+        row role="listitem" aria-label=`${r.rotulo}: ${r.ok ? "atendido" : "falta"}` align-items="center" gap=6:
           Icone(nome=(r.ok ? "check" : "fechar"), cor=(r.ok ? "destaque" : "apoio"), tamanho=14, traco=2.2)
           text r.rotulo class=Legenda color=(r.ok ? "texto" : "apoio")
 
@@ -171,6 +172,7 @@ component Redefinir:
     email: string
     senha: string
     confirma: string
+    verSenha: bool
     carregando: bool
     erro: string
     enviado: bool
@@ -179,6 +181,7 @@ component Redefinir:
     editarEmail: action(string)
     editarSenha: action(string)
     editarConfirma: action(string)
+    alternarSenha: action
     recuperar: action
     salvar: action
     continuar: action
@@ -186,10 +189,11 @@ component Redefinir:
   view:
     ColunaCentral():
       text (redefinindo ? "Crie uma nova senha" : (pronta ? "Senha alterada" : "Recuperar senha")) class=Titulo text-align="center" role="heading" aria-level=1
+      Anuncio(texto=(pronta ? "Senha salva" : (enviado ? "Link enviado" : "")))
       if redefinindo:
-        Campo(icone="cadeado", valor=senha, rotulo="Nova senha", email=false, completar="new-password", senha=true, olho=false, verSenha=false, editar=editarSenha, enviar=salvar, alternar=salvar, foco=false)
+        Campo(icone="cadeado", valor=senha, rotulo="Nova senha", email=false, completar="new-password", senha=true, olho=true, verSenha=verSenha, editar=editarSenha, enviar=salvar, alternar=alternarSenha, foco=false)
         RegrasDeSenha(senha=senha)
-        Campo(icone="cadeado", valor=confirma, rotulo="Confirme a nova senha", email=false, completar="new-password", senha=true, olho=false, verSenha=false, editar=editarConfirma, enviar=salvar, alternar=salvar, foco=false)
+        Campo(icone="cadeado", valor=confirma, rotulo="Confirme a nova senha", email=false, completar="new-password", senha=true, olho=false, verSenha=verSenha, editar=editarConfirma, enviar=salvar, alternar=alternarSenha, foco=false)
         if erro != "":
           Erro(mensagem=erro, centro=true)
         Botao(rotulo="Salvar nova senha", icone="", primario=true, compacto=false, carregando=carregando, desabilitado=false, press=salvar)

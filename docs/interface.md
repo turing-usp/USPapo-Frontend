@@ -109,7 +109,8 @@ que cresce um pouco para cima: acima do texto, alinhado com ele (`Etiqueta`, em
 laranja. O foco vai ao campo **sem apagar o rascunho** (`focarCampo`), e o placeholder não muda. O chip
 vale **só para a próxima pergunta**: some depois do envio, no "×" (alcance de 44 px), com Escape ou
 com Backspace no campo vazio (teclado físico e web; o teclado do Android não manda tecla num campo
-vazio, por isso o "×"), e ao trocar de conversa. **Enviar sempre pede texto**, mesmo curto
+vazio, por isso o "×"), e ao trocar de conversa. "Tentar de novo" numa resposta que falhou reenvia a
+pergunta com o chip com que ela saiu. **Enviar sempre pede texto**, mesmo curto
 (`central`, `butantã até poli`): o chip diz ao backend como ler essa pergunta curta, o que consultar e
 como montar a resposta completa. O app manda só ids (`anexo` em `POST /api/chat/iniciar`); num aviso,
 a bolha mostra `Sobre o aviso "…": <texto>` (`perguntaVisivel`, a mesma regra do backend). O
@@ -202,8 +203,8 @@ e por isso o app não depende deles; só o painel do computador e a respiração
 
 ## Acessibilidade
 
-Todo botão de ícone tem `aria-label`, e todo desenho decorativo tem `alt=""` ou `aria-hidden`; o widget
-tem um rótulo no contêiner. Foco visível: contorno laranja de 2 px no computador. Toda ação por gesto
+Todo botão de ícone tem `aria-label`, e todo desenho decorativo tem `alt=""` ou `aria-hidden`; a imagem de um aviso não é decorativa e leva o título do comunicado como `alt`; o widget
+tem um rótulo no contêiner. Um `aria-label` num `column`/`row` sempre vem com um papel (`group`, `img`, `region`, `navigation`): num contêiner genérico o leitor de tela o ignora (a régua de ônibus é uma `img` cujo texto é o horário inteiro). Regiões vivas: uma por assunto, nunca uma por linha de um `for` (o currículo tem uma para a lista; o andamento da resposta, só o texto do status, lido inteiro). Uma confirmação cuja forma visível não é anunciada sozinha (a legenda "Senha salva", o título que muda na recuperação) sai por `Anuncio` (ui/base), região sempre montada de 1 px. Foco visível: contorno laranja de 2 px nos botões e azul (`destaque`) de 2 px no campo de texto, no computador. `aria-pressed` só em quem liga e desliga (`BotaoDeAlternar`, as avaliações); `aria-busy` marca o botão que atualiza. Toda ação por gesto
 tem um botão equivalente. Conferido em 360×640 sem cortes (início, conversa, régua de ônibus, mês,
 lugar, gaveta). No Android, o tamanho de fonte do sistema ainda não chega ao texto desenhado
 ([arquitetura.md](arquitetura.md)).

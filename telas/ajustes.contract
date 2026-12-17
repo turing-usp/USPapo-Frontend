@@ -1,7 +1,7 @@
 // T6 Você: the person, then groups of rows without section titles: theme (system, sun, moon) and
 // haptics (Android); the memory's switch and each thing it keeps; password, the calendars a
 // sponsor manages, metrics (admins, on the web) and signing out; the version and the signature.
-use Botao, BotaoDeIcone, Chave, Erro, Grupo, Fileira, FileiraDeToque, SeletorDeTema, Cabecalho, Coluna, Assinatura, Corpo, Legenda, Detalhe, Titulo, posicaoNoGrupo from "../ui/base.contract"
+use Anuncio, Botao, BotaoDeIcone, Chave, Erro, Grupo, Fileira, FileiraDeToque, SeletorDeTema, Cabecalho, Coluna, Assinatura, Corpo, Legenda, Detalhe, Titulo, posicaoNoGrupo from "../ui/base.contract"
 use Icone from "../ui/desenhos.contract"
 use ehWeb, TocavelAmplo from "../ui/plataforma.contract"
 use Campo, RegrasDeSenha from "./entrar.contract"
@@ -90,6 +90,7 @@ component Ajustes:
                   Botao(rotulo="Cancelar", icone="", primario=false, compacto=false, carregando=false, desabilitado=salvando, press=fecharTroca)
                 column flex=1:
                   Botao(rotulo="Salvar", icone="", primario=true, compacto=false, carregando=salvando, desabilitado=false, press=salvarSenha)
+          Anuncio(texto=(feito ? "Senha salva" : ""))
           Grupo():
             if !trocando:
               FileiraDeToque(icone="cadeado", texto=(temSenha ? "Senha" : "Criar senha"), apoio=(feito ? "Senha salva" : ""), posicao="primeira", valor="", fim="seta", press=abrirTroca)
@@ -99,6 +100,6 @@ component Ajustes:
               FileiraDeToque(icone="grafico", texto="Métricas", apoio="", posicao=(trocando && !gerencia ? "primeira" : "meio"), valor="", fim="seta", press=metricas)
             FileiraDeToque(icone="sair", texto="Sair", apoio="", posicao=(trocando && !gerencia && !admin ? "unica" : "ultima"), valor="", fim="", press=sair)
           column align-items="center" gap=8 padding-top=16:
-            button press=abrir("https://uspapo.turingusp.com") aria-label="Site do USPapo" appearance="none" class=TocavelAmplo padding=4 border-radius=8 box-sizing="border-box":
+            button press=abrir("https://uspapo.turingusp.com") aria-label=`USPapo ${versao()} · uspapo.turingusp.com, abrir o site` appearance="none" class=TocavelAmplo padding=4 border-radius=8 box-sizing="border-box":
               text `USPapo ${versao()} · uspapo.turingusp.com` class=Detalhe
             Assinatura(inicio=false)

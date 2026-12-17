@@ -40,9 +40,11 @@ members App
   state anexoId = ""
   state anexoRotulo = ""
   state anexoPatrocinado = false
-  // The anexo and typed text of a first question waiting in the queue (naFila).
+  // The typed text and anexo of the last question sent: a first question waiting in the queue (naFila)
+  // leaves with them, and so does the retry of a failed one (its turn shows only perguntaVisivel).
   state filaTipo = ""
   state filaId = ""
+  state filaRotulo = ""
   state filaTexto = ""
 
   resource sugestoes = sugestoesDoInicio() with relogio.seed as shape LinhaDeHoje[]
@@ -59,8 +61,13 @@ members App
   mutation leitura as shape LinhaDeMensagem[] then carregouTurnos
 
   derive carregandoChat = pending(leitura)
+  // Reading the open conversation failed (network, server): not the same as a conversation not found.
+  derive leituraFalhou = failed(leitura) && conversaAtual != "" && turnos.length == 0
   derive tamanhoDaResposta = match first(turnos.filter(t => t.ordem == ordemAtual)) { case some(t) => t.resposta.length, case none => 0 }
   derive falhaDoInicio = match failure(inicio) { case some(f) => f.code, case none => "" }
+  // The server answered and said no (not found, refused): asking again will not change it, unlike a
+  // dropped connection, a 5xx or a 429 (the poll goes on for those).
+  derive loteRecusado = match failure(lote) { case some(f) => ["HTTP 400", "HTTP 403", "HTTP 404", "HTTP 410"].filter(h => f.message.slice(0, 300).includes(h)).length > 0, case none => false }
   derive dAndamento = faseDoAndamento == "colapso" ? quadrosColapso(ancoraDoAndamento).at(min(10, quadroDoChat - andamentoDesde)) ?? marcaD() : (faseDoAndamento == "assento" ? quadrosRepousoAndamento(ancoraDoAndamento).at(min(13, quadroDoChat - andamentoDesde)) ?? marcaD() : (faseDoAndamento == "" || faseDoAndamento == "escrevendo" || parado ? marcaD() : (quadroDoChat < 6 ? quadrosEntrada().at(quadroDoChat) ?? marcaD() : quadrosLaco().at((quadroDoChat - 6) % 48) ?? marcaD())))
   // The light that sweeps the status: on for 1 s, off for 1 s of the loader's frames (the view eases between).
   derive brilhoDoAndamento = (quadroDoChat % 60) < 30
@@ -105,8 +112,10 @@ members App
     sairDaConversa()
   // A new chat with the drawer as it is (it holds the undo of a deletion).
   action sairDaConversa:
-    if respondendo && !chatTemporario && conversaAtual != "":
-      novas = [conversaAtual].concat(novas.slice(0, 15).filter(n => n != conversaAtual)).slice(0, 16)
+    novas = deixarConversa(novas, conversaAtual, respondendo, chatTemporario).slice(0, 16)
+    fecharConversa()
+    nav = go(nav, "/")
+  action fecharConversa:
     naFila = false
     conversaAtual = ""
     turnos = []
@@ -116,11 +125,21 @@ members App
     etapa = ""
     rascunhoDoChat = ""
     tirarAnexo()
-    nav = go(nav, "/")
+
+  // Logging out: what was typed or attached in this account must not wait for the next one.
+  action deixarConta:
+    fecharConversa()
+    novas = []
+    rascunho = ""
+    filaTipo = ""
+    filaId = ""
+    filaRotulo = ""
+    filaTexto = ""
+    chatTemporario = false
 
   // Opens a saved conversation: its turns come from Supabase (a pending one is followed again).
   action abrirChat(id: string):
-    novas = novas.slice(0, 16).filter(n => n != id)
+    novas = deixarConversa(novas, conversaAtual, respondendo, chatTemporario).filter(n => n != id)
     tirarAnexo()
     naFila = false
     conversaAtual = id
@@ -138,6 +157,10 @@ members App
   action abrirChatDaRota:
     if naRotaDeOutroChat:
       abrirChat(top(nav).params.id)
+  // The open conversation's turns again, after a failed read.
+  action lerDeNovo:
+    if conversaAtual != "" && sessaoValida:
+      send leitura = lerTurnos(token, conversaAtual)
 
   action carregouTurnos:
     match leitura:
@@ -206,6 +229,7 @@ members App
     let vazio = turnos.filter(t => false).map(t => Par(pergunta=t.pergunta, resposta=t.resposta))
     let anexo = Anexo(tipo=anexoTipo, id=anexoId)
     if digitada != "" && entrou:
+      novas = deixarConversa(novas, conversaAtual, respondendo, chatTemporario).slice(0, 16)
       let id = novoUuid(relogio.epochAtZero + performanceNow(), pedidos, floor(relogio.seed), uid)
       pedidos = pedidos + 1
       conversaAtual = id
@@ -215,6 +239,7 @@ members App
       rascunhoDoChat = ""
       filaTipo = anexoTipo
       filaId = anexoId
+      filaRotulo = anexoRotulo
       filaTexto = digitada
       tirarAnexo()
       turnos = [Turno(ordem=0, pergunta=pergunta, resposta="", fontes=[], completo=false, erro="", nota="")]
@@ -226,6 +251,10 @@ members App
         etapa = semRede ? "Na fila: sai quando a rede voltar" : ""
       tocar("impact-light")
       nav = go(nav, path("chat", id))
+    elif digitada != "":
+      // No session (it ended while the question was being written): nothing is sent, and a row's
+      // or widget's question is kept in the field instead of vanishing.
+      rascunho = digitada
 
   // A question in the open conversation; the failed last question again keeps its turn.
   action enviarDaFila:
@@ -260,10 +289,14 @@ members App
       enviarTurnoSobre(digitada, anexoTipo, anexoId, anexoRotulo)
       rascunhoDoChat = ""
 
+  // The failed question again, with the chip it was sent with (the turn holds only the visible text).
   action tentarDeNovo:
     match first(turnos.filter(t => t.erro != "")):
       case some(t):
-        enviarTurnoSobre(t.pergunta, "", "", "")
+        if t.pergunta == perguntaVisivel(filaTexto, filaTipo, filaRotulo):
+          enviarTurnoSobre(filaTexto, filaTipo, filaId, filaRotulo)
+        else:
+          enviarTurnoSobre(t.pergunta, "", "", "")
       case none:
         etapa = ""
 
@@ -278,6 +311,10 @@ members App
     let ordem = falhou.length > 0 ? falhou.at(0)?.ordem ?? respondidos.length : respondidos.length
     let anteriores = respondidos.filter(t => t.ordem < ordem)
     let historico = anteriores.slice(max(0, anteriores.length - 5)).map(t => Par(pergunta=t.pergunta, resposta=t.resposta))
+    filaTipo = tipo
+    filaId = ident
+    filaRotulo = rotulo
+    filaTexto = digitada
     tirarAnexo()
     turnos = respondidos.filter(t => t.ordem < ordem).concat([Turno(ordem=ordem, pergunta=pergunta, resposta="", fontes=[], completo=false, erro="", nota="")])
     seguirTurno(ordem, false)
@@ -292,7 +329,9 @@ members App
     if !naFila && !pending(inicio) && !pending(lote) && falhaDoInicio == "":
       let falhas = failed(lote) && sondaDe == `${conversaAtual}:${ordemAtual}` ? sondaFalhas + 1 : sondaFalhas
       sondaFalhas = falhas
-      if falhas > 60:
+      if loteRecusado && sondaDe == `${conversaAtual}:${ordemAtual}`:
+        falharTurno("Essa resposta não está mais disponível. Tente perguntar de novo.")
+      elif falhas > 60:
         falharTurno("Sem conexão. Verifique sua internet e tente de novo.")
       else:
         sondaDe = `${conversaAtual}:${ordemAtual}`
@@ -370,6 +409,10 @@ members App
   action copiar(texto: string):
     copyText(texto)
     tocar("impact-light")
+
+// The drawer's "new" marks after leaving the open conversation: every way out of it (a new chat, another
+// one, a new question from the home) goes through here, and one still being answered is new until opened.
+fn deixarConversa(novas: string[], atual: string, respondendo: bool, temporario: bool) -> string[] = respondendo && !temporario && atual != "" ? [atual].concat(novas.slice(0, 15).filter(n => n != atual)).slice(0, 16) : novas.slice(0, 16)
 
 // The question as the conversation shows it: the same rule as the backend's `pergunta_visivel` (it stores
 // this text, so the bubble, the history and the title in "Volte para" agree, and a notice survives in the

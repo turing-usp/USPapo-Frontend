@@ -31,7 +31,7 @@ flowchart LR
 | `nucleo/widgets` | Fila de leitura dos widgets, escolhas, tela cheia, relógio dos ônibus |
 | `nucleo/comunicados`, `ajustes`, `preferencias`, `gestao` | Patrocínio do dia, avisos e Mural; memória; tema, vibração e gaveta; painel de patrocínio e métricas |
 | `nucleo/tipos` | Todos os tipos. `app.ts` os recebe por `app.contract.d.ts`, gerado |
-| `app.ts` | Um export por chamada `resource`; delega a `nucleo/widgets.ts`, `formulas.ts`, `tabelas.ts`, `metricas.ts` |
+| `app.ts` | Um export por chamada `resource`; delega a `nucleo/widgets.ts`, `formulas.ts`, `tabelas.ts`, `metricas.ts`; `nucleo/lista.ts` tem o `item` (índice lido por fatia: o Exact recusa `xs[i]`) |
 
 ## Rotas
 
@@ -149,4 +149,7 @@ passa ao texto nativo). Na web, o zoom do navegador amplia tudo.
 - `app.ts` não tem objeto nem lista mutável no nível do módulo, nem `obj[chave]`; todo export precisa
   ser chamado por um `resource`.
 - `navigationBack` é o **id de um controle**, não o nome de uma ação.
+- Num `url` de `source`, cada `{parâmetro}` é codificado por inteiro (RFC 6570, expansão simples:
+  tudo fora de `A–Z a–z 0–9 - . _ ~` vira `%XX`; `engine/core-fetch` e `data/seam/fetch_template.rs`).
+  Um `&` ou `,` num id não cria outro filtro do PostgREST; não codifique de novo no `.contract`.
 - `exact check android` não compila o `app.ts`: só o build mostra esses erros.

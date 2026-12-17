@@ -26,14 +26,14 @@ component FolhaDeBaixo:
     column position="absolute" inset=0 z-index=60:
       button press=fechar aria-label="Fechar" appearance="none" position="absolute" inset=0 border-width=0 padding=0 background-color="transparent" box-sizing="border-box":
       if largo:
-        column aria-label=rotulo position="absolute" top=12 right=12 bottom=12 width=392 background-color="folha" border-top-right-radius=30 border-bottom-right-radius=30 border-left-width=1 border-left-style="solid" border-left-color="linha" overflow="hidden" animation=(parado ? "none" : (fechando ? "saiPainel 200ms ease-in both" : "entraPainel 280ms cubic-bezier(0.2,0,0,1) both")) box-sizing="border-box":
+        column role="region" aria-label=rotulo position="absolute" top=12 right=12 bottom=12 width=392 background-color="folha" border-top-right-radius=30 border-bottom-right-radius=30 border-left-width=1 border-left-style="solid" border-left-color="linha" overflow="hidden" animation=(parado ? "none" : (fechando ? "saiPainel 200ms ease-in both" : "entraPainel 280ms cubic-bezier(0.2,0,0,1) both")) box-sizing="border-box":
           row justify-content="flex-end" padding=12:
             BotaoDeIcone(icone="fechar", rotulo="Fechar", tamanho=22, lado=44, ativo=false, press=fechar)
           scroll flex=1 min-height=0:
             column gap=16 padding-left=20 padding-right=20 padding-bottom=24:
               children
       else:
-        column aria-label=rotulo position="absolute" left=0 right=0 bottom=0 max-height="88%" background-color="janela" border-top-left-radius=34 border-top-right-radius=34 translate=(visivel && !fechando ? `0px ${arrasto}px` : "0px 1000px") transition=(parado || (arrasto > 0 && !fechando) ? "none" : (fechando ? "translate 260ms cubic-bezier(0.3,0,0.8,0.15)" : "translate 380ms cubic-bezier(0.05,0.7,0.1,1)")) gesture="detents(translate, 0, 640, resistance=0.2, scroll=handoff)" detentrelease=soltar box-sizing="border-box":
+        column role="region" aria-label=rotulo position="absolute" left=0 right=0 bottom=0 max-height="88%" background-color="janela" border-top-left-radius=34 border-top-right-radius=34 translate=(visivel && !fechando ? `0px ${arrasto}px` : "0px 1000px") transition=(parado || (arrasto > 0 && !fechando) ? "none" : (fechando ? "translate 260ms cubic-bezier(0.3,0,0.8,0.15)" : "translate 380ms cubic-bezier(0.05,0.7,0.1,1)")) gesture="detents(translate, 0, 640, resistance=0.2, scroll=handoff)" detentrelease=soltar box-sizing="border-box":
           AlcaDaFolha(fechar=fechar, arrastar=arrastar, largar=largar)
           scroll flex-shrink=1 min-height=0:
             column gap=16 padding-left=16 padding-right=16 padding-top=4 padding-bottom="calc(env(safe-area-inset-bottom) + 20px)":
@@ -105,7 +105,7 @@ component Ladrilho:
     ativo: bool
     press: action
   view:
-    button press=press aria-label=rotulo aria-pressed=ativo appearance="none" display="flex" class=TocavelTonal flex=1 min-width=0 flex-direction="column" align-items="center" justify-content="center" gap=6 height=84 border-radius=24 background-color=(ativo ? "marca" : "peca") box-sizing="border-box":
+    button press=press aria-label=rotulo appearance="none" display="flex" class=TocavelTonal flex=1 min-width=0 flex-direction="column" align-items="center" justify-content="center" gap=6 height=84 border-radius=24 background-color=(ativo ? "marca" : "peca") box-sizing="border-box":
       Icone(nome=icone, cor=(ativo ? "sobre-marca" : "texto"), tamanho=22, traco=1.8)
       text rotulo font-family="MPLUS1p" font-size=13 line-height="18px" color=(ativo ? "sobre-marca" : "texto") text-align="center"
 

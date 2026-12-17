@@ -6,6 +6,7 @@ import type { Hoje, LinhaDeHoje } from './app.contract.d.ts';
 import type { DadosDoWidget, PedidoDeWidget, QuadroDoWidget, Requisito } from './app.contract.d.ts';
 import type { PainelDeMetricas, Resumo } from './app.contract.d.ts';
 import { comFormulas } from './nucleo/formulas';
+import { item } from './nucleo/lista';
 import { painelDoResumo } from './nucleo/metricas';
 import { larguraDasColunas } from './nucleo/tabelas';
 import { pedidosDeWidgets as lerPedidos, quadroDoWidget } from './nucleo/widgets';
@@ -197,10 +198,14 @@ const ACENTUADAS = 'áàâãäåéèêëíìîïóòôõöúùûüçñýÿ';
 const SEM_ACENTO = 'aaaaaaeeeeiiiiooooouuuucnyy';
 
 function semAcentos(s: string): string {
+  // Char by char and length-preserving: a search's highlight indexes the original text with the
+  // folded one's positions, and a whole-string toLowerCase grows 'İ' into two units.
   let out = '';
-  for (const ch of s.toLowerCase()) {
-    const k = ACENTUADAS.indexOf(ch);
-    out += k < 0 ? ch : SEM_ACENTO.charAt(k);
+  for (const ch of s) {
+    const baixa = ch.toLowerCase();
+    const c = baixa.length === ch.length ? baixa : ch;
+    const k = ACENTUADAS.indexOf(c);
+    out += k < 0 ? c : SEM_ACENTO.charAt(k);
   }
   return out;
 }
@@ -369,10 +374,6 @@ export function linhasDeHoje(hoje: Hoje, offset: number, agora: number): LinhaDe
     saida.push({ id: 'prazo', icone: 'agenda', texto: p.titulo, apoio: '', valor, pergunta: `Quando é ${p.titulo.charAt(0).toLowerCase()}${p.titulo.slice(1)}?` });
   }
   return saida;
-}
-
-function item<T>(xs: readonly T[], i: number): T | undefined {
-  return xs.slice(i, i + 1)[0];
 }
 
 // The home's suggestions when there is no "Hoje" (first visit, or /api/hoje did not answer).

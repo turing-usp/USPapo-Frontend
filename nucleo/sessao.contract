@@ -116,6 +116,7 @@ members App
       sessaoValida = false
       send renovacao = renovarSessao(renovacaoDoLink)
       if parametro(retornoAuth, "type") == "recovery":
+        limparFormulario()
         redefinindo = true
         senhaFeita = false
         nav = go(nav, "/reset")
@@ -195,7 +196,7 @@ members App
   // To the password, whatever the e-mail: whether it has an account is never told here. Its field
   // takes the focus as it appears (`foco` in telas/entrar.contract).
   action continuarEntrada:
-    if formEmail.trim().includes("@") && formEmail.trim().includes("."):
+    if emailValido(formEmail):
       erroAuth = ""
       entradaPasso = 2
     else:
@@ -247,6 +248,8 @@ members App
       erroAuth = "Informe seu nome."
     elif formEmail.trim() == "":
       erroAuth = "Informe seu e-mail."
+    elif !emailValido(formEmail):
+      erroAuth = "Digite um e-mail válido."
     elif !senhaValida(formSenha):
       erroAuth = "A senha não atende aos requisitos."
     elif formSenha != formConfirma:
@@ -267,6 +270,8 @@ members App
   action recuperar:
     if formEmail.trim() == "":
       erroAuth = "Informe seu e-mail."
+    elif !emailValido(formEmail):
+      erroAuth = "Digite um e-mail válido."
     elif !pending(recuperacao):
       erroAuth = ""
       send recuperacao = recuperarSenha(formEmail.trim(), enderecoDoSite())
@@ -331,10 +336,7 @@ members App
       send saida = encerrarSessao(token)
     esquecerSessao()
     fecharGaveta()
-    conversaAtual = ""
-    turnos = []
-    respondendo = false
-    faseDoAndamento = ""
+    deixarConta()
     historicoVersao = historicoVersao + 1
     nav = go(nav, "/login")
 
@@ -343,6 +345,14 @@ fn parametro(consulta: string, nome: string) -> string = match first(consulta.sl
 
 // The site the e-mail links return to (Supabase's redirect allowlist has it, with the root slash).
 fn enderecoDoSite() -> string = "https://uspapo.turingusp.com/"
+
+// One check for every form that takes an e-mail (login, register, recovery): one "@" with something
+// before it, a dot inside the domain, no spaces. "a@b." or "a@@b.c" used to pass the login step only
+// and reach Supabase from the other two as a generic failure.
+// (320 characters is the longest address there is: the cap also bounds the split.)
+fn emailValido(e: string) -> bool = enderecoValido(e.trim().slice(0, 320))
+fn enderecoValido(t: string) -> bool = !t.includes(" ") && t.split("@").length == 2 && t.indexOf("@") > 0 && dominioValido(t.slice(t.indexOf("@") + 1))
+fn dominioValido(d: string) -> bool = d.includes(".") && !d.startsWith(".") && !d.endsWith(".") && !d.includes("..")
 
 fn senhaValida(s: string) -> bool = regrasDaSenha(s.slice(0, 128)).filter(r => !r.ok).length == 0
 

@@ -3,7 +3,8 @@ import type { GraficoDeDias, PainelDeMetricas, Resumo } from '../app.contract.d.
 
 const milhar = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const umaCasa = (n: number) => n.toFixed(1).replace('.', ',').replace(',0', '');
-const numero = (n: number) => (n >= 1e6 ? `${umaCasa(n / 1e6)} mi` : n >= 1e4 ? `${umaCasa(n / 1e3)} mil` : milhar(n));
+// From 999.950 on, "mil" would round to "1000 mil": that is "1 mi".
+const numero = (n: number) => (n >= 999_950 ? `${umaCasa(n / 1e6)} mi` : n >= 1e4 ? `${umaCasa(n / 1e3)} mil` : milhar(n));
 const porcento = (x: number | null) => (x === null ? '—' : `${Math.round(x * 100)}%`);
 const duracao = (ms: number) => (ms ? (ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`) : '—');
 const segundos = (ms: number) => `${(ms / 1000).toFixed(ms && ms < 1000 ? 1 : 0)} s`;

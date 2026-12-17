@@ -1,7 +1,7 @@
 // Patrocínio: the files of the entities this account manages (a student union; the developers manage
 // every one). A calendar (.ics) becomes the events USPapo answers with. Sending and downloading a
 // file need a file picker, which no host here has (docs/fluxos.md).
-use Botao, BotaoDeIcone, Interruptor, Erro, Cartao, Carregando, Estado, Corpo, Suave, Legenda, Detalhe, Titulo from "../ui/base.contract"
+use Botao, BotaoDeIcone, BotaoDeAlternar, Interruptor, Erro, Cartao, Carregando, Estado, Corpo, Suave, Legenda, Detalhe, Titulo from "../ui/base.contract"
 use Icone from "../ui/desenhos.contract"
 use Campo from "./entrar.contract"
 use Entidade, ArquivoDaEntidade from "../nucleo/tipos.contract"
@@ -99,8 +99,8 @@ component Arquivo:
             text `${arquivo.eventos} evento${arquivo.eventos == 1 ? "" : "s"} · versão ${arquivo.versao} · ${tamanho(arquivo.bytes)}` class=Detalhe
             if data != "":
               text `Atualizado em ${data}` class=Legenda
-          BotaoDeIcone(icone="editar", rotulo=`Renomear ${arquivo.nome}`, tamanho=18, lado=32, ativo=false, press=editar(arquivo.id, arquivo.nome))
-          BotaoDeIcone(icone="lixo", rotulo=`Apagar ${arquivo.nome}`, tamanho=18, lado=32, ativo=confirmando, press=confirmar(arquivo.id))
+          BotaoDeIcone(icone="editar", rotulo=`Renomear ${arquivo.nome}`, tamanho=18, lado=44, ativo=false, press=editar(arquivo.id, arquivo.nome))
+          BotaoDeAlternar(icone="lixo", rotulo=`Apagar ${arquivo.nome}`, tamanho=18, lado=44, ligado=confirmando, press=confirmar(arquivo.id))
       Interruptor(ligado=arquivo.ativo, rotulo="Publicado no USPapo", press=publicar(arquivo.id, !arquivo.ativo))
       if confirmando:
         text `Apagar remove o arquivo, as versões guardadas e ${arquivo.eventos == 1 ? "o evento" : `os ${arquivo.eventos} eventos`} do USPapo.` class=Legenda

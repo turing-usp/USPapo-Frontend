@@ -68,7 +68,7 @@ component Inicio:
               text "Temporária: fora do histórico e da memória" class=Legenda
           if avisoTitulo != "":
             column opacity=(entrando ? 0 : 1) translate=(entrando ? "0px 16px" : "0px 0px") transition=(parado ? "none" : "opacity 320ms cubic-bezier(0.2,0,0,1) 40ms, translate 360ms cubic-bezier(0.2,0,0,1) 40ms"):
-              CartaoDoAviso(titulo=avisoTitulo, apoio=avisoApoio, patrocinado=patrocinado, grande=false, press=abrirAviso)
+              CartaoDoAviso(titulo=avisoTitulo, apoio=avisoApoio, patrocinado=patrocinado, grande=false, acao="Abrir", press=abrirAviso)
           column flex-direction=(largo ? "row" : "column") align-items=(largo ? "flex-start" : "stretch") gap=(largo ? 32 : 16):
             column flex=(largo ? 1.2 : 0) min-width=0 opacity=(entrando ? 0 : 1) translate=(entrando ? "0px 16px" : "0px 0px") transition=(parado ? "none" : "opacity 320ms cubic-bezier(0.2,0,0,1) 85ms, translate 360ms cubic-bezier(0.2,0,0,1) 85ms"):
               Grupo():

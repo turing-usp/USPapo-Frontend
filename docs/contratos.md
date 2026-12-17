@@ -12,7 +12,7 @@ o endereço do backend. Todas levam `Authorization: Bearer <token do Supabase>`.
 | Fonte | Rota | Quando |
 |---|---|---|
 | `iniciarTurno` | `POST /api/chat/iniciar` | ao enviar; `conversa_id` e `ordem` são criados no app, também no chat temporário. `pergunta`: o que o aluno digitou (nunca vazia, também com chip). `historico`: os últimos 5 pares {pergunta, resposta}. `anexo` `{tipo, id}`: o chip da pergunta (`assunto` com o id do "+", `aviso` com o id do comunicado, `widget` com a chave do widget ampliado; `{"tipo": "", "id": ""}` sem chip). A bolha mostra `perguntaVisivel`, a mesma regra de `pergunta_visivel` do backend. O backend troca cada fence do histórico por uma nota `[Widget <tipo> mostrado ao aluno: …]` |
-| `eventosDoTurno` | `GET /api/chat/eventos?conversa&ordem&desde` | a cada 350 ms enquanto responde |
+| `eventosDoTurno` | `GET /api/chat/eventos?conversa&ordem&desde` | a cada 350 ms enquanto responde. 400, 403, 404 e 410 encerram o turno na hora ("Essa resposta não está mais disponível"); queda de rede, 5xx e 429 seguem tentando por ~21 s e depois mostram "Sem conexão" |
 | `pararTurno` | `POST /api/chat/parar` | botão Parar |
 | `lerHoje` | `GET /api/hoje` | ao abrir o início e a cada 5 min enquanto ele está aberto |
 | `lerWidget` | `GET /api/widget/{tipo}` | uma vez por referência; ônibus de novo a cada 30 s, por 15 min |

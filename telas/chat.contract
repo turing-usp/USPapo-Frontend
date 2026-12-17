@@ -1,7 +1,7 @@
 // A conversation (T2–T4): the top bar (the mark that opens the drawer, the notice's pill, a new
 // chat), each turn's question in a tonal bubble, the answer loose on the surface with the orange
 // cursor after its last word, its actions and its closed stack of sources; the dock at the bottom.
-use BotaoDeIcone, Botao, Erro, Estado, Corpo, Suave, Legenda, Detalhe from "../ui/base.contract"
+use BotaoDeIcone, BotaoDeAlternar, Botao, Erro, Estado, Corpo, Suave, Legenda, Detalhe from "../ui/base.contract"
 use Icone, Logo, MarcaAnimada from "../ui/desenhos.contract"
 use RolagemDaConversa, ehWeb, Selecionavel, Tocavel, TocavelTonal, TocavelProximo from "../ui/plataforma.contract"
 use Rico from "../ui/rico.contract"
@@ -42,6 +42,7 @@ component Chat:
     revelado: number
     rascunho: string
     carregando: bool
+    falhouAoAbrir: bool
     temporario: bool
     notas: NotaDaqui[]
     avaliacaoFalha: number
@@ -62,6 +63,7 @@ component Chat:
     perguntarDoWidget: action(string)
     fontes: action(number)
     novo: action
+    lerDeNovo: action
     gaveta: action
     abrirAviso: action
     mais: action
@@ -74,7 +76,10 @@ component Chat:
     column width="100%" height="100%" position="relative":
       if !carregando && turnos.length == 0 && !respondendo:
         column flex=1 justify-content="center":
-          Estado(titulo="Conversa", mensagem="Não encontrei esta conversa.", acao="Novo chat", agir=novo)
+          if falhouAoAbrir:
+            Estado(titulo="Conversa", mensagem="Não consegui abrir esta conversa agora. Verifique sua internet.", acao="Tentar de novo", agir=lerDeNovo)
+          else:
+            Estado(titulo="Conversa", mensagem="Não encontrei esta conversa.", acao="Novo chat", agir=novo)
       else:
         RolagemDaConversa():
           column width="100%" max-width=768 margin-left="auto" margin-right="auto" gap=16 padding-left=16 padding-right=16 padding-top="calc(env(safe-area-inset-top) + 72px)" padding-bottom=(anexo == "" ? "calc(env(safe-area-inset-bottom) + 132px)" : "calc(env(safe-area-inset-bottom) + 176px)") box-sizing="border-box":
@@ -167,8 +172,8 @@ component Acoes:
       row align-items="center" gap=0 margin-left=-10:
         BotaoDeIcone(icone="copiar", rotulo="Copiar a resposta", tamanho=18, lado=40, ativo=false, press=copiar(semWidgets(turno.resposta)))
         if !temporario:
-          BotaoDeIcone(icone="like", rotulo="Gostei da resposta", tamanho=18, lado=40, ativo=(nota == "like"), press=avaliar(turno.ordem, "like"))
-          BotaoDeIcone(icone="dislike", rotulo="Não gostei da resposta", tamanho=18, lado=40, ativo=(nota == "dislike"), press=avaliar(turno.ordem, "dislike"))
+          BotaoDeAlternar(icone="like", rotulo="Gostei da resposta", tamanho=18, lado=40, ligado=(nota == "like"), press=avaliar(turno.ordem, "like"))
+          BotaoDeAlternar(icone="dislike", rotulo="Não gostei da resposta", tamanho=18, lado=40, ligado=(nota == "dislike"), press=avaliar(turno.ordem, "dislike"))
         if ehWeb():
           BotaoDeIcone(icone="compartilhar", rotulo="Compartilhar a resposta", tamanho=18, lado=40, ativo=false, press=compartilhar(semWidgets(turno.resposta)))
         column flex=1:
@@ -206,9 +211,10 @@ component Andamento:
   inject:
     parado: bool
   view:
-    row align-items="center" gap=12 aria-live="polite" opacity=(entra ? 0 : 1) translate=(entra ? "0px 6px" : "0px 0px") transition=(parado ? "none" : "opacity 240ms ease-out 80ms, translate 280ms cubic-bezier(0.2,0,0,1) 80ms"):
+    row align-items="center" gap=12 opacity=(entra ? 0 : 1) translate=(entra ? "0px 6px" : "0px 0px") transition=(parado ? "none" : "opacity 240ms ease-out 80ms, translate 280ms cubic-bezier(0.2,0,0,1) 80ms"):
       MarcaAnimada(d=d, altura=40, cor=(estado == "parado" ? "apoio" : "marca"))
-      column flex=1 gap=8 min-width=0:
+      // The live region is the status alone (read whole: one status, not a diff), not the mark or the button.
+      column flex=1 gap=8 min-width=0 aria-live="polite" aria-atomic=true:
         if estado == "pensando":
           column position="relative" align-self="flex-start" max-width="100%" opacity=(visivel ? 1 : 0.01) transition=(parado ? "none" : "opacity 200ms ease"):
             text texto font-family="MPLUS1p" font-size=16 line-height="24px" color="apoio" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"

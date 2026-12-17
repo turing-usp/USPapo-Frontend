@@ -13,15 +13,25 @@ fn iconeDoFato(t: string) -> string = ["hora", "h por", "semana", "turno"].filte
 
 fn apoioDoAviso(c: Comunicado) -> string = c.tipo == "patrocinio" ? `${c.patrocinador ?? "Empresa parceira"}, patrocinado` : ((c.pilula ?? "") == c.titulo ? "" : (c.pilula ?? ""))
 
+// A notice's picture is named by its title (Comunicado has no alt text); several are numbered.
+fn altDaImagem(titulo: string, i: number, total: number) -> string = total > 1 ? `${titulo}, imagem ${i + 1} de ${total}` : titulo
+
+// The card's name for a screen reader: what it is (a sponsorship is always said, even where only
+// the big card's corner writes it), the title, the support line once, and what a press does.
+fn rotuloDoAviso(titulo: string, apoio: string, patrocinado: bool, acao: string) -> string = `${patrocinado ? "Patrocinado" : "Aviso"}: ${titulo}${semPatrocinado(apoio) != "" ? `. ${semPatrocinado(apoio)}` : ""}. ${acao}.`
+fn semPatrocinado(apoio: string) -> string = apoio.endsWith(", patrocinado") ? apoio.slice(0, apoio.length - 13) : apoio
+
 component CartaoDoAviso:
   props:
     titulo: string
     apoio: string
     patrocinado: bool
     grande: bool
+    // What a press does, in words ("Abrir"; on the open notice, "Perguntar ao USPapo").
+    acao: string
     press: action
   view:
-    button press=press aria-label=(patrocinado ? `${titulo}. ${apoio}. Abrir.` : `Aviso: ${titulo}. Abrir.`) appearance="none" display="flex" class=TocavelTonal position="relative" flex-direction="column" justify-content=(grande ? "space-between" : "center") width="100%" height=(grande ? 190 : 96) padding-left=(grande ? 22 : 20) padding-right=20 padding-top=(grande ? 20 : 0) padding-bottom=(grande ? 20 : 0) border-radius=(grande ? 30 : 26) overflow="hidden" background-color=(patrocinado ? "aviso" : "peca") box-sizing="border-box":
+    button press=press aria-label=rotuloDoAviso(titulo, apoio, patrocinado, acao) appearance="none" display="flex" class=TocavelTonal position="relative" flex-direction="column" justify-content=(grande ? "space-between" : "center") width="100%" height=(grande ? 190 : 96) padding-left=(grande ? 22 : 20) padding-right=20 padding-top=(grande ? 20 : 0) padding-bottom=(grande ? 20 : 0) border-radius=(grande ? 30 : 26) overflow="hidden" background-color=(patrocinado ? "aviso" : "peca") box-sizing="border-box":
       if patrocinado:
         column position="absolute" right=0 bottom=0 opacity=0.35 pointer-events="none":
           Trilhas(cor="sobre-aviso", largura=(grande ? 240 : 150), altura=(grande ? 120 : 75))
@@ -75,9 +85,9 @@ component AvisoAberto:
     ocultar: action
   view:
     column gap=16:
-      CartaoDoAviso(titulo=comunicado.titulo, apoio=(comunicado.tipo == "patrocinio" ? comunicado.patrocinador ?? "" : apoioDoAviso(comunicado)), patrocinado=(comunicado.tipo == "patrocinio"), grande=true, press=perguntar)
-      for u in imagens key=u:
-        image u width="100%" aspect-ratio="16 / 9" object-fit="cover" border-radius=24 alt=""
+      CartaoDoAviso(titulo=comunicado.titulo, apoio=(comunicado.tipo == "patrocinio" ? comunicado.patrocinador ?? "" : apoioDoAviso(comunicado)), patrocinado=(comunicado.tipo == "patrocinio"), grande=true, acao="Perguntar ao USPapo", press=perguntar)
+      for u, i in imagens key=u:
+        image u width="100%" aspect-ratio="16 / 9" object-fit="cover" border-radius=24 alt=altDaImagem(comunicado.titulo, i, imagens.length)
       if blocos.filter(b => b.tipo != "lista" || comunicado.tipo != "patrocinio").length > 0:
         Rico(blocos=blocos.filter(b => b.tipo != "lista" || comunicado.tipo != "patrocinio"), quadros=quadros, refazer=refazer, cursor=false, escolher=escolher, ampliar=ampliar, atualizar=atualizar, abrir=abrir, perguntar=perguntarDoWidget, copiar=copiar)
       for b in blocos.filter(x => x.tipo == "lista" && comunicado.tipo == "patrocinio").slice(0, 2) key=b.id:
@@ -114,7 +124,7 @@ component Mural:
           if comunicados.length == 0:
             Estado(titulo="", mensagem="Nenhum aviso agora.", acao="", agir=voltar)
           for c in comunicados.filter(x => x.tipo == "patrocinio").slice(0, 1) key=c.id:
-            CartaoDoAviso(titulo=c.titulo, apoio=(c.patrocinador ?? ""), patrocinado=true, grande=true, press=abrir(c.id))
+            CartaoDoAviso(titulo=c.titulo, apoio=(c.patrocinador ?? ""), patrocinado=true, grande=true, acao="Abrir", press=abrir(c.id))
           Grupo():
             for c, i in comunicados.filter(x => x.tipo != "patrocinio") key=c.id:
               FileiraDeToque(icone="sino", texto=c.titulo, apoio=((c.pilula ?? "") != c.titulo ? c.pilula ?? "" : ""), posicao=posicaoNoGrupo(i, comunicados.filter(x => x.tipo != "patrocinio").length), valor=(lidos.includes(c.id) ? "" : "novo"), fim="seta", press=abrir(c.id))

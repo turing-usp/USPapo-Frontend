@@ -63,7 +63,7 @@ component Assinatura:
   inject:
     escuro: bool
   view:
-    row align-items="center" justify-content=(inicio ? "flex-start" : "center") aria-label="Desenvolvido pelo Turing USP":
+    row align-items="center" justify-content=(inicio ? "flex-start" : "center") role="img" aria-label="Desenvolvido pelo Turing USP":
       TuringWordmark(tamanho=92, branco=escuro)
 
 // The only loader in the app: the blades turning (the root's frame clock, `dCarregando`).
@@ -110,7 +110,8 @@ component ConteudoDoBotao:
         Icone(nome=icone, cor=cor, tamanho=(compacto ? 18 : 20), traco=1.8)
       text rotulo font-family="Changa" font-weight=500 font-size=(compacto ? 15 : 16) line-height="24px" color=cor white-space="nowrap"
 
-// An icon button: round and bare, `lado` across; the active one in the highlight color.
+// An icon button: round and bare, `lado` across; the active one in the highlight color. An action,
+// not a switch: one that stays on or off is BotaoDeAlternar (a screen reader says "pressed" only there).
 component BotaoDeIcone:
   props:
     icone: string
@@ -120,8 +121,21 @@ component BotaoDeIcone:
     ativo: bool
     press: action
   view:
-    button press=press aria-label=rotulo aria-pressed=ativo appearance="none" display="flex" class=TocavelProximo width=lado height=lado border-radius=9999 align-items="center" justify-content="center" flex-shrink=0 box-sizing="border-box":
+    button press=press aria-label=rotulo appearance="none" display="flex" class=TocavelProximo width=lado height=lado border-radius=9999 align-items="center" justify-content="center" flex-shrink=0 box-sizing="border-box":
       Icone(nome=icone, cor=(ativo ? "destaque" : "texto"), tamanho=tamanho, traco=1.8)
+
+// An icon button that stays on or off (a rating): the same look, announced as pressed or not.
+component BotaoDeAlternar:
+  props:
+    icone: string
+    rotulo: string
+    tamanho: number
+    lado: number
+    ligado: bool
+    press: action
+  view:
+    button press=press aria-label=rotulo aria-pressed=ligado appearance="none" display="flex" class=TocavelProximo width=lado height=lado border-radius=9999 align-items="center" justify-content="center" flex-shrink=0 box-sizing="border-box":
+      Icone(nome=icone, cor=(ligado ? "destaque" : "texto"), tamanho=tamanho, traco=1.8)
 
 // A round tonal icon button (44): the viewer's controls, the sheet's side actions.
 component BotaoRedondo:
@@ -194,7 +208,7 @@ component FileiraDeToque:
     fim: string
     press: action
   view:
-    button press=press aria-label=(apoio != "" ? `${texto}, ${apoio}` : texto) appearance="none" display="flex" class=TocavelTonal flex-direction="row" align-items="center" gap=14 min-height=60 width="100%" padding-left=16 padding-right=14 padding-top=8 padding-bottom=8 border-top-left-radius=raioTopo(posicao) border-top-right-radius=raioTopo(posicao) border-bottom-left-radius=raioBase(posicao) border-bottom-right-radius=raioBase(posicao) box-sizing="border-box":
+    button press=press aria-label=(apoio != "" ? (valor != "" ? `${texto}, ${apoio}, ${valor}` : `${texto}, ${apoio}`) : (valor != "" ? `${texto}, ${valor}` : texto)) appearance="none" display="flex" class=TocavelTonal flex-direction="row" align-items="center" gap=14 min-height=60 width="100%" padding-left=16 padding-right=14 padding-top=8 padding-bottom=8 border-top-left-radius=raioTopo(posicao) border-top-right-radius=raioTopo(posicao) border-bottom-left-radius=raioBase(posicao) border-bottom-right-radius=raioBase(posicao) box-sizing="border-box":
       if icone != "":
         Icone(nome=icone, cor="texto", tamanho=20, traco=1.8)
       column flex=1 min-width=0 align-items="flex-start":
@@ -231,6 +245,16 @@ component Erro:
       column padding-top=1:
         Icone(nome="alerta", cor="marca", tamanho=17, traco=2)
       text mensagem class=Suave color="texto" flex-shrink=1 text-align=(centro ? "center" : "start")
+
+// A confirmation for screen readers whose visible form is elsewhere (a row's caption, a new title):
+// always mounted and out of the layout (a 1px box, in rem), so the change of `texto` is what gets announced.
+component Anuncio:
+  props:
+    texto: string
+  view:
+    row role="status" aria-live="polite" aria-atomic=true position="absolute" width="0.0625rem" height=1 overflow="hidden" pointer-events="none":
+      if texto != "":
+        text texto white-space="nowrap"
 
 // A centered column at the page's measure: 1024, or 768 for the chat.
 component Coluna:

@@ -85,7 +85,7 @@ component Colunas:
           text "0" class=Detalhe
         row flex=1 min-width=0 height=140 align-items="flex-end" gap=2 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="linha":
           for d, i in grafico.dias key=d.dia:
-            column flex=1 min-width=0 max-width=24 height=(d.parte * 139) border-top-left-radius=4 border-top-right-radius=4 background-color="destaque" title=`${d.dia}: ${d.valor}` aria-label=`${d.dia}: ${d.valor}`:
+            column flex=1 min-width=0 max-width=24 height=(d.parte * 139) border-top-left-radius=4 border-top-right-radius=4 background-color="destaque" title=`${d.dia}: ${d.valor}` role="img" aria-label=`${d.dia}: ${d.valor}`:
       row justify-content="space-between" padding-left=50:
         text (grafico.dias.map(d => d.dia).at(0) ?? "") class=Detalhe
         text (grafico.dias.length > 1 ? (grafico.dias.map(d => d.dia).at(grafico.dias.length - 1) ?? "") : "") class=Detalhe
@@ -128,7 +128,7 @@ component ItemAvaliado:
     abrir: action
   view:
     column gap=8 padding=12 border-radius=16 background-color="folha":
-      button press=abrir aria-expanded=aberto aria-label=a.pergunta appearance="none" display="flex" class=Tocavel flex-direction="row" align-items="center" gap=8 border-radius=8 width="100%":
+      button press=abrir aria-expanded=aberto aria-label=`${a.tipo == "like" ? "Útil" : "Não útil"}: ${a.pergunta}. ${a.detalhe}` appearance="none" display="flex" class=Tocavel flex-direction="row" align-items="center" gap=8 border-radius=8 width="100%":
         Icone(nome=(a.tipo == "like" ? "like" : "dislike"), cor=(a.tipo == "like" ? "destaque" : "texto"), tamanho=18, traco=1.8)
         column flex=1 min-width=0 align-items="flex-start":
           text a.pergunta class=Suave color="texto" text-align="start"

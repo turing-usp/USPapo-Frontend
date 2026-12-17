@@ -22,7 +22,7 @@ component Widget:
     copiar: action(string)
   view:
     if quadro.estado != "sumiu":
-      column position="relative" gap=4 aria-label=quadro.titulo:
+      column position="relative" gap=4 role="group" aria-label=quadro.titulo:
         column min-height=(quadro.estado == "pronto" ? 0 : quadro.reserva):
           if quadro.estado == "pronto":
             CorpoDoWidget(quadro=quadro, abrir=abrir, escolher=escolher, perguntar=perguntar, copiar=copiar)
@@ -53,7 +53,7 @@ component BotaoRedondoPequeno:
     ativo: bool
     press: action
   view:
-    button press=press aria-label=rotulo aria-pressed=ativo appearance="none" display="flex" class=TocavelProximo width=40 height=40 border-radius=9999 align-items="center" justify-content="center" background-color=(ativo ? "destaque.fraco" : "peca") box-sizing="border-box":
+    button press=press aria-label=rotulo aria-busy=ativo appearance="none" display="flex" class=TocavelProximo width=40 height=40 border-radius=9999 align-items="center" justify-content="center" background-color=(ativo ? "destaque.fraco" : "peca") box-sizing="border-box":
       Icone(nome=icone, cor=(ativo ? "destaque" : "texto"), tamanho=18, traco=1.8)
 
 // What each type puts in the flow; nucleo/widgets.ts says what goes in each field.
@@ -82,16 +82,19 @@ component CorpoDoWidget:
                 text c.a font-family="RobotoMono" font-size=(13 * quadro.z) line-height=1.385 color=(c.ativa ? "sobre-marca" : "texto")
           if quadro.tipo == "cardapio" && quadro.sub != "":
             text quadro.sub font-family="MPLUS1p" font-size=(15 * quadro.z) line-height=1.467 color="texto" margin-left=(6 * quadro.z)
-      if quadro.tipo == "curriculo" && quadro.filas.length > 0:
-        for f in quadro.filas key=f.id:
-          row gap=8 padding=12 border-radius=16 background-color="peca" aria-live="polite":
-            column flex=1 min-width=0 gap=2:
-              row flex-wrap="wrap" align-items="baseline" column-gap=8:
-                text f.a font-family="RobotoMono" font-size=(14 * quadro.z) line-height=1.429 color="texto"
-                text f.b font-family="MPLUS1p" font-size=(14 * quadro.z) line-height=1.429 color="texto" flex-shrink=1
-              text f.c class=Detalhe font-size=(12 * quadro.z) line-height=1.417
-              text f.d class=Legenda color="texto" font-size=(12 * quadro.z) line-height=1.417
-            BotaoDeIcone(icone="fechar", rotulo="Fechar os requisitos", tamanho=16, lado=32, ativo=false, press=escolher(quadro.chave, ""))
+      // One live region for the requirements a chip opens (not one per row: each would speak on its
+      // own). It stays mounted while empty, so its first rows are announced; the margin takes back the gap.
+      if quadro.tipo == "curriculo":
+        column gap=(12 * quadro.z) margin-top=(quadro.filas.length > 0 ? 0 : -12 * quadro.z) aria-live="polite":
+          for f in quadro.filas key=f.id:
+            row gap=8 padding=12 border-radius=16 background-color="peca":
+              column flex=1 min-width=0 gap=2:
+                row flex-wrap="wrap" align-items="baseline" column-gap=8:
+                  text f.a font-family="RobotoMono" font-size=(14 * quadro.z) line-height=1.429 color="texto"
+                  text f.b font-family="MPLUS1p" font-size=(14 * quadro.z) line-height=1.429 color="texto" flex-shrink=1
+                text f.c class=Detalhe font-size=(12 * quadro.z) line-height=1.417
+                text f.d class=Legenda color="texto" font-size=(12 * quadro.z) line-height=1.417
+              BotaoDeIcone(icone="fechar", rotulo="Fechar os requisitos", tamanho=16, lado=32, ativo=false, press=escolher(quadro.chave, ""))
       if quadro.tipo == "avaliacao":
         for f in quadro.filas key=f.id:
           NotaGrande(fila=f, z=quadro.z)
@@ -177,7 +180,7 @@ component ReguaDeOnibus:
     fila: FilaDoWidget
     z: number
   view:
-    column gap=(6 * z) aria-label=fila.rotulo:
+    column gap=(6 * z):
       row flex-wrap="wrap" align-items="baseline" column-gap=4:
         if fila.a != "":
           text "O" font-family="MPLUS1p" font-size=(15 * z) line-height=1.467 color="texto"
@@ -186,7 +189,8 @@ component ReguaDeOnibus:
         else:
           text `E de volta, para ${fila.b}:` font-family="MPLUS1p" font-size=(15 * z) line-height=1.467 color="texto"
       if fila.quesitos.length > 0:
-        column position="relative" height=((58 + 18 * fila.numero) * z) aria-hidden=true:
+        // The drawing is an image whose text is the whole schedule (a label on a plain box is not read).
+        column position="relative" height=((58 + 18 * fila.numero) * z) role="img" aria-label=fila.rotulo:
           column position="absolute" top=(17 * z) left=0 right=0 height=2 border-radius=1 background-color="trilho":
           column position="absolute" top=0 bottom=0 left=(18 * z) right=(30 * z):
             for k in fila.quesitos key=k.id:
@@ -261,7 +265,7 @@ component NotaGrande:
     fila: FilaDoWidget
     z: number
   view:
-    column gap=(12 * z) aria-label=fila.rotulo:
+    column gap=(12 * z) role="group" aria-label=fila.rotulo:
       row align-items="center" gap=(12 * z):
         text fila.valor font-family="Changa" font-weight=500 font-size=(44 * z) line-height=1.091 color="texto"
         column flex=1 min-width=0:
@@ -335,7 +339,7 @@ component VisualizadorDeWidget:
     largo: bool
     parado: bool
   view:
-    column opacity=(visivel ? 1 : 0.01) scale=(visivel ? 1 : 0.94) transition=(parado ? "none" : "opacity 180ms ease, scale 260ms cubic-bezier(0.2,0,0,1)") position="absolute" top=(largo ? 12 : 0) right=(largo ? 12 : 0) bottom=(largo ? 12 : 0) left=(largo ? "auto" : "0px") width=(largo ? "392px" : "auto") z-index=55 background-color="folha" border-top-left-radius=(largo ? 0 : 34) border-top-right-radius=(largo ? 30 : 34) border-bottom-right-radius=(largo ? 30 : 34) border-bottom-left-radius=(largo ? 0 : 34) overflow="hidden" aria-label=quadro.titulo:
+    column opacity=(visivel ? 1 : 0.01) scale=(visivel ? 1 : 0.94) transition=(parado ? "none" : "opacity 180ms ease, scale 260ms cubic-bezier(0.2,0,0,1)") position="absolute" top=(largo ? 12 : 0) right=(largo ? 12 : 0) bottom=(largo ? 12 : 0) left=(largo ? "auto" : "0px") width=(largo ? "392px" : "auto") z-index=55 background-color="folha" border-top-left-radius=(largo ? 0 : 34) border-top-right-radius=(largo ? 30 : 34) border-bottom-right-radius=(largo ? 30 : 34) border-bottom-left-radius=(largo ? 0 : 34) overflow="hidden" role="region" aria-label=quadro.titulo:
       // One scroller an axis: Android pans a `scroll` in one direction.
       scroll width="100%" height="100%":
         column min-height="100%" justify-content="center" padding-top=(largo ? "76px" : "calc(env(safe-area-inset-top) + 76px)") padding-bottom=(largo ? "24px" : "calc(env(safe-area-inset-bottom) + 120px)") box-sizing="border-box":

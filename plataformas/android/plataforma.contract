@@ -48,10 +48,6 @@ component Linha:
       if cursor:
         column width=3 height=(tamanho + 2) margin-left=2 margin-bottom=3 border-radius=1 background-color="marca" aria-hidden=true:
 
-// The drawer's search field.
-style CampoDeBusca:
-  border-width=2 border-style="solid" border-color="transparent"
-
 // Whether this is the website (its settings have no haptics).
 fn ehWeb() -> bool = false
 // The `plataformas` value an announcement names for this host.

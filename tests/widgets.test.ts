@@ -73,6 +73,14 @@ describe('calendar', () => {
     expect(q.titulo).toBe('Semana · 26/10 a 01/11');
     expect(q.pecas.filter((p) => p.y === 0 && p.fonte === 'mono').map((p) => p.texto)).toEqual(['seg 26', 'ter 27', 'qua 28', 'qui 29', 'sex 30']);
   });
+  test('an event that crosses midnight is a timed block on each of its days, never all-day', () => {
+    // The backend slices it per day (agenda._fatia_do_dia): 22:00–24:00, then 00:00–02:00.
+    const noite = (data: string, dia: string, inicio: string, fim: string) => ({ ...evento('9', data, dia, false), inicio, fim });
+    const q = desenhar('calendario x=1', { visao: 'semana', de: '2026-10-26', ate: '2026-11-01', grupos: grupo, fontes: [], itens: [
+      noite('2026-10-29', 'qui', '22:00', '24:00'), noite('2026-10-30', 'sex', '00:00', '02:00')] });
+    expect(q.pecas.filter((p) => p.fonte === 'mono' && /h/.test(p.texto) && p.x === 0).map((p) => p.texto)).toEqual(['0h', '22h']);
+    expect(q.pecas.filter((p) => p.texto === 'Evento 9' && p.linhas === 3).length).toBe(2);
+  });
   test('more than three disciplines: one day at a time, today first, a day picked by chip', () => {
     const cinco = ['MAC0110', 'MAT2454', 'MAC0329', 'FIS0101', 'QUI0101'];
     const g = cinco.map((s) => ({ chave: s, tipo: 'aula', nome: s, detalhe: '', patrocinado: false }));

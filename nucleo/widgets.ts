@@ -10,13 +10,11 @@ import type {
   LinhaDaParada, PecaDoWidget, PedidoDeWidget, PontoDoLugar, QuadroDoWidget, RefeicaoDoCardapio, Requisito, RiscoDoWidget,
   TurmaDaSala,
 } from '../app.contract.d.ts';
+import { item } from './lista';
 
 /** Days since the epoch <-> civil dates, and an ISO instant in ms (app.ts's own). */
 export type Datas = { dias: (a: number, m: number, d: number) => number; ms: (iso: string) => number };
 
-function item<T>(xs: readonly T[], i: number): T | undefined {
-  return xs.slice(i, i + 1).pop();
-}
 const doisDigitos = (n: number) => `${n < 10 ? '0' : ''}${n}`;
 
 // ---- References ------------------------------------------------------------------------------
