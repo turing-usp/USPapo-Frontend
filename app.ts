@@ -6,6 +6,7 @@ import type { Hoje, LinhaDeHoje } from './app.contract.d.ts';
 import type { DadosDoWidget, PedidoDeWidget, QuadroDoWidget, Requisito } from './app.contract.d.ts';
 import type { PainelDeMetricas, Resumo } from './app.contract.d.ts';
 import { comFormulas } from './nucleo/formulas';
+import { semHtml, semTags } from './nucleo/html';
 import { item } from './nucleo/lista';
 import { painelDoResumo } from './nucleo/metricas';
 import { larguraDasColunas } from './nucleo/tabelas';
@@ -80,9 +81,11 @@ function celulas(linha: string): string[] {
 /**
  * An answer as blocks: headings, paragraphs, lists, quotes, code, rules, tables and the
  * `uspapo-*` widget fences (lib/widgets in the old app: `tipo`, and `campos` as `a=b c=d`).
+ * HTML the model wrote counts as its Markdown (nucleo/html.ts).
  */
 export function blocosDaResposta(texto: string, escrevendo: boolean, largura: number): Bloco[] {
-  const linhas = (escrevendo ? selar(comFormulas(texto)) : comFormulas(texto)).replace(/\r\n?/g, '\n').split('\n');
+  const limpo = semHtml(comFormulas(texto), escrevendo);
+  const linhas = (escrevendo ? selar(limpo) : limpo).replace(/\r\n?/g, '\n').split('\n');
   const saida: Bloco[] = [];
   let i = 0;
   while (i < linhas.length) {
@@ -319,7 +322,7 @@ export function painelDeMetricas(resumo: Resumo, offset: number): PainelDeMetric
 
 /** An answer's text without its widget fences (what a search reads). */
 function semCercas(texto: string): string {
-  return texto.replace(/```uspapo-[\s\S]*?(```|$)/g, ' ').replace(/[*_`#>|]/g, ' ').replace(/\s+/g, ' ');
+  return semTags(texto.replace(/```uspapo-[\s\S]*?(```|$)/g, ' ')).replace(/[*_`#>|]/g, ' ').replace(/\s+/g, ' ');
 }
 
 /** Where `termo` (folded) first shows in `texto`: about 90 characters around it, the term apart. */

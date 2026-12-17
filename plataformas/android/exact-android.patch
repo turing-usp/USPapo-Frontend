@@ -15,7 +15,7 @@ its node moves, and none on an invisible pressable; a child a gesture or transit
 no longer hides its parent's background (it left ghost trails where a dragged screen had been);
 a rounded node with `overflow: hidden` clips its children to its rounded shape (a clipRect let an
 opaque child paint square corners over it);
-no edge stretch on overscroll; slower, eased predictive-back settles. One web-compiler change: `translate` transitions.
+no edge stretch on overscroll; slower, eased predictive-back settles. A drag along a sideways scroller (a wide table) that can still move that way cancels the screen's `swipe` instead of being taken by it. One web-compiler change: `translate` transitions.
 Base: 1a938ab224b9c82ca812321c11fa2da48b9ca252
 
 diff --git a/Cargo.lock b/Cargo.lock
@@ -467,7 +467,7 @@ index 4f10c659..aab07872 100644
          deadlineWake.onDestroy()
          if (::dialogHost.isInitialized) dialogHost.onDestroy()
 diff --git a/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt b/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt
-index 105091dc..8a4b3153 100644
+index 105091dc..1062cdbf 100644
 --- a/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt
 +++ b/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt
 @@ -157,6 +157,9 @@ class ExactCanvasView(
@@ -480,7 +480,27 @@ index 105091dc..8a4b3153 100644
      }
  
      internal fun exposedAccessibilityIds(): Set<Int> = ax.exposedVirtualIds()
-@@ -481,6 +484,54 @@ class ExactCanvasView(
+@@ -201,6 +204,19 @@ class ExactCanvasView(
+         rippleNodeGen = 0
+     }
+ 
++    /** USPapo patch: whether the drag so far is sideways and a scroller under the finger can still go that way. */
++    private fun sideScrollTakes(event: MotionEvent): Boolean {
++        val hit = downHit ?: return false
++        val dx = event.x - downX
++        val totalDx = abs(dx)
++        val totalDy = abs(event.y - downY)
++        if (totalDx <= totalDy || totalDx < 1f) return false
++        val lock = hit.choose(scene, totalDx, totalDy)
++        if (lock.axis != SCROLL_AXIS_X) return false
++        val node = scene.nodes[lock.nodeId] ?: return false
++        return if (dx > 0f) node.scrollX > 0f else node.scrollX < node.maxScrollX
++    }
++
+     private fun cancelActivePress() {
+         downTargetId = 0
+         downTargetGen = 0
+@@ -481,6 +497,54 @@ class ExactCanvasView(
          invalidate()
      }
  
@@ -535,7 +555,7 @@ index 105091dc..8a4b3153 100644
      fun destroyGestures() {
          gestures.destroy()
      }
-@@ -617,6 +668,16 @@ class ExactCanvasView(
+@@ -617,6 +681,16 @@ class ExactCanvasView(
      private val rippleCorners = FloatArray(4)
      private var rippleNodeId = 0
      private var rippleNodeGen = 0
@@ -552,7 +572,7 @@ index 105091dc..8a4b3153 100644
  
      private var predictiveBack: PredictiveBackController? = null
      private var pbRender: ExactPredictiveBackRenderer? = null
-@@ -695,7 +756,7 @@ class ExactCanvasView(
+@@ -695,7 +769,7 @@ class ExactCanvasView(
  
      private fun drawPressRipple(canvas: Canvas) {
          if (rippleNodeId == 0) return
@@ -561,7 +581,7 @@ index 105091dc..8a4b3153 100644
              clearPressRipple()
              return
          }
-@@ -980,6 +1041,7 @@ class ExactCanvasView(
+@@ -980,6 +1054,7 @@ class ExactCanvasView(
          if (node.isScrollable) {
              val scSave = canvas.save()
              canvas.clipRect(0f, 0f, wPx, hPx)
@@ -569,7 +589,7 @@ index 105091dc..8a4b3153 100644
              val scrollX = node.scrollX
              val scrollY = node.scrollY
              canvas.translate(-(scrollX * density).roundToInt().toFloat(), -(scrollY * density).roundToInt().toFloat())
-@@ -1026,6 +1088,7 @@ class ExactCanvasView(
+@@ -1026,6 +1101,7 @@ class ExactCanvasView(
                          (node.clipX + node.clipW) * density,
                          (node.clipY + node.clipH) * density,
                      )
@@ -577,7 +597,7 @@ index 105091dc..8a4b3153 100644
                  }
              } else {
                  -1
-@@ -1175,9 +1238,10 @@ class ExactCanvasView(
+@@ -1175,9 +1251,10 @@ class ExactCanvasView(
                      gestures.onTouchEvent(event, hits.gestureChain(), hits.scrollId)
                  }
                  val pressed = scene.nodes[downTargetId]
@@ -589,7 +609,18 @@ index 105091dc..8a4b3153 100644
                      rippleCorners[0] = pressed.radiusTL * density
                      rippleCorners[1] = pressed.radiusTR * density
                      rippleCorners[2] = pressed.radiusBR * density
-@@ -1247,10 +1311,10 @@ class ExactCanvasView(
+@@ -1209,6 +1286,10 @@ class ExactCanvasView(
+             }
+             MotionEvent.ACTION_MOVE -> {
+                 if (gestures.hasGestures()) {
++                    // USPapo patch: a sideways scroller that can move the way the finger goes (a wide
++                    // table) has the touch before a screen's `swipe`, which would take any
++                    // horizontal drag, either way. At the scroller's end the swipe still gets it.
++                    if (!dragging && !gestures.claiming && sideScrollTakes(event)) gestures.cancelTouch()
+                     val decision = gestures.onTouchEvent(event, SceneNode.EMPTY_INTS, activeScrollId)
+                     if (decision == GestureController.TouchDecision.CLAIMED) {
+                         dragging = false
+@@ -1247,10 +1328,10 @@ class ExactCanvasView(
                                  reportVelocity(abs(dxPx) * 60f)
                                  invalidate()
                              } else if (dxPx > 0 && prev <= 0f) {
@@ -602,7 +633,7 @@ index 105091dc..8a4b3153 100644
                                  invalidate()
                              }
                          } else {
-@@ -1263,10 +1327,10 @@ class ExactCanvasView(
+@@ -1263,10 +1344,10 @@ class ExactCanvasView(
                                  reportVelocity(abs(dyPx) * 60f)
                                  invalidate()
                              } else if (dyPx > 0 && prev <= 0f) {
@@ -615,7 +646,16 @@ index 105091dc..8a4b3153 100644
                                  invalidate()
                              }
                          }
-@@ -1445,6 +1509,10 @@ class ExactCanvasView(
+@@ -1281,6 +1362,8 @@ class ExactCanvasView(
+                     val decision = gestures.onTouchEvent(event, SceneNode.EMPTY_INTS, activeScrollId)
+                     if (decision == GestureController.TouchDecision.CLAIMED) {
+                         dragging = false
++                        activeScrollAxis = SCROLL_AXIS_NONE
++                        downHit = null
+                         cancelActivePress()
+                         velocityTracker?.recycle()
+                         velocityTracker = null
+@@ -1445,6 +1528,10 @@ class ExactCanvasView(
      internal data class ScrollStepResult(val nextX: Float, val nextY: Float)
  
      internal companion object {
@@ -770,10 +810,31 @@ index a544a7ed..971021fa 100644
      fun forEachNodeId(@Suppress("UNUSED_PARAMETER") fn: (Int) -> Unit) {}
  }
 diff --git a/android/hybrid/app/src/main/java/exact/android/GestureController.kt b/android/hybrid/app/src/main/java/exact/android/GestureController.kt
-index 0b160770..e15f98cb 100644
+index 0b160770..661148fb 100644
 --- a/android/hybrid/app/src/main/java/exact/android/GestureController.kt
 +++ b/android/hybrid/app/src/main/java/exact/android/GestureController.kt
-@@ -345,7 +345,10 @@ class GestureController(
+@@ -223,6 +223,20 @@ class GestureController(
+         return false
+     }
+ 
++    /** USPapo patch: whether a gesture of this touch has begun (it has the touch from then on). */
++    val claiming: Boolean get() = gestureRecognized
++
++    /**
++     * USPapo patch: a scroller under the finger takes the touch (a table's sideways scroll under a
++     * `swipe(right)` screen): the gestures of this touch end as cancelled, and see no more of it.
++     */
++    fun cancelTouch() {
++        if (activeHitChain.isEmpty() || gestureRecognized) return
++        val now = nowSeconds()
++        for (pid in activePointerIds) stepPointer(pid, PHASE_CANCEL, 0f, 0f, now, EMPTY_LONGS)
++        resetTouchState()
++    }
++
+     fun hasGestures(): Boolean = registrations.isNotEmpty() || hasReorderLists() || reorderActive || liftedActive
+ 
+     fun transformFor(nodeId: Int): TransformState? {
+@@ -345,7 +359,10 @@ class GestureController(
          sheets.clear()
          for ((id, binding) in next) {
              val node = scene.nodes[id] ?: continue
@@ -784,7 +845,7 @@ index 0b160770..e15f98cb 100644
                  val gid = Native.gestureRegisterDsl(h, id.toLong(), binding.spec, binding.kind == HEIGHT_HANDLE)
                  if (gid <= 0) continue
                  registrations[id] = binding
-@@ -376,19 +379,23 @@ class GestureController(
+@@ -376,19 +393,23 @@ class GestureController(
                  val nowS = nowSeconds()
                  var wake = false
                  if ((smask and (1 shl 0)) != 0) {
@@ -813,7 +874,7 @@ index 0b160770..e15f98cb 100644
                  }
                  if (wake) ensureAnimating()
              }
-@@ -426,11 +433,11 @@ class GestureController(
+@@ -426,11 +447,11 @@ class GestureController(
          val node = scene.nodes[binding.target] ?: return
          if (binding.kind == HEIGHT_HANDLE) {
              if (id in settlements) return
@@ -1822,6 +1883,57 @@ index 3a2869ca..3cc4a2b6 100644
              self.pump_loader(now_ms);
              if !matches!(verdict, Verdict::Accepted | Verdict::Idle) {
                  return None;
+diff --git a/android/hybrid/tests/uspapo_tabela.rs b/android/hybrid/tests/uspapo_tabela.rs
+new file mode 100644
+index 00000000..d2016535
+--- /dev/null
++++ b/android/hybrid/tests/uspapo_tabela.rs
+@@ -0,0 +1,45 @@
++//! USPapo patch: an answer's wide table (a sideways `scroll` holding a column as wide as its
++//! cells) must report a content width past its viewport, inside the conversation's own scroller.
++
++mod wire;
++
++use exact_android::{FixedMeasure, Session};
++use exact_engine_api::{SafeAreaInsets, Viewport};
++use wire::Mirror;
++
++fn rolagem(src: &str) -> (f32, f32) {
++    let plan = contract::compile(src).expect("compile").encode();
++    let viewport = Viewport { width: 360.0, height: 640.0, font: 16.0 };
++    let mut session = Session::boot(&plan, 1, viewport, SafeAreaInsets::default(), FixedMeasure).unwrap();
++    let mut mirror = Mirror::default();
++    let delta = session.take_and_acknowledge_delta().expect("initial delta").to_vec();
++    mirror.apply(&delta);
++    let id = mirror.by_test_id("tabela").expect("tabela");
++    let node = &mirror.nodes[&id];
++    assert_ne!(node.flags & wire::SCROLLS, 0, "the table must scroll");
++    (node.content_width, node.frame[2])
++}
++
++#[test]
++fn a_table_wider_than_its_room_scrolls_sideways_inside_the_conversation_scroller() {
++    let src = r#"
++component App
++  view
++    scroll id="conversa" width="100%" height="100%"
++      column padding=20
++        column width="100%"
++          scroll overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" margin-bottom=14 width="100%" testId="tabela"
++            column width=640 box-sizing="border-box"
++              row
++                column width=160 flex-shrink=0 padding-right=12 box-sizing="border-box"
++                  text "a"
++                column width=160 flex-shrink=0 padding-right=12 box-sizing="border-box"
++                  text "b"
++                column width=160 flex-shrink=0 padding-right=12 box-sizing="border-box"
++                  text "c"
++                column width=160 flex-shrink=0 padding-right=12 box-sizing="border-box"
++                  text "d"
++"#;
++    let (conteudo, quadro) = rolagem(src);
++    assert!(conteudo - quadro >= 250.0, "content_width={conteudo} frame_w={quadro}");
++}
 diff --git a/android/tool/src/native_views/resources.rs b/android/tool/src/native_views/resources.rs
 index e328b44f..2659afbe 100644
 --- a/android/tool/src/native_views/resources.rs

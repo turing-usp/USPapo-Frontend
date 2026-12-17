@@ -18,6 +18,8 @@ fn retornoDoGoogle() -> string = "uspapofe://auth/callback"
 // static text, so each run's words wrap in a row, styled by their run. A word keeps its trailing
 // space only when the run goes on, so punctuation after a bold run stays attached; an empty word
 // before the run's end is a space of its own (a run that opens with one, or a double space).
+// A line break (`\n`, from a `<br>` or a list in a table cell) is a full-width box without height
+// between two words: nothing else fits beside it, so the words after it begin the next line.
 component Linha:
   props:
     trechos: Trecho[]
@@ -32,19 +34,22 @@ component Linha:
   view:
     row flex-wrap="wrap" align-items="flex-end" min-width=0:
       for r, i in trechos key=i:
-        for w, j in r.texto.slice(0, 4000).split(" ") key=j:
-          if w != "" || j < r.texto.slice(0, 4000).split(" ").length - 1:
-            if r.link != "":
-              link href=r.link text-decoration="none":
-                text (j < r.texto.slice(0, 4000).split(" ").length - 1 ? `${w} ` : w) font-family=familia font-weight=peso font-size=tamanho line-height=linha color="destaque" text-decoration-line="underline" white-space="pre"
-            elif r.codigo:
-              text (j < r.texto.slice(0, 4000).split(" ").length - 1 ? `${w} ` : w) font-family="RobotoMono" font-weight=400 font-size=(tamanho - 3) line-height=linha color=cor background-color="peca" white-space="pre"
-            elif r.destaque:
-              text (j < r.texto.slice(0, 4000).split(" ").length - 1 ? `${w} ` : w) font-family="MPLUS1p" font-weight=700 font-size=tamanho line-height=linha color="destaque" white-space="pre"
-            elif r.negrito:
-              text (j < r.texto.slice(0, 4000).split(" ").length - 1 ? `${w} ` : w) font-family="MPLUS1p" font-weight=700 font-size=tamanho line-height=linha color=(r.italico ? "apoio" : cor) text-decoration-line=(r.riscado ? "line-through" : "none") white-space="pre"
-            else:
-              text (j < r.texto.slice(0, 4000).split(" ").length - 1 ? `${w} ` : w) font-family=familia font-weight=peso font-size=tamanho line-height=linha color=(r.italico ? "apoio" : cor) text-decoration-line=(r.riscado ? "line-through" : "none") white-space="pre"
+        for s, q in r.texto.slice(0, 4000).split("\n") key=q:
+          if q > 0:
+            column width="100%" height=0 aria-hidden=true:
+          for w, j in s.split(" ") key=j:
+            if w != "" || j < s.split(" ").length - 1:
+              if r.link != "":
+                link href=r.link text-decoration="none":
+                  text (j < s.split(" ").length - 1 ? `${w} ` : w) font-family=familia font-weight=peso font-size=tamanho line-height=linha color="destaque" text-decoration-line="underline" white-space="pre"
+              elif r.codigo:
+                text (j < s.split(" ").length - 1 ? `${w} ` : w) font-family="RobotoMono" font-weight=400 font-size=(tamanho - 3) line-height=linha color=cor background-color="peca" white-space="pre"
+              elif r.destaque:
+                text (j < s.split(" ").length - 1 ? `${w} ` : w) font-family="MPLUS1p" font-weight=700 font-size=tamanho line-height=linha color="destaque" white-space="pre"
+              elif r.negrito:
+                text (j < s.split(" ").length - 1 ? `${w} ` : w) font-family="MPLUS1p" font-weight=700 font-size=tamanho line-height=linha color=(r.italico ? "apoio" : cor) text-decoration-line=(r.riscado ? "line-through" : "none") white-space="pre"
+              else:
+                text (j < s.split(" ").length - 1 ? `${w} ` : w) font-family=familia font-weight=peso font-size=tamanho line-height=linha color=(r.italico ? "apoio" : cor) text-decoration-line=(r.riscado ? "line-through" : "none") white-space="pre"
       if cursor:
         column width=3 height=(tamanho + 2) margin-left=2 margin-bottom=3 border-radius=1 background-color="marca" aria-hidden=true:
 
