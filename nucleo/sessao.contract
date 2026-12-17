@@ -192,12 +192,12 @@ members App
     verSenha = false
     erroAuth = ""
 
-  // To the password, whatever the e-mail: whether it has an account is never told here.
+  // To the password, whatever the e-mail: whether it has an account is never told here. Its field
+  // takes the focus as it appears (`foco` in telas/entrar.contract).
   action continuarEntrada:
     if formEmail.trim().includes("@") && formEmail.trim().includes("."):
       erroAuth = ""
       entradaPasso = 2
-      focus("senha")
     else:
       erroAuth = "Digite um e-mail válido."
   action trocarEmail:

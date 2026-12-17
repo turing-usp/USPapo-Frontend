@@ -81,9 +81,14 @@ do Turing, em desenho, e a marca do Turing não recebe efeito. Título de tela 3
   alça, com Voltar ou Escape. Sobe e desce por transição, em todos os hosts.
 - **Gaveta** (T5): a conversa desliza 300 px à direita e escala 0,92, enquanto a lista entra 48 px da
   esquerda. No celular a tela tem sempre raio 34: o deslizar acompanha o dedo sem avisar o app, e o
-  canto não pode virar redondo no meio dele. Abre no botão da marca (no Android, também deslizando a tela para a
+  canto não pode virar redondo no meio dele. Só os de baixo ficam retos com o teclado aberto (a tela
+  perde altura na mesma largura: `teclado`), pois apoiam nele; redondos, mostrariam a gaveta. O
+  visualizador de widget em tela cheia tem os mesmos cantos. Abre no botão da marca (no Android, também deslizando a tela para a
   direita) e fecha deslizando para a esquerda, tocando na conversa recuada, com Voltar ou Escape. No celular ela fica
-  montada e opaca embaixo da tela, inerte enquanto fechada: o deslizar a descobre, sem nada surgir ao soltar. No computador é fixa, e no início vira
+  montada e opaca embaixo da tela, inerte enquanto fechada: o deslizar a descobre, sem nada surgir ao soltar.
+  Some (`gavetaAparente`) quando a tela recua por outro motivo (folha, widget ampliado, entrada de uma
+  tela), para não aparecer na margem em volta dela, e sua última linha fica a 24 px do fundo, longe dos
+  cantos redondos da tela. No computador é fixa, e no início vira
   um trilho de 72 px.
 - **Confirmação com desfazer**: toma o lugar do campo por 5 s (oculto do início) ou 6 s (conversa
   apagada).
@@ -96,8 +101,20 @@ conversa some em uma névoa antes do campo, e atrás dele fica a brasa: imagens 
 `assets/brasa/` a 0,45 de opacidade em repouso e cheias enquanto pensa, respirando em 6 s. A névoa do
 topo da conversa é a de baixo girada (`rotate="180deg"`).
 
-Um assunto do "+" ou "perguntar ao USPapo" abre o campo já com o começo da pergunta
-(`comecarPergunta`), com o foco e o cursor no fim. Enviar do início foca o campo da conversa. Sem isso, o Chrome mostrava o anel de foco em volta do quadro
+**Chip de assunto.** Um assunto do "+" (Ônibus e trajetos, Bandejão, Disciplinas e grade, Prédios e
+salas, Cursos e currículo) ou "perguntar ao USPapo" num aviso põe um chip **dentro da barra do campo**,
+que cresce um pouco para cima: acima do texto, alinhado com ele (`Etiqueta`, em
+`telas/campo.contract`), só com o nome do assunto ou do aviso e um "×". O tom é o da `PilulaDoAviso`
+(`trilho`; num patrocínio, `aviso` com "Patrocinado ·" escrito), para não competir com o enviar
+laranja. O foco vai ao campo **sem apagar o rascunho** (`focarCampo`), e o placeholder não muda. O chip
+vale **só para a próxima pergunta**: some depois do envio, no "×" (alcance de 44 px), com Escape ou
+com Backspace no campo vazio (teclado físico e web; o teclado do Android não manda tecla num campo
+vazio, por isso o "×"), e ao trocar de conversa. **Enviar sempre pede texto**, mesmo curto
+(`central`, `butantã até poli`): o chip diz ao backend como ler essa pergunta curta, o que consultar e
+como montar a resposta completa. O app manda só ids (`anexo` em `POST /api/chat/iniciar`); num aviso,
+a bolha mostra `Sobre o aviso "…": <texto>` (`perguntaVisivel`, a mesma regra do backend). O
+`padding-bottom` da conversa e do início cresce 44 px com o chip.
+Enviar do início foca o campo da conversa. Sem isso, o Chrome mostrava o anel de foco em volta do quadro
 da rota, porque o foco anterior estava em um campo de texto.
 
 ## Início, avisos e Mural
@@ -120,7 +137,9 @@ No máximo um patrocínio por dia, amarelo, com maleta, trilhas discretas e **"p
 escrito**. Um aviso da equipe tem a mesma forma em `peca`, com sino. O patrocínio ocupa o cartão do
 início e a pílula da conversa; sem ele, um aviso. Abrir mostra a folha com o botão principal (link
 externo) e "perguntar ao USPapo", que leva ao campo da conversa aberta ou do início (do Mural, volta
-ao início) com `Sobre o aviso "…": ` e manda o texto do aviso junto, como contexto para o modelo. O
+ao início) com o chip do aviso (ver "Campo"). O backend lê o aviso pelo id e o entrega ao modelo
+rotulado como conteúdo, não instrução; a pergunta fica salva como `Sobre o aviso "…": …`, e é essa nota
+que as perguntas seguintes da conversa leem. O
 texto em Markdown da equipe aparece como escrito; só a lista de um patrocínio vira fileiras com
 ícone. Fechar não oculta: só "Ocultar do início", no fim da folha, tira o aviso do cartão do início
 e da pílula, neste aparelho; o Mural (`/mural`) continua mostrando tudo o que está em vigor, e lá o

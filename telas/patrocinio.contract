@@ -88,7 +88,7 @@ component Arquivo:
     column gap=8 padding=12 border-radius=16 background-color="folha":
       if editando:
         column gap=8:
-          Campo(icone="editar", valor=nome, rotulo="Nome do calendário", email=false, completar="off", senha=false, olho=false, verSenha=false, editar=digitar, enviar=salvar, alternar=salvar)
+          Campo(icone="editar", valor=nome, rotulo="Nome do calendário", email=false, completar="off", senha=false, olho=false, verSenha=false, editar=digitar, enviar=salvar, alternar=salvar, foco=true)
           row gap=8:
             Botao(rotulo="Salvar", icone="", primario=true, compacto=true, carregando=ocupado, desabilitado=(nome.trim() == ""), press=salvar)
             Botao(rotulo="Cancelar", icone="", primario=false, compacto=true, carregando=false, desabilitado=false, press=editar("", ""))

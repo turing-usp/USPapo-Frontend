@@ -98,6 +98,9 @@ backend nas fontes `/api`. Todo arquivo trocado declara os mesmos nomes.
 **Web e Linux.** As páginas saem prontas e com scripts embutidos; `scripts/site.py` gera a CSP com o
 hash de cada um. O programa Linux serve esse mesmo build em `127.0.0.1` (primeira porta livre de
 47815 a 47818) e encaminha `/api`. A porta é fixa porque o navegador guarda dados por origem.
+Um endereço com barra no fim (`/login/`) é redirecionado (308) para o sem barra: nele a página pronta e
+o app no navegador discordavam da rota, e a primeira tecla trocava a tela inteira (o campo perdia o
+texto e o foco).
 
 **Android.** O que o motor do Exact impõe, e como o app responde:
 
@@ -128,7 +131,8 @@ opacidade, posição e cor de fundo (o host só animava `scale`); um nó com ges
 escrita; o campo nativo acompanha a tela que o contém e passa o teclado à próxima; `haptic`, `focus`,
 `blur` e `scrollIntoView`, que o host descartava; a onda do toque some quando o botão se move; um filho que um gesto ou uma transição move deixa de
 encobrir o fundo do pai (sem isso, a faixa que a tela deslizada descobre guardava os quadros
-anteriores); a
+anteriores); um nó arredondado com `overflow: hidden` recorta os filhos pela curva (o recorte era
+retangular, e um filho opaco pintava cantos quadrados sobre a tela recuada); a
 rolagem não estica a tela no fim; e o Voltar preditivo é mais lento e desacelerado. Uma mudança é do
 compilador da web, então o comando `exact` tem de ser instalado com o remendo aplicado: transições de
 `translate`. Cada item é candidato a ir para o projeto do Exact.

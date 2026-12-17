@@ -26,6 +26,9 @@ component Inicio:
     avisoApoio: string
     patrocinado: bool
     confirmacao: string
+    anexo: string
+    anexoPatrocinado: bool
+    tirarAnexo: action
     novas: string[]
     editar: action(string)
     enviar: action
@@ -45,7 +48,7 @@ component Inicio:
   view:
     column width="100%" height="100%" position="relative":
       scroll width="100%" height="100%":
-        column width="100%" max-width=(largo ? 752 : 560) margin-left="auto" margin-right="auto" gap=16 padding-left=16 padding-right=16 padding-top=(largo ? "40px" : "calc(env(safe-area-inset-top) + 16px)") padding-bottom="calc(env(safe-area-inset-bottom) + 120px)" box-sizing="border-box":
+        column width="100%" max-width=(largo ? 752 : 560) margin-left="auto" margin-right="auto" gap=16 padding-left=16 padding-right=16 padding-top=(largo ? "40px" : "calc(env(safe-area-inset-top) + 16px)") padding-bottom=(anexo == "" ? "calc(env(safe-area-inset-bottom) + 120px)" : "calc(env(safe-area-inset-bottom) + 164px)") box-sizing="border-box":
           row align-items="center" gap=14 min-height=88:
             if largo:
               Logo(tamanho=72, cor="marca")
@@ -93,7 +96,7 @@ component Inicio:
       if largo:
         row position="absolute" top=20 right=20:
           BotaoTemporario(ligado=temporario, press=alternarTemporario)
-      Doca(valor=rascunho, dica=(semRede ? "Escreva mesmo assim" : "Pergunte sobre a USP"), respondendo=false, pensando=false, confirmacao=confirmacao, editar=editar, enviar=enviar, parar=enviar, mais=mais, desfazer=desfazer)
+      Doca(valor=rascunho, dica=(semRede ? "Escreva mesmo assim" : "Pergunte sobre a USP"), respondendo=false, pensando=false, confirmacao=confirmacao, editar=editar, enviar=enviar, parar=enviar, mais=mais, desfazer=desfazer, anexo=anexo, anexoPatrocinado=anexoPatrocinado, tirar=tirarAnexo)
 
 component BotaoTemporario:
   props:

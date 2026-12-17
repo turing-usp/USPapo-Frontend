@@ -36,11 +36,13 @@ component Campo:
     editar: action(string)
     enviar: action
     alternar: action
+    // Takes the focus when it appears (the field a step opens on).
+    foco: bool
   view:
     row align-items="center" gap=12 min-height=60 padding-left=20 padding-right=14 border-radius=30 background-color="campo" box-sizing="border-box":
       Icone(nome=icone, cor="apoio", tamanho=20, traco=1.8)
       column flex=1 min-width=0:
-        input class=CampoNu value=valor input=editar submit=enviar type=((senha && !verSenha) ? "password" : "text") inputmode=(email ? "email" : "text") placeholder=rotulo aria-label=rotulo autocomplete=completar autocapitalize="none" width="100%" min-height=48 border-width=0 color="texto" font-family="MPLUS1p" font-size=16 padding=0
+        input class=CampoNu value=valor input=editar submit=enviar autofocus=foco type=((senha && !verSenha) ? "password" : "text") inputmode=(email ? "email" : "text") placeholder=rotulo aria-label=rotulo autocomplete=completar autocapitalize="none" width="100%" min-height=48 border-width=0 color="texto" font-family="MPLUS1p" font-size=16 padding=0
       if olho:
         button press=alternar aria-label=(verSenha ? "Ocultar senha" : "Mostrar senha") appearance="none" display="flex" class=TocavelProximo width=44 height=44 border-radius=9999 align-items="center" justify-content="center" box-sizing="border-box":
           Icone(nome=(verSenha ? "olhoFechado" : "olho"), cor="apoio", tamanho=20, traco=1.8)
@@ -110,7 +112,7 @@ component Entrar:
             GoogleG(tamanho=20)
             text "Continuar com o Google" font-family="Changa" font-weight=500 font-size=16 line-height="24px" color="texto"
           Divisor()
-        Campo(icone="envelope", valor=email, rotulo="E-mail", email=true, completar="email", senha=false, olho=false, verSenha=false, editar=editarEmail, enviar=continuar, alternar=alternarSenha)
+        Campo(icone="envelope", valor=email, rotulo="E-mail", email=true, completar="email", senha=false, olho=false, verSenha=false, editar=editarEmail, enviar=continuar, alternar=alternarSenha, foco=false)
         if erro != "":
           Erro(mensagem=erro, centro=true)
         Botao(rotulo="Continuar com e-mail", icone="", primario=true, compacto=false, carregando=false, desabilitado=(email.trim() == ""), press=continuar)
@@ -120,7 +122,7 @@ component Entrar:
           Icone(nome="envelope", cor="apoio", tamanho=18, traco=1.8)
           text email.trim() font-family="RobotoMono" font-size=14 line-height="20px" color="texto"
           Icone(nome="editar", cor="apoio", tamanho=16, traco=1.8)
-        Campo(icone="cadeado", valor=senha, rotulo="Senha", email=false, completar="current-password", senha=true, olho=true, verSenha=verSenha, editar=editarSenha, enviar=entrar, alternar=alternarSenha)
+        Campo(icone="cadeado", valor=senha, rotulo="Senha", email=false, completar="current-password", senha=true, olho=true, verSenha=verSenha, editar=editarSenha, enviar=entrar, alternar=alternarSenha, foco=true)
         if erro != "":
           Erro(mensagem=erro, centro=true)
         Botao(rotulo="Entrar", icone="", primario=true, compacto=false, carregando=carregando, desabilitado=false, press=entrar)
@@ -153,11 +155,11 @@ component Cadastro:
         Botao(rotulo="Ir para o login", icone="", primario=true, compacto=false, carregando=false, desabilitado=false, press=irEntrar)
       else:
         text "Crie sua conta" class=Titulo text-align="center" role="heading" aria-level=1
-        Campo(icone="usuario", valor=nome, rotulo="Nome", email=false, completar="name", senha=false, olho=false, verSenha=false, editar=editarNome, enviar=cadastrar, alternar=alternarSenha)
-        Campo(icone="envelope", valor=email, rotulo="E-mail", email=true, completar="email", senha=false, olho=false, verSenha=false, editar=editarEmail, enviar=cadastrar, alternar=alternarSenha)
-        Campo(icone="cadeado", valor=senha, rotulo="Senha", email=false, completar="new-password", senha=true, olho=true, verSenha=verSenha, editar=editarSenha, enviar=cadastrar, alternar=alternarSenha)
+        Campo(icone="usuario", valor=nome, rotulo="Nome", email=false, completar="name", senha=false, olho=false, verSenha=false, editar=editarNome, enviar=cadastrar, alternar=alternarSenha, foco=false)
+        Campo(icone="envelope", valor=email, rotulo="E-mail", email=true, completar="email", senha=false, olho=false, verSenha=false, editar=editarEmail, enviar=cadastrar, alternar=alternarSenha, foco=false)
+        Campo(icone="cadeado", valor=senha, rotulo="Senha", email=false, completar="new-password", senha=true, olho=true, verSenha=verSenha, editar=editarSenha, enviar=cadastrar, alternar=alternarSenha, foco=false)
         RegrasDeSenha(senha=senha)
-        Campo(icone="cadeado", valor=confirma, rotulo="Confirme a senha", email=false, completar="new-password", senha=true, olho=false, verSenha=verSenha, editar=editarConfirma, enviar=cadastrar, alternar=alternarSenha)
+        Campo(icone="cadeado", valor=confirma, rotulo="Confirme a senha", email=false, completar="new-password", senha=true, olho=false, verSenha=verSenha, editar=editarConfirma, enviar=cadastrar, alternar=alternarSenha, foco=false)
         if erro != "":
           Erro(mensagem=erro, centro=true)
         Botao(rotulo="Cadastrar", icone="", primario=true, compacto=false, carregando=carregando, desabilitado=false, press=cadastrar)
@@ -185,9 +187,9 @@ component Redefinir:
     ColunaCentral():
       text (redefinindo ? "Crie uma nova senha" : (pronta ? "Senha alterada" : "Recuperar senha")) class=Titulo text-align="center" role="heading" aria-level=1
       if redefinindo:
-        Campo(icone="cadeado", valor=senha, rotulo="Nova senha", email=false, completar="new-password", senha=true, olho=false, verSenha=false, editar=editarSenha, enviar=salvar, alternar=salvar)
+        Campo(icone="cadeado", valor=senha, rotulo="Nova senha", email=false, completar="new-password", senha=true, olho=false, verSenha=false, editar=editarSenha, enviar=salvar, alternar=salvar, foco=false)
         RegrasDeSenha(senha=senha)
-        Campo(icone="cadeado", valor=confirma, rotulo="Confirme a nova senha", email=false, completar="new-password", senha=true, olho=false, verSenha=false, editar=editarConfirma, enviar=salvar, alternar=salvar)
+        Campo(icone="cadeado", valor=confirma, rotulo="Confirme a nova senha", email=false, completar="new-password", senha=true, olho=false, verSenha=false, editar=editarConfirma, enviar=salvar, alternar=salvar, foco=false)
         if erro != "":
           Erro(mensagem=erro, centro=true)
         Botao(rotulo="Salvar nova senha", icone="", primario=true, compacto=false, carregando=carregando, desabilitado=false, press=salvar)
@@ -198,7 +200,7 @@ component Redefinir:
         text `Se houver uma conta com ${email.trim()}, você vai receber um link em instantes. Ele abre o site do USPapo, onde você cria a nova senha.` class=Suave text-align="center"
       else:
         text "Informe seu e-mail e enviaremos um link para criar uma nova senha." class=Suave text-align="center"
-        Campo(icone="envelope", valor=email, rotulo="E-mail", email=true, completar="email", senha=false, olho=false, verSenha=false, editar=editarEmail, enviar=recuperar, alternar=recuperar)
+        Campo(icone="envelope", valor=email, rotulo="E-mail", email=true, completar="email", senha=false, olho=false, verSenha=false, editar=editarEmail, enviar=recuperar, alternar=recuperar, foco=false)
         if erro != "":
           Erro(mensagem=erro, centro=true)
         Botao(rotulo="Enviar link", icone="", primario=true, compacto=false, carregando=carregando, desabilitado=false, press=recuperar)

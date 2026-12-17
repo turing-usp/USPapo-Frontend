@@ -83,6 +83,10 @@ def regex(padrao):
 routes = [{"src": "/(.*)", "headers": cabecalhos, "continue": True}]
 routes += [{"src": "^/assets/(.*)$", "headers": {"Cache-Control": "public, max-age=31536000, immutable"}, "continue": True}]
 routes += [{"src": regex(r["pattern"]), "status": r["status"], "headers": {"Location": r["redirect"]}} for r in rotas if "redirect" in r]
+# A page asked with a trailing slash goes to the address without it: there the prerendered page and
+# the app in the browser disagree about the route, and the first keystroke replaced the whole screen
+# (the field lost its text and its focus).
+routes += [{"src": "^/((?!api/).+)/$", "status": 308, "headers": {"Location": "/$1"}}]
 routes += [{"src": "^/api/(.*)$", "dest": f"{backend}/api/$1"}, {"handle": "filesystem"}]
 routes += [{"src": regex(r["pattern"]), "dest": "/" + r["document"]} for r in rotas if "redirect" not in r]
 routes += [{"handle": "error"}, {"status": 404, "src": "^(?!/api).*$", "dest": "/404.html"}]

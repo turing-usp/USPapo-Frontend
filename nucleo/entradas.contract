@@ -9,10 +9,8 @@ members App
   state acoesVistas = ""
   state temporarioVisto = false
   // The question's field asked for the focus while a sheet still covers it or its screen is still
-  // coming: Android has no field to focus until then. What it opens with is written then too, so
-  // the caret ends up after it (a browser leaves it before a text the field was born with).
+  // coming: Android has no field to focus until then.
   state focoPedido = false
-  state textoPedido = ""
 
   derive chaveDoTurno = `${conversaAtual}:${ordemAtual}`
   derive entrando = telaVista != `${top(nav).id}`
@@ -35,18 +33,13 @@ members App
   task focarPergunta when focoPedido && !entrando && folha == "" && !gavetaMontada:
     after(60, darFoco)
 
-  // Opens the question's field with a start of question. Focused at once too: a browser opens the
-  // keyboard only for a focus inside the press itself.
-  action comecarPergunta(texto: string):
+  // Focuses the question's field, keeping its draft (a chip says what the question is about). Focused
+  // at once too: a browser opens the keyboard only for a focus inside the press itself.
+  action focarCampo:
     focoPedido = true
-    textoPedido = texto
     focus("pergunta")
   action darFoco:
     focoPedido = false
-    if top(nav).name == "chat":
-      rascunhoDoChat = textoPedido
-    else:
-      rascunho = textoPedido
     focus("pergunta")
   action verTela:
     telaVista = `${top(nav).id}`

@@ -1,6 +1,6 @@
 // The open conversation: send a question, follow the server's answer by polling, reveal it at a
 // reading pace, stop, retry, rate, copy and share. The server is the single writer of turns.
-use Turno, Par, Iniciado, Lote, Parou, LinhaDeMensagem, Bloco, LinhaDeHoje from "./tipos.contract"
+use Turno, Par, Anexo, Iniciado, Lote, Parou, LinhaDeMensagem, Bloco, LinhaDeHoje from "./tipos.contract"
 use marcaD, quadrosEntrada, quadrosLaco, quadrosColapso, quadrosRepousoAndamento from "../ui/graficos.contract"
 members App
   state conversaAtual = ""
@@ -32,10 +32,18 @@ members App
   state etapaDesde = 0
   // When the open conversation was loaded: its widgets arrive after and push its end down.
   state abertaEm = -10000
-  // What the next question is about, when it starts from a notice or an expanded widget: sent as the
-  // history's last pair, so the model knows what "isto" is. Cleared when sent or the chat changes.
-  state contextoPergunta = ""
-  state contextoResposta = ""
+  // What the next question is about (the chip over the field): a subject of the "+", a notice, or an
+  // expanded widget. Only ids go to the backend (`anexo`), which owns the texts. It lasts one question:
+  // cleared once sent, removed by its "×", and when the conversation changes. `anexoRotulo` is what the
+  // chip says (the subject's label, the notice's title).
+  state anexoTipo = ""
+  state anexoId = ""
+  state anexoRotulo = ""
+  state anexoPatrocinado = false
+  // The anexo and typed text of a first question waiting in the queue (naFila).
+  state filaTipo = ""
+  state filaId = ""
+  state filaTexto = ""
 
   resource sugestoes = sugestoesDoInicio() with relogio.seed as shape LinhaDeHoje[]
   // A question sent before the session opened, or without a network, waits here (the turn is already
@@ -107,15 +115,13 @@ members App
     ordemAtual = -1
     etapa = ""
     rascunhoDoChat = ""
-    contextoPergunta = ""
-    contextoResposta = ""
+    tirarAnexo()
     nav = go(nav, "/")
 
   // Opens a saved conversation: its turns come from Supabase (a pending one is followed again).
   action abrirChat(id: string):
     novas = novas.slice(0, 16).filter(n => n != id)
-    contextoPergunta = ""
-    contextoResposta = ""
+    tirarAnexo()
     naFila = false
     conversaAtual = id
     chatTemporario = false
@@ -191,11 +197,15 @@ members App
       faseDoAndamento = ""
 
   // A question from the home screen: a new conversation (temporary when the toggle was on).
+  // Text is always needed, chip or not. A row's question (the home's "Hoje") goes through here as
+  // well, with the chip that is on.
   action perguntarNovo(texto: string):
-    let pergunta = texto.trim()
+    let digitada = texto.trim()
+    let pergunta = perguntaVisivel(digitada, anexoTipo, anexoRotulo)
     let temporario = temporarioProximo
-    let contexto = contextoResposta != "" ? [Par(pergunta=contextoPergunta, resposta=contextoResposta)] : turnos.filter(t => false).map(t => Par(pergunta=t.pergunta, resposta=t.resposta))
-    if pergunta != "" && entrou:
+    let vazio = turnos.filter(t => false).map(t => Par(pergunta=t.pergunta, resposta=t.resposta))
+    let anexo = Anexo(tipo=anexoTipo, id=anexoId)
+    if digitada != "" && entrou:
       let id = novoUuid(relogio.epochAtZero + performanceNow(), pedidos, floor(relogio.seed), uid)
       pedidos = pedidos + 1
       conversaAtual = id
@@ -203,12 +213,14 @@ members App
       temporarioProximo = false
       rascunho = ""
       rascunhoDoChat = ""
-      contextoPergunta = ""
-      contextoResposta = ""
+      filaTipo = anexoTipo
+      filaId = anexoId
+      filaTexto = digitada
+      tirarAnexo()
       turnos = [Turno(ordem=0, pergunta=pergunta, resposta="", fontes=[], completo=false, erro="", nota="")]
       seguirTurno(0, false)
       if sessaoValida && !semRede:
-        send inicio = iniciarTurno(token, pergunta, temporario, contexto, id, id, 0)
+        send inicio = iniciarTurno(token, digitada, temporario, vazio, id, id, 0, anexo)
       else:
         naFila = true
         etapa = semRede ? "Na fila: sai quando a rede voltar" : ""
@@ -222,39 +234,54 @@ members App
     etapa = ""
     match first(turnos.filter(t => t.ordem == 0)):
       case some(t):
-        send inicio = iniciarTurno(token, t.pergunta, chatTemporario, vazio, conversaAtual, conversaAtual, 0)
+        send inicio = iniciarTurno(token, filaTipo != "" ? filaTexto : t.pergunta, chatTemporario, vazio, conversaAtual, conversaAtual, 0, Anexo(tipo=filaTipo, id=filaId))
       case none:
         naFila = false
 
+  // The chip over the field (one question): set by a subject of the "+" or a notice, removed by its
+  // "×" (the field keeps the focus) or once the question is sent.
+  action ligarAnexo(tipo: string, ident: string, rotulo: string, patrocinado: bool):
+    anexoTipo = tipo
+    anexoId = ident
+    anexoRotulo = rotulo
+    anexoPatrocinado = patrocinado
+  action tirarAnexo:
+    anexoTipo = ""
+    anexoId = ""
+    anexoRotulo = ""
+    anexoPatrocinado = false
+  action removerAnexo:
+    tirarAnexo()
+    focus("pergunta")
+
   action perguntarNoChat:
-    perguntarNoChatSobre(contextoPergunta, contextoResposta)
-  action perguntarNoChatSobre(cp: string, cr: string):
-    let pergunta = rascunhoDoChat.trim()
-    if pergunta != "" && !respondendo && conversaAtual != "":
-      enviarTurnoSobre(pergunta, cp, cr)
+    let digitada = rascunhoDoChat.trim()
+    if digitada != "" && !respondendo && conversaAtual != "":
+      enviarTurnoSobre(digitada, anexoTipo, anexoId, anexoRotulo)
       rascunhoDoChat = ""
 
   action tentarDeNovo:
     match first(turnos.filter(t => t.erro != "")):
       case some(t):
-        enviarTurno(t.pergunta)
+        enviarTurnoSobre(t.pergunta, "", "", "")
       case none:
         etapa = ""
 
+  // A question in the open conversation with the chip that is on (a retry, a widget's question).
   action enviarTurno(pergunta: string):
-    enviarTurnoSobre(pergunta, contextoPergunta, contextoResposta)
-  action enviarTurnoSobre(pergunta: string, cp: string, cr: string):
+    enviarTurnoSobre(pergunta, anexoTipo, anexoId, anexoRotulo)
+  // `digitada` is what was typed; the turn shows (and the backend stores) perguntaVisivel.
+  action enviarTurnoSobre(digitada: string, tipo: string, ident: string, rotulo: string):
+    let pergunta = perguntaVisivel(digitada, tipo, rotulo)
     let falhou = turnos.filter(t => t.erro != "" && t.pergunta == pergunta)
     let respondidos = turnos.filter(t => t.completo && t.erro == "")
     let ordem = falhou.length > 0 ? falhou.at(0)?.ordem ?? respondidos.length : respondidos.length
     let anteriores = respondidos.filter(t => t.ordem < ordem)
-    let contexto = cr != "" ? [Par(pergunta=cp, resposta=cr)] : turnos.filter(t => false).map(t => Par(pergunta=t.pergunta, resposta=t.resposta))
-    let historico = anteriores.slice(max(0, anteriores.length - 5)).map(t => Par(pergunta=t.pergunta, resposta=t.resposta)).concat(contexto)
-    contextoPergunta = ""
-    contextoResposta = ""
+    let historico = anteriores.slice(max(0, anteriores.length - 5)).map(t => Par(pergunta=t.pergunta, resposta=t.resposta))
+    tirarAnexo()
     turnos = respondidos.filter(t => t.ordem < ordem).concat([Turno(ordem=ordem, pergunta=pergunta, resposta="", fontes=[], completo=false, erro="", nota="")])
     seguirTurno(ordem, false)
-    send inicio = iniciarTurno(token, pergunta, chatTemporario, historico, conversaAtual, conversaAtual, ordem)
+    send inicio = iniciarTurno(token, digitada, chatTemporario, historico, conversaAtual, conversaAtual, ordem, Anexo(tipo=tipo, id=ident))
     if parado:
       scrollIntoView(`turno-${ordem}`, block="start")
     else:
@@ -343,6 +370,11 @@ members App
   action copiar(texto: string):
     copyText(texto)
     tocar("impact-light")
+
+// The question as the conversation shows it: the same rule as the backend's `pergunta_visivel` (it stores
+// this text, so the bubble, the history and the title in "Volte para" agree, and a notice survives in the
+// history as a short note).
+fn perguntaVisivel(texto: string, tipo: string, rotulo: string) -> string = tipo == "aviso" ? `Sobre o aviso "${rotulo}": ${texto}` : texto
 
 fn enterEnvia(novo: string, antigo: string) -> bool = novo.length == antigo.length + 1 && novo.endsWith("\n") && novo.startsWith(antigo)
 

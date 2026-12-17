@@ -315,7 +315,8 @@ component LinhaDeAgenda:
             text fila.d font-family="MPLUS1p" font-size=(14 * z) line-height=1.429 color="destaque"
 
 // Full screen (T10): the widget laid out for the room, scrolling both ways when zoomed; back on
-// the left, zoom (and refresh) on the right, opaque. On a large screen, a panel on the right.
+// the left, zoom (and refresh) on the right, opaque, its corners round like the screen under it.
+// On a large screen, a panel on the right.
 component VisualizadorDeWidget:
   props:
     quadro: QuadroDoWidget
@@ -334,7 +335,7 @@ component VisualizadorDeWidget:
     largo: bool
     parado: bool
   view:
-    column opacity=(visivel ? 1 : 0.01) scale=(visivel ? 1 : 0.94) transition=(parado ? "none" : "opacity 180ms ease, scale 260ms cubic-bezier(0.2,0,0,1)") position="absolute" top=(largo ? 12 : 0) right=(largo ? 12 : 0) bottom=(largo ? 12 : 0) left=(largo ? "auto" : "0px") width=(largo ? "392px" : "auto") z-index=55 background-color="folha" border-top-right-radius=(largo ? 30 : 0) border-bottom-right-radius=(largo ? 30 : 0) overflow="hidden" aria-label=quadro.titulo:
+    column opacity=(visivel ? 1 : 0.01) scale=(visivel ? 1 : 0.94) transition=(parado ? "none" : "opacity 180ms ease, scale 260ms cubic-bezier(0.2,0,0,1)") position="absolute" top=(largo ? 12 : 0) right=(largo ? 12 : 0) bottom=(largo ? 12 : 0) left=(largo ? "auto" : "0px") width=(largo ? "392px" : "auto") z-index=55 background-color="folha" border-top-left-radius=(largo ? 0 : 34) border-top-right-radius=(largo ? 30 : 34) border-bottom-right-radius=(largo ? 30 : 34) border-bottom-left-radius=(largo ? 0 : 34) overflow="hidden" aria-label=quadro.titulo:
       // One scroller an axis: Android pans a `scroll` in one direction.
       scroll width="100%" height="100%":
         column min-height="100%" justify-content="center" padding-top=(largo ? "76px" : "calc(env(safe-area-inset-top) + 76px)") padding-bottom=(largo ? "24px" : "calc(env(safe-area-inset-bottom) + 120px)") box-sizing="border-box":

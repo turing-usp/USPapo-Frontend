@@ -79,6 +79,13 @@ type Par = {
   resposta: string,
 }
 
+// What the next question is about (backend docs/contratos.md, `anexo`): only ids travel; the backend
+// owns the texts. tipo "" = none (the backend ignores it).
+type Anexo = {
+  tipo: string,
+  id: string,
+}
+
 type Iniciado = {
   iniciado: bool,
 }

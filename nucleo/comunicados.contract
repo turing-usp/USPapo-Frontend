@@ -89,5 +89,3 @@ fn marcarVisto(lista: string, id: string) -> string = [id].concat(lista.slice(0,
 // A path inside the public `comunicados` bucket, or a full URL as is.
 fn urlDaImagem(caminho: string) -> string = caminho.startsWith("http://") || caminho.startsWith("https://") ? caminho : `https://zgvbnmovongrigjoviyu.supabase.co/storage/v1/object/public/comunicados/${caminho.slice(caminho.startsWith("/") ? 1 : 0)}`
 
-// A notice as the model reads it when a question starts from it: title, line, text and link.
-fn textoDoAviso(c: Comunicado) -> string = [c.titulo, c.tipo == "patrocinio" ? `Patrocinado por ${c.patrocinador ?? "empresa parceira"}` : ((c.pilula ?? "") == c.titulo ? "" : (c.pilula ?? "")), c.texto ?? "", (c.link ?? "") != "" ? `Link: ${c.link ?? ""}` : ""].filter(x => x != "").join("\n\n").slice(0, 3000)

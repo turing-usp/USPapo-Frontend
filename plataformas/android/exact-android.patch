@@ -13,6 +13,8 @@ the boxes that hold them, and hand the keyboard over from one screen to the next
 `haptic`, `focus`, `blur` and `scrollIntoView`, all dropped before; a press ripple that leaves when
 its node moves, and none on an invisible pressable; a child a gesture or transition moves
 no longer hides its parent's background (it left ghost trails where a dragged screen had been);
+a rounded node with `overflow: hidden` clips its children to its rounded shape (a clipRect let an
+opaque child paint square corners over it);
 no edge stretch on overscroll; slower, eased predictive-back settles. One web-compiler change: `translate` transitions.
 Base: 1a938ab224b9c82ca812321c11fa2da48b9ca252
 
@@ -60,6 +62,25 @@ index e0bf9c3f..430e3cd2 100644
          val next = m.takeUnless { it.empty }
          if (next != node.motion) {
              node.motion = next
+diff --git a/android/hybrid/app/src/main/java/exact/android/CanvasPrimitives.kt b/android/hybrid/app/src/main/java/exact/android/CanvasPrimitives.kt
+index f4972b68..8b821e9a 100644
+--- a/android/hybrid/app/src/main/java/exact/android/CanvasPrimitives.kt
++++ b/android/hybrid/app/src/main/java/exact/android/CanvasPrimitives.kt
+@@ -145,6 +145,14 @@ internal class CanvasPrimitives(
+         }
+     }
+ 
++    // overflow hidden on a rounded node clips its children to the rounded shape, as CSS does: a
++    // plain clipRect let an opaque child paint square corners over the node's round background.
++    fun clipToShape(canvas: Canvas, node: SceneNode, wPx: Float, hPx: Float) {
++        if (wPx <= 0f || hPx <= 0f) return
++        fillRoundPath(node, wPx, hPx)
++        canvas.clipPath(tmpPath)
++    }
++
+     fun punchClearShape(canvas: Canvas, clear: Paint, node: SceneNode, wPx: Float, hPx: Float) {
+         if (wPx <= 0f || hPx <= 0f) return
+         val hasRadius = node.radiusTL > 0f || node.radiusTR > 0f || node.radiusBR > 0f || node.radiusBL > 0f
 diff --git a/android/hybrid/app/src/main/java/exact/android/CanvasTouchMath.kt b/android/hybrid/app/src/main/java/exact/android/CanvasTouchMath.kt
 index 5ccc28e7..aadc6dd4 100644
 --- a/android/hybrid/app/src/main/java/exact/android/CanvasTouchMath.kt
@@ -446,7 +467,7 @@ index 4f10c659..aab07872 100644
          deadlineWake.onDestroy()
          if (::dialogHost.isInitialized) dialogHost.onDestroy()
 diff --git a/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt b/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt
-index 105091dc..ef2024ff 100644
+index 105091dc..8a4b3153 100644
 --- a/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt
 +++ b/android/hybrid/app/src/main/java/exact/android/ExactCanvasView.kt
 @@ -157,6 +157,9 @@ class ExactCanvasView(
@@ -540,7 +561,23 @@ index 105091dc..ef2024ff 100644
              clearPressRipple()
              return
          }
-@@ -1175,9 +1236,10 @@ class ExactCanvasView(
+@@ -980,6 +1041,7 @@ class ExactCanvasView(
+         if (node.isScrollable) {
+             val scSave = canvas.save()
+             canvas.clipRect(0f, 0f, wPx, hPx)
++            if (hasRadius) primitives.clipToShape(canvas, node, wPx, hPx)
+             val scrollX = node.scrollX
+             val scrollY = node.scrollY
+             canvas.translate(-(scrollX * density).roundToInt().toFloat(), -(scrollY * density).roundToInt().toFloat())
+@@ -1026,6 +1088,7 @@ class ExactCanvasView(
+                         (node.clipX + node.clipW) * density,
+                         (node.clipY + node.clipH) * density,
+                     )
++                    if (hasRadius) primitives.clipToShape(canvas, node, wPx, hPx)
+                 }
+             } else {
+                 -1
+@@ -1175,9 +1238,10 @@ class ExactCanvasView(
                      gestures.onTouchEvent(event, hits.gestureChain(), hits.scrollId)
                  }
                  val pressed = scene.nodes[downTargetId]
@@ -552,7 +589,7 @@ index 105091dc..ef2024ff 100644
                      rippleCorners[0] = pressed.radiusTL * density
                      rippleCorners[1] = pressed.radiusTR * density
                      rippleCorners[2] = pressed.radiusBR * density
-@@ -1247,10 +1309,10 @@ class ExactCanvasView(
+@@ -1247,10 +1311,10 @@ class ExactCanvasView(
                                  reportVelocity(abs(dxPx) * 60f)
                                  invalidate()
                              } else if (dxPx > 0 && prev <= 0f) {
@@ -565,7 +602,7 @@ index 105091dc..ef2024ff 100644
                                  invalidate()
                              }
                          } else {
-@@ -1263,10 +1325,10 @@ class ExactCanvasView(
+@@ -1263,10 +1327,10 @@ class ExactCanvasView(
                                  reportVelocity(abs(dyPx) * 60f)
                                  invalidate()
                              } else if (dyPx > 0 && prev <= 0f) {
@@ -578,7 +615,7 @@ index 105091dc..ef2024ff 100644
                                  invalidate()
                              }
                          }
-@@ -1445,6 +1507,10 @@ class ExactCanvasView(
+@@ -1445,6 +1509,10 @@ class ExactCanvasView(
      internal data class ScrollStepResult(val nextX: Float, val nextY: Float)
  
      internal companion object {

@@ -5,6 +5,12 @@ use Icone from "../ui/desenhos.contract"
 use Coluna from "../ui/base.contract"
 use CampoNu, TocavelProximo, TocavelPrincipal, ehWeb from "../ui/plataforma.contract"
 
+// The "+" sheet's subjects, by id (the backend's `ASSUNTOS` in app/prompts.py holds the same ids and
+// the model's texts): icon and label.
+fn assuntos() -> string[] = ["onibus", "bandejao", "disciplinas", "lugares", "cursos"]
+fn iconeDoAssunto(id: string) -> string = id == "onibus" ? "onibus" : (id == "bandejao" ? "prato" : (id == "disciplinas" ? "agenda" : (id == "lugares" ? "lugar" : "livro")))
+fn rotuloDoAssunto(id: string) -> string = id == "onibus" ? "Ônibus e trajetos" : (id == "bandejao" ? "Bandejão" : (id == "disciplinas" ? "Disciplinas e grade" : (id == "lugares" ? "Prédios e salas" : "Cursos e currículo")))
+
 // The field's height for `texto`: 26 px lines (wrapped at about 8.6 px a character), one to six.
 fn alturaDoCampo(texto: string, largura: number) -> number = min(156, 26 * sum(texto.slice(0, 4000).split("\n").slice(0, 200).map(l => max(1, ceil(l.length * 8.6 / max(80, largura))))))
 
@@ -18,11 +24,15 @@ component Doca:
     respondendo: bool
     pensando: bool
     confirmacao: string
+    // The chip inside the field: what the next question is about ("" = none), and a sponsor's notice.
+    anexo: string
+    anexoPatrocinado: bool
     editar: action(string)
     enviar: action
     parar: action
     mais: action
     desfazer: action
+    tirar: action
   inject:
     escuro: bool
     parado: bool
@@ -42,7 +52,7 @@ component Doca:
             if confirmacao != "":
               Confirmacao(texto=confirmacao, desfazer=desfazer)
             else:
-              Campo(valor=valor, dica=dica, respondendo=respondendo, editar=editar, enviar=enviar, parar=parar, mais=mais)
+              Campo(valor=valor, dica=dica, respondendo=respondendo, anexo=anexo, anexoPatrocinado=anexoPatrocinado, editar=editar, enviar=enviar, parar=parar, mais=mais, tirar=tirar)
 
 keyframes respira
   0% opacity=1
@@ -50,8 +60,29 @@ keyframes respira
   100% opacity=1
 
 // One line that grows to six; "+" on the left; the last button says what can be done now: send
-// (the orange square, dimmed while empty) or stop (the orange circle). Enter sends.
+// (the orange square, dimmed while empty: text is always needed) or stop (the orange circle). Enter
+// sends. With a chip on, the bar grows upwards and holds it over the text.
 component Campo:
+  props:
+    valor: string
+    dica: string
+    respondendo: bool
+    anexo: string
+    anexoPatrocinado: bool
+    editar: action(string)
+    enviar: action
+    parar: action
+    mais: action
+    tirar: action
+  view:
+    column border-radius=30 background-color="campo" width="100%" box-sizing="border-box":
+      if anexo != "":
+        row role="status" aria-live="polite" padding-top=8 padding-left=56 padding-right=12:
+          Etiqueta(rotulo=anexo, patrocinado=anexoPatrocinado, tirar=tirar)
+      Linha(valor=valor, dica=dica, respondendo=respondendo, editar=editar, enviar=enviar, parar=parar, mais=mais)
+
+// The field's line: "+", the text, send or stop.
+component Linha:
   props:
     valor: string
     dica: string
@@ -64,7 +95,7 @@ component Campo:
     largura: number
     recuada: bool
   view:
-    row position="relative" align-items="flex-end" gap=4 min-height=60 padding=8 padding-left=6 border-radius=30 background-color="campo" width="100%" box-sizing="border-box":
+    row position="relative" align-items="flex-end" gap=4 min-height=60 padding=8 padding-left=6 width="100%" box-sizing="border-box":
       button press=mais aria-label="Atalhos e assuntos" appearance="none" display="flex" class=TocavelProximo width=44 height=44 border-radius=9999 align-items="center" justify-content="center" flex-shrink=0 box-sizing="border-box":
         Icone(nome="mais", cor="texto", tamanho=22, traco=1.8)
       textarea id="pergunta" class=CampoNu value=valor input=editar rows=1 maxlength=4000 placeholder=dica aria-label="Pergunta" enterkeyhint="send" flex=1 min-width=0 height=(alturaDoCampo(valor, min(768, largura) - 32 - 112) + 18) padding-top=9 padding-bottom=9 padding-left=0 padding-right=0 border-width=0 color="texto" font-family="MPLUS1p" font-size=16 line-height="26px" box-sizing="border-box"
@@ -77,6 +108,20 @@ component Campo:
       else:
         button press=enviar disabled=(valor.trim() == "") aria-label="Enviar pergunta" appearance="none" display="flex" class=TocavelPrincipal width=44 height=44 border-radius=14 align-items="center" justify-content="center" flex-shrink=0 opacity=(valor.trim() == "" ? 0.35 : 1) retainFocus=true box-sizing="border-box":
           Icone(nome="enviar", cor="sobre-marca", tamanho=20, traco=2.4)
+
+// The chip inside the field, over the text (the PilulaDoAviso's tones: `trilho`, or `aviso` with
+// "Patrocinado" written for a sponsor): only the subject or notice, and its "×" (a 44 px reach; on a
+// keyboard, Escape or Backspace in the empty field remove it too: app.contract `tecla`).
+component Etiqueta:
+  props:
+    rotulo: string
+    patrocinado: bool
+    tirar: action
+  view:
+    row align-items="center" gap=2 height=36 max-width="100%" min-width=0 padding-left=12 padding-right=0 border-radius=9999 background-color=(patrocinado ? "aviso" : "trilho") box-sizing="border-box" title=`A próxima pergunta é sobre: ${rotulo}`:
+      text (patrocinado ? `Patrocinado · ${rotulo}` : rotulo) font-family="MPLUS1p" font-size=14 line-height="20px" color=(patrocinado ? "sobre-aviso" : "texto") white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0
+      button press=tirar aria-label=`Sobre: ${rotulo}. Remover` appearance="none" display="flex" class=TocavelProximo width=36 height=36 border-radius=9999 align-items="center" justify-content="center" flex-shrink=0 box-sizing="border-box":
+        Icone(nome="fechar", cor=(patrocinado ? "sobre-aviso" : "texto"), tamanho=16, traco=2)
 
 // What was just done, with its undo, in the field's place (C12).
 component Confirmacao:

@@ -31,8 +31,10 @@ component Gaveta:
     mural: action
     buscar: action
     voce: action
+  // On a phone the closed drawer lies under the screen, whose corners are round: its bottom row
+  // keeps clear of them, or it shows through (24 px: the web has no bottom inset).
   view:
-    column position="absolute" top=0 bottom=0 left=0 width=(fixa ? 284 : 300) padding-top=(fixa ? "20px" : "calc(env(safe-area-inset-top) + 12px)") padding-bottom=(fixa ? "20px" : "calc(env(safe-area-inset-bottom) + 12px)") padding-left=12 padding-right=(fixa ? 0 : 12) gap=8 box-sizing="border-box" aria-label="Conversas":
+    column position="absolute" top=0 bottom=0 left=0 width=(fixa ? 284 : 300) padding-top=(fixa ? "20px" : "calc(env(safe-area-inset-top) + 12px)") padding-bottom=(fixa ? "20px" : "calc(env(safe-area-inset-bottom) + 24px)") padding-left=12 padding-right=(fixa ? 0 : 12) gap=8 box-sizing="border-box" aria-label="Conversas":
       row align-items="center" justify-content="space-between" min-height=52 padding-left=6:
         button press=novo aria-label="USPapo: novo chat" appearance="none" display="flex" class=TocavelProximo border-radius=16 padding=4 box-sizing="border-box":
           Marca(logo=34, fonte=28, coluna=false)

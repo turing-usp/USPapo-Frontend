@@ -5,6 +5,7 @@
 // halfway), tap outside, the handle, Back or Escape.
 use Botao, BotaoDeIcone, Grupo, Fileira, FileiraDeToque, TituloDeFolha, Corpo, Legenda, posicaoNoGrupo from "../ui/base.contract"
 use Icone from "../ui/desenhos.contract"
+use assuntos, iconeDoAssunto, rotuloDoAssunto from "./campo.contract"
 use CampoNu, TocavelTonal, TocavelProximo, AlcaDaFolha from "../ui/plataforma.contract"
 
 component FolhaDeBaixo:
@@ -75,8 +76,8 @@ component MenuDaConversa:
           FileiraDeToque(icone="editar", texto="Renomear", apoio="", posicao="meio", valor="", fim="", press=renomear)
           FileiraDeToque(icone="lixo", texto="Apagar", apoio="", posicao="ultima", valor="", fim="", press=apagar)
 
-// The "+": three shortcuts as tiles, then five subjects that start a question in the field.
-fn assunto(i: number) -> string[] = i == 0 ? ["onibus", "Ônibus e trajetos", "Como chego de ônibus até "] : (i == 1 ? ["prato", "Bandejão", "Qual é o cardápio de hoje no bandejão "] : (i == 2 ? ["agenda", "Disciplinas e grade", "Quais são as turmas de "] : (i == 3 ? ["lugar", "Prédios e salas", "Onde fica "] : ["livro", "Cursos e currículo", "Quais disciplinas tem o curso de "])))
+// The "+": three shortcuts as tiles, then five subjects: one puts its chip over the field (the draft
+// stays) for the next question.
 
 component Mais:
   props:
@@ -84,7 +85,7 @@ component Mais:
     alternarTemporario: action
     mural: action
     buscar: action
-    preencher: action(string)
+    escolher: action(string)
   view:
     column gap=16:
       row gap=8:
@@ -92,10 +93,10 @@ component Mais:
         Ladrilho(icone="sino", rotulo="Mural", ativo=false, press=mural)
         Ladrilho(icone="busca", rotulo="Buscar", ativo=false, press=buscar)
       column:
-        for i in [0, 1, 2, 3, 4] key=i:
-          button press=preencher((assunto(i).at(2) ?? "")) aria-label=(assunto(i).at(1) ?? "") appearance="none" display="flex" class=TocavelProximo flex-direction="row" align-items="center" gap=16 min-height=54 padding-left=8 padding-right=8 border-radius=16 box-sizing="border-box":
-            Icone(nome=(assunto(i).at(0) ?? ""), cor="texto", tamanho=22, traco=1.8)
-            text (assunto(i).at(1) ?? "") class=Corpo
+        for id in assuntos() key=id:
+          button press=escolher(id) aria-label=`${rotuloDoAssunto(id)}: perguntar sobre isto` appearance="none" display="flex" class=TocavelProximo flex-direction="row" align-items="center" gap=16 min-height=54 padding-left=8 padding-right=8 border-radius=16 box-sizing="border-box":
+            Icone(nome=iconeDoAssunto(id), cor="texto", tamanho=22, traco=1.8)
+            text rotuloDoAssunto(id) class=Corpo
 
 component Ladrilho:
   props:
